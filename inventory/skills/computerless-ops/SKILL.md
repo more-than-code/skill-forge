@@ -41,7 +41,7 @@ around it.
   log or store a key, token, password or recovery code, and never ask the user to send one
   in chat. Secrets move from one store to the other in the user's own tools. If a secret
   shows up anyway (a CI log, a config file, tool output), do not repeat or store it, tell
-  the owner, and treat it as exposed: rotate it and revoke the old one.
+  the owner, and treat it as exposed: the owner rotates it and revokes the old one.
 - **No standing admin rights.** Key, access-policy, trust and protection changes are made
   by the owner in their own console or CLI, or in a short-lived elevated session the owner
   opens for that task and closes afterwards. The agent's standing identity is the
@@ -79,7 +79,8 @@ recommendation ("you already use X for CI, so ...").
 parts still missing, then goes on with the newly picked workflows.
 
 Comparing with what similar users chose is planned for SKF Cloud and is skipped until
-SKF Cloud offers it. Never send the profile anywhere.
+SKF Cloud offers it. Never send the profile to an outside service; keep it only in private
+storage the owner chose.
 
 ## Steps for each picked workflow
 
@@ -97,9 +98,11 @@ Run steps 1 to 6 per workflow. Skip a step that does not apply to it, and say so
 
 For the workflow, list every secret and every step that today needs the user's machine:
 signing keys, SSH keys, `.env` files, registry logins, CLI sessions, manual commands, a
-build that only works locally. Names and locations only: list file paths and key names
-(for example `cut -d= -f1 .env`), never read values, and do not open credential stores or
-key files. Mark each line:
+build that only works locally, and every credential agents already hold. Names and
+locations only: list file paths and key names (for example
+`grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' .env | tr -d =`, or the owner lists the names),
+never read values, never print a line that has no name, and do not open credential stores
+or key files. Mark each line:
 
 - moves to a key service (keys that sign or decrypt),
 - moves to the secret store the user chose (human secrets, API tokens),
@@ -130,14 +133,16 @@ The user confirms the inventory before step 2.
 - A **protected approval step** (a protected environment, a required reviewer, a manual
   gate) gives the owner a phone "Approve" before signing or publishing. Agents may start
   the release; only the owner approves the signing step.
-- **Protect the gate itself**, or the agent can change it: branch protection on the release
-  branch with the owner's review required to merge; owner review (CODEOWNERS or the code
+- **Protect the gate itself** (release and production deploy gates), or the agent can
+  change it: branch protection on the release branch with the owner's review required to merge; owner review (CODEOWNERS or the code
   host's equivalent) on the CI workflow files; the federated trust pinned to the protected
   environment or ref; and the approver account never usable by the agent. Where the owner
   is not the only person, prevent self-approval.
-- Deploys follow the same shape: CI builds and pushes, the deploy runs from CI or the
-  user's deploy service, and the owner approves from the phone where the risk calls for
-  it.
+- Deploys follow the same shape: CI builds and pushes, and the deploy runs from CI or the
+  user's deploy service. **Production deploys wait for a protected approval by default**,
+  showing version, commit and image digest. The owner may waive it per environment; record
+  each waiver in the profile. The deploy gate gets the same protection as the release gate
+  above.
 
 ### 4. Break-glass host access without stored keys
 
@@ -167,10 +172,12 @@ phone check passes.
 
 ### 5. Agent permissions
 
-- Give the agent its own restricted identity. It may start builds, read logs and open
-  PRs; it is **explicitly denied**: the signing key and signer role, the SSH CA and
-  certificate issuing, the recovery material, the approval step, merging to the protected
-  branch, repository or organisation admin and settings, environment and branch-rule
+- Create the agent's own restricted identity first, before the agent does any of this
+  workflow's work, and retire the agent credentials found in step 1 onto it. It may start
+  builds, read logs and open PRs; it is **explicitly denied**: the signing key and signer
+  role, the SSH CA and certificate issuing, the recovery material, the approval step,
+  merging or pushing directly to the protected branch, creating or moving protected release
+  tags, repository or organisation admin and settings, environment and branch-rule
   edits, and IAM or key-policy edits.
 - Verify the deny safely: against a test key and a dry-run or non-publishing job, or with
   the provider's policy simulator, never against the production key or a real release.
@@ -192,9 +199,14 @@ Only if the user wants it, and only after steps 2 to 6 passed for that workflow:
 1. Post the exact list: each old key, file, login or access path, where it lives, and
    what replaces it. Names only.
 2. Wait for the owner's yes on that list.
-3. The owner removes or revokes each line in their own tools, or you do it with the
-   command shown first. Revoke credentials at their issuer (old SSH public keys out of
-   `authorized_keys`, old tokens revoked), not just deleted locally.
+3. Before each line, confirm its recovery path is tested (for host access: an open
+   session on the host plus the written console fallback).
+4. The owner revokes one line at a time, in their own tools or in a short-lived elevated
+   session they open themselves, approving each command there. The agent never revokes
+   with its own identity, and showing a command is not an approval. Revoke credentials at
+   their issuer (old SSH public keys out of `authorized_keys`, old tokens revoked), not
+   just deleted locally.
+5. After each line, re-run the step 6 phone check before the next one.
 
 When the user is retiring a whole machine, suggest `local-to-cloud-migration` and its
 confirmed delete instead.
@@ -215,12 +227,13 @@ answers pick other options.
 - [ ] Per picked workflow: inventory confirmed by the owner
 - [ ] Keys non-exportable where supported; recovery path written down and tested
 - [ ] CI uses short-lived federated credentials and a protected phone approval that shows what it approves
+- [ ] Production deploys wait for a protected approval unless the owner waived it per environment (waiver in the profile)
 - [ ] The gate is protected: branch protection, owner review on CI files, trust pinned to the environment
 - [ ] Host access option matches host count and risk; a tested fallback exists
 - [ ] Agent identity denied signing, CA, recovery, approval, merge and admin; deny verified on a test key or simulator
 - [ ] No standing admin rights for the agent; any exposed secret rotated
 - [ ] Phone check passed with no computer; date recorded
-- [ ] Old paths retired only on the owner's yes on an exact list, revoked at the issuer
+- [ ] Old paths retired only on the owner's yes on an exact list, revoked by the owner at the issuer, one line at a time, phone check re-run after each
 
 ## Related
 

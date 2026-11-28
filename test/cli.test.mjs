@@ -248,11 +248,15 @@ test('computerless-ops skill surveys first, protects the approval gate and never
   const skill = await fs.readFile(path.join(REPO_ROOT, 'inventory', 'skills', 'computerless-ops', 'SKILL.md'), 'utf8');
   for (const marker of ['**Partial adoption is the normal path.**', '**No product views.**', '**Survey first.**', '**Never see a secret.**',
     '**non-exportable**', '**short-lived federated credentials**', '**explicitly denied**', '### 6. Phone check',
-    '**Protect the gate itself**', '**No standing admin rights.**', 'never read values', 'never requires it']) {
+    '**Protect the gate itself**', '**No standing admin rights.**', 'never read values', 'never requires it',
+    '**Production deploys wait for a protected approval by default**', 'never print a line that has no name',
+    'The agent never revokes', 'creating or moving protected release']) {
     assert.ok(skill.includes(marker), `computerless-ops lacks: ${marker}`);
   }
   assert.match(skill, /skipped until\s+SKF Cloud offers it/);
   assert.match(skill, /Never ask the user to\s+migrate/);
+  assert.doesNotMatch(skill, /cut -d= -f1/);
+  assert.doesNotMatch(skill, /you do it with the\s+command shown first/);
   const order = ['## 0. Discovery survey', '### 1. Inventory', '### 2. Keys off the laptop', '### 3. CI does the release',
     '### 4. Break-glass', '### 5. Agent permissions', '### 6. Phone check', '### 7. Optional: retire'].map((s) => skill.indexOf(s));
   assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), 'step order');

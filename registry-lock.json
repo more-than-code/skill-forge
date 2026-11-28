@@ -119,9 +119,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-RTeeXwQADUi8x/Ogyf771PX7AJz0jGfOnJx24BdZLLA=",
+      "integrity": "sha256-CIv1sYudZfMC30/byYo8dHxfEbDVvYjdK8el1i0vKGg=",
       "files": {
-        "SKILL.md": "sha256-lOmoJcrRDSXZQ8O3svfu3FMZ4UTpo9kIIZGAPxAdKk4="
+        "SKILL.md": "sha256-ZlklI+FrEzzG0eUmqp7F5UY2WuDz4ySLFRS/avHoZLs="
       }
     },
     "inventory/skills/data-migration": {

@@ -494,7 +494,8 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   ones, an instructions variant other than the environment's, repo skills that run unpinned
   remote code (`npx …@latest`, `curl | sh`), lines in a repo's instructions that only one
   machine or person can follow (a push to a remote the clone lacks or to `main`/`master`, a
-  fixed commit identity, a personal home path; skipped under a "local"/"workstation" heading),
+  fixed commit identity, a personal home path; skipped under a "local"/"workstation" heading;
+  also in nested `CLAUDE.md` files, their imports and the `AGENTS.md` beside them),
   a repo with instructions but no `skill-forge.json`, and committed `.claude/settings.json`,
   `settings.local.json` or `launch.json`, which threads ignore (a `settings.json` holding only the
   `ensure` hook is not reported; a hook pinned off this environment's `SKF_REF` is a note); a tracked `CLAUDE.local.md` or

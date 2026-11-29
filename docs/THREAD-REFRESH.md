@@ -1,0 +1,170 @@
+# Keep Project threads on the latest release (spec)
+
+Status: draft. Waiting for Joe's approval. Tier 3: it adds a command to `bin/skf-cloud.mjs`,
+makes `install` write a user-level `~/.claude/settings.json` hook, and adds fields to
+`state.json`. It tracks Defect Drainer requirement
+DEF-20261129-thread-skills-stay-stale-setup-output-is-e467.
+
+## Problem
+
+A Project thread does not run the environment's setup script. It reuses the snapshot that
+the last setup run left behind. Checked on 2026-11-29: a thread started at 07:23 UTC had
+`~/.claude/skill-forge/state.json` and `~/.claude/skills/*` from 2026-11-27 03:37 UTC, at
+ref `29f16ea`, with steward 0.2.2. At that moment main had steward 0.3.2.
+
+The setup script resolves `SKF_REF` to the latest main, but only when the snapshot is
+rebuilt, for example after an edit to the script. So the rules, subagents and skills in a
+thread fall behind main without anyone noticing. Doctor's `D-ref-behind` reports this only
+when doctor runs, and its fix ("update SKF_REF") does nothing for a script that already
+reads main.
+
+## Goal
+
+Each new thread gets the latest released rules, subagents and skills without the owner
+touching the setup script, and loses no edits.
+
+This rests on two tested facts (memory `repo-hooks-in-cloud-threads`, 2026-11-28):
+
+- A user-level `~/.claude/settings.json` SessionStart hook runs in Project threads.
+- A repository's own hooks never run there.
+
+## Overlap check (done before filing)
+
+| Existing | What it does | Relation |
+|---|---|---|
+| `install --top-up` | Adds repo-declared skills that are missing, at the recorded ref. It never updates. | Complementary; unchanged. |
+| doctor `D-ref-behind` | Reports that installed versions are behind main. | Its evidence stays. When the refresh hook is present, the fix text changes (see below). |
+| `ensure --hook` | A repo-level hook for local machines. It installs into `<repo>/.claude/skills` and does nothing in cloud threads. | Different target; unchanged. |
+| Decision 2026-11-28 "setup always fetches latest main" | Setup trusts main's tip. | The refresh extends the same trust to thread start. |
+
+## Changes
+
+### 1. `skf-cloud.mjs install --refresh` (new mode)
+
+It runs inside a thread. It rebuilds the declaration from `state.json` (`rules`, `agents`,
+`skills`, `fromRepos`; setup's environment variables are gone by then), with `ref` set to
+main's current commit, and runs the normal install path at that ref.
+
+- **Already current:** if main's commit equals `state.ref`, the mode exits at once with no
+  further fetch. This is the common case, so most thread starts cost one small request.
+- **What gets updated:** a file Skill Forge installed and nobody changed (its sha256 still
+  matches `state.files`) is replaced with main's version. A file that was edited is kept,
+  as `install` already does. Repo-declared skills are re-read from the cloned
+  repositories, the same way setup reads them.
+- **Project rules:** a file installed from `SKF_PROJECT_RULES_FILE` (`projectRules: true`)
+  is kept exactly as it is. The refresh has no source for it and never removes it.
+- **The script itself:** `skf-cloud.mjs` at main's commit is written to
+  `~/.claude/skill-forge/skf-cloud.mjs`, so doctor runs the new code.
+- **Recording the run:** `state.json` gets `ref` set to the new commit. It also gets one
+  new object:
+  `refresh: { at, from, to, result: "updated" | "current" | "failed", kept: [paths], error? }`.
+- **Failing open:** the mode always exits 0, and every failure leaves the snapshot's files
+  as they were. A thread must never fail to start because of this.
+- **Deadline:** 20 s in total. A refresh that hits it is recorded as `failed` and changes
+  nothing.
+
+### 2. The hook (written by `install` at setup)
+
+`install` adds one SessionStart entry to `~/.claude/settings.json`, matched on `startup`,
+with `timeout: 30`.
+
+- **Existing settings:** if the file exists, the entry is merged in and every other key
+  and hook is kept. The entry is recognised by its shape, as `ensure --hook` does.
+- **Hook text:** a fixed bootstrap one-liner. It resolves main's commit with
+  `git ls-remote`, fetches `skf-cloud.mjs` at that commit over TLS, and runs
+  `install --refresh --ref <sha>`. Running the downloaded script, not the cached one,
+  means bugs fixed on main reach old snapshots too.
+- **Pins:** no sha256 pin. Main moves, and this is the same trust the setup script
+  already places in main.
+- **What the hook prints:**
+  - On `updated`: a `systemMessage` that lists the versions that changed and any edited
+    files it kept, plus `hookSpecificOutput.reloadSkills: true`.
+  - On `current`: nothing.
+  - On `failed`: a one-line `systemMessage` that says the thread runs on the snapshot's
+    versions.
+- **Opt-out:** `SKF_REFRESH=0` in the setup script leaves the hook out, and removes our
+  entry if an earlier setup wrote it. This is for a Project that pins `SKF_REF` on
+  purpose, and it is also the rollback.
+
+### 3. doctor
+
+- `D-ref-behind`: same id, same evidence. When the refresh hook is present, the fix text
+  becomes: "the refresh hook updates this at the next thread start; see
+  `state.json.refresh`".
+- New note `D-refresh-failed` (owner `thread`). It appears when `state.refresh.result` is
+  `failed`, and its evidence is the error.
+- No other findings change. The doctor JSON stays at `version: 1`, because this only adds
+  an id.
+
+### 4. Steward
+
+The steward's facts section gets one line: threads refresh at start via the home hook, and
+`SKF_REFRESH=0` turns it off. It never offers to edit `SKF_REF` just to pick up a release.
+
+## Contract diff
+
+| Interface | Before | After |
+|---|---|---|
+| skf-cloud commands | `install`, `install --top-up`, `ensure`, `doctor` | adds `install --refresh [--ref <sha>]` |
+| Declaration variables | `SKF_REF`, `SKF_RULES`, `SKF_AGENTS`, `SKF_SKILLS`, `SKF_PROJECT_RULES_FILE`, `SKF_DEFAULT_SKILLS`, `SKF_FROM_REPOS`, `SKF_REPOS_DIR` | adds `SKF_REFRESH` (optional; only `0` changes anything) |
+| `~/.claude` layout | no `settings.json` written | `settings.json` with one SessionStart entry, merged into any existing file |
+| `state.json` | version 2 | still version 2, with an optional `refresh` object added. Older readers ignore it. |
+| doctor JSON | version 1 | still version 1, with an added id `D-refresh-failed` |
+
+## Rollout and rollback
+
+- **Rollout:** a Project gets the hook at its next snapshot rebuild, because the setup
+  script fetches the latest main. Its threads stay unchanged until then. One rebuild is
+  needed once per environment, and this is the owner's step: any edit to the setup script
+  triggers one.
+- **Rollback:** set `SKF_REFRESH=0`, or revert the PR on main. A thread whose refresh hook
+  downloads an older main simply refreshes to that.
+
+## Alternatives considered
+
+- **Extend `ensure --hook` with a home mode.** One hook command would cover both. But
+  `ensure` writes into a repository's `.claude/skills` and is built for local machines,
+  whereas `install` already owns `~/.claude` and its file hashes. (Pending Joe's pick on
+  the decision card.)
+- **Ask before updating.** A SessionStart hook cannot ask a question; it can only print a
+  notice or add context for the agent. Updating only untouched files, and keeping edited
+  ones with a notice, gives the same safety without asking.
+- **A scheduled snapshot rebuild.** We have no control over the snapshot cache, and a
+  rebuild still would not reach threads that are already running.
+
+## Open question to verify while building
+
+Claude Code may load `~/.claude/rules/*.md` and subagents before SessionStart hooks run.
+If it does, an updated rules file takes effect from the next thread, not the current one.
+The build checks this, and the `systemMessage` will say which items apply now and which
+apply next time.
+
+## Acceptance criteria
+
+1. On a snapshot whose `state.ref` is behind main, `--refresh` updates untouched files,
+   keeps edited ones (it lists them), records `refresh`, and leaves `projectRules` files
+   alone.
+2. When `state.ref` already equals main, it makes one request, writes nothing except
+   `refresh.result: current`, and finishes in under 2 s.
+3. On a network failure or a timeout, nothing changes on disk except `refresh`, the exit
+   code is 0, and a one-line notice is shown.
+4. `install` writes the hook entry into an empty or existing `~/.claude/settings.json` and
+   keeps every other key. Running it again does not duplicate the entry.
+   `SKF_REFRESH=0` removes our entry only.
+5. Doctor reports `D-refresh-failed` after a failed refresh, and the changed
+   `D-ref-behind` fix text when the hook is present.
+6. A real Project thread, after one snapshot rebuild, starts on main's versions.
+
+## Tests
+
+- **Unit and integration,** in `test/skf-cloud*.test.mjs`: the local fake registry with
+  two commits (behind and current), an edited file, a project-rules file, a fetch
+  failure, a deadline, settings.json merge and removal, and doctor's ids.
+- **Manual:** criterion 6, in a Project thread.
+
+## Gates
+
+- `npm test`: the full suite, since this is Tier 3.
+- `node bin/cli.js lock` and `node bin/cli.js validate` (for the steward bump).
+- The independent review lenses: spec conformance, security, code quality, tests, docs,
+  and architecture.

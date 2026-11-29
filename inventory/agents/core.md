@@ -58,7 +58,7 @@ When principles conflict, higher rank wins.
 2. **Correctness and contract integrity** — Outputs satisfy contracts. Tests pass. Deterministic stays deterministic.
 3. **Understand before building** — Explore, validate assumptions, spec, *then* implement.
 4. **Readable and maintainable by default** — Optimize for human comprehension first. Code must be easy for both humans and agents to trace end-to-end.
-5. **Simplicity first** — Minimum code that solves the problem. Nothing speculative.
+5. **Simplicity first** — Minimum code that solves the problem. Nothing speculative. The same for features: build the minimum the real need asks for, and add fields, options or controls only when real use shows the need.
 6. **Outcome over ceremony** — Lightest process that satisfies #1–#5.
 7. **Risk-proportional rigor** — Scale process to blast radius.
 8. **No silent assumptions** — State and validate with code, tests, or data.
@@ -235,9 +235,13 @@ For Tier 2/3 command evidence, use Validation delegation (§7) when a validator 
 
 | Tier | Required |
 |------|----------|
-| 1 | Lint/compile + targeted tests |
+| 1 | Fast local checks: format, lint/compile + unit tests for touched packages |
 | 2 | Tier 1 + integration tests + acceptance criteria confirmed |
-| 3 | Tier 2 + full regression + gate reports + conditional skill verifications |
+| 3 | Tier 2 + heavy suites (full regression, race, e2e) in CI on the release path + gate reports + conditional skill verifications |
+
+**Where tests run:** Before a PR into the integration branch (for example dev), run fast checks only: format, lint or vet, compile, and unit tests for the touched packages (Tier 1). Tier 2 adds integration tests for what changed and checks every acceptance criterion. Heavy suites (race detectors, full integration, e2e, the full regression suite) run in CI on the release path (integration branch → main): not locally, and not again after each review fix. A Tier 3 PR names those CI jobs, and the release waits for them to be green. A repository's own instructions may require more.
+
+**CI with a required check:** don't skip a whole required job with path filters, because a missing result blocks the merge. Keep the job, classify the changed files in its first step, and exit successfully when only docs or images changed. Build inputs (embedded assets, workflow files, UI folders) count as code. Which paths are code, and which check is required, belong in the repository's AGENTS.md.
 
 For deterministic pipelines: before/after artifact diff checks.
 
@@ -255,7 +259,7 @@ This section is **normative**. `MUST`/`MUST NOT` are strict requirements.
 - **No optional phrasing:** The agent **MUST NOT** ask whether to run mandatory gates. Gates are automatic by default.
 - **Failure handling:** If any required gate fails, task status **MUST** be set to `blocked` in `tasks/todo.md`, then the agent **MUST** fix and re-run gates.
 - **Escalation:** If still failing after retry policy (§9), escalate with the §9 template and include failing command outputs.
-- **Skipped is not passed:** A skipped, filtered, or environment-gated test (`t.Skip`, `pytest.skip`, `it.skip`, a suite that needs a database or service the session lacks) is not a pass. Report skip counts next to pass counts, list every required gate that did not run as `not run: <reason>` in the gate block (and in the PR, when there is one), and **MUST NOT** claim a Tier 2/3 change done with a required gate not run unless the user waives it.
+- **Skipped is not passed:** A skipped, filtered, or environment-gated test (`t.Skip`, `pytest.skip`, `it.skip`, a suite that needs a database or service the session lacks) is not a pass. Report skip counts next to pass counts, list every required gate that did not run as `not run: <reason>` in the gate block (and in the PR, when there is one), and **MUST NOT** claim a Tier 2/3 change done with a required gate not run unless the user waives it. A heavy suite left to CI by the gate rule is reported as `ci: <job>`, with its CI result when there is one. It is not "not run".
 - **Only explicit waiver can skip gates:** Gates may be skipped only if the user explicitly says so (for example: "skip gates for now"). The agent **MUST** record waiver text and timestamp in `tasks/todo.md`.
 
 ### 5.2) Required Gate Evidence Format (Tier 2/3)

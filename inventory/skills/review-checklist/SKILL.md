@@ -58,6 +58,8 @@ line (for example "no files under `.github/` or CI config in the changed-file li
    - A required gate that did not run is listed as `not run: <reason>`, and blocks APPROVE
      unless the owner waived it in writing (quote the waiver).
    - Never claim a gate you did not see run.
+   - A heavy suite the repository runs in CI on the release path counts from its CI result
+     on that head. Don't rerun it locally.
 3. **Scope.** Every changed hunk traces to the request or spec. Each acceptance criterion
    is checked against the code. Work that is not the change (drive-by refactors,
    reformatting, a second feature) is a **High** finding.

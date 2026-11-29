@@ -4,7 +4,7 @@ These rules apply to every session working in this Project's repositories, inclu
 
 ## 1) Priorities (higher wins)
 
-1. Security and safety. 2. Correctness and contract integrity. 3. Understand before building. 4. Readable, maintainable code. 5. Simplicity: minimum code, nothing speculative. 6. Lightest process that satisfies 1–5.
+1. Security and safety. 2. Correctness and contract integrity. 3. Understand before building. 4. Readable, maintainable code. 5. Simplicity: minimum code, nothing speculative. The same for features: build the minimum the real need asks for, and add fields, options or controls only when real use shows the need. 6. Lightest process that satisfies 1–5.
 
 State assumptions. If a request has more than one reading, or something is unclear, ask before building.
 
@@ -34,9 +34,10 @@ If the blast radius turns out larger: stop, reclassify, apply the new tier's rul
 
 ## 5) Gates (mandatory, automatic)
 
-- Tier 1: lint or compile plus targeted tests. Tier 2: plus integration tests and every acceptance criterion checked. Tier 3: plus the full regression suite.
+- Before a PR into the integration branch (for example dev), run fast checks only: format, lint or vet, compile, and unit tests for the touched packages (Tier 1). Tier 2 adds integration tests for what changed and checks every acceptance criterion. Heavy suites (race detectors, full integration, e2e, the full regression suite) run in CI on the release path (integration branch → main): not locally, and not again after each review fix. A Tier 3 PR names those CI jobs, and the release waits for them to be green. A repository's own instructions may require more.
+- CI with a required check: don't skip a whole required job with path filters, because a missing result blocks the merge. Keep the job, classify the changed files in its first step, and exit successfully when only docs or images changed. Build inputs (embedded assets, workflow files, UI folders) count as code. Which paths are code, and which check is required, belong in the repository's AGENTS.md.
 - Run required gates yourself immediately after each implementation batch; never ask whether to run them, never claim "done" without them.
-- **Skipped is not passed.** A skipped, filtered or environment-gated test (`t.Skip`, `pytest.skip`, `it.skip`, a suite that needs a database or service this environment lacks) is not a pass. Report skip counts next to pass counts. List every required gate that did not run as `not run: <reason>`, with what would run it (the environment's setup script, CI, the owner's machine). A Tier 2/3 change with a required gate not run is not done unless the owner waives it in writing.
+- **Skipped is not passed.** A skipped, filtered or environment-gated test (`t.Skip`, `pytest.skip`, `it.skip`, a suite that needs a database or service this environment lacks) is not a pass. Report skip counts next to pass counts. List every required gate that did not run as `not run: <reason>`, with what would run it (the environment's setup script, CI, the owner's machine). A Tier 2/3 change with a required gate not run is not done unless the owner waives it in writing. A heavy suite left to CI by the gate rule is reported as `ci: <job>`, with its CI result when there is one. It is not "not run".
 - A failing gate: fix and re-run. After three failed attempts, stop and report what you tried, the current state, your hypothesis and the question you need answered.
 - Untested Tier 2/3 changes are not complete: add tests.
 

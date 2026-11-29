@@ -100,7 +100,17 @@ In a thread (`CLAUDE_CODE_REMOTE=true`) with a recorded install (`state.json` ha
   setup script once unchanged: the rebuild runs install, which adds the hook.`
 
 `state.json` does not record `SKF_REFRESH`, so the fix text names the deliberate case
-instead of a new state field. `D-ref-behind` is unchanged.
+instead of a new state field. The fix text also names the other likely cause: a setup
+script whose fallback `SKF_REF` is older than 658baf1 (the first commit with `runRefresh`),
+so a rebuild where `ls-remote` failed installed a script that writes no hook (`--setup-script`
+checks it).
+
+### 2a. Docs: the fallback sha's floor (folded in from DD nw0i, closed as won't fix)
+
+`README.md` (setup block, fallback line) and the steward's section 2 (block and the
+`SKF_REF` / `SKF_SKILLS` notes) say the fallback `SKF_REF` must be 658baf1 or newer, the
+first commit with `runRefresh`. An older fallback such as 29f16ea means a rebuild where
+`ls-remote` fails ships no refresh hook (and, before the default-skills change, no steward). `D-ref-behind` is unchanged.
 
 ### 3. doctor: coverage line and field (AC3)
 

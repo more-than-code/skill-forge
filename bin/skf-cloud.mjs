@@ -25,7 +25,9 @@
 //            Any machine: install the repo's declared skills that no copy provides into
 //            <repo>/.claude/skills (docs/REPO-SKILL-INSTALL.md). Writes nothing tracked.
 //   doctor   Read-only. Checks the setup, the cloned repositories and (optionally) the
-//            Project-instructions text, and prints findings with who fixes them and how.
+//            Project-instructions text and the setup script (--setup-script <file>), and prints
+//            findings with who fixes them and how, each repo's local-session hook, and what the
+//            report covers (this machine and environment only; docs/INSTALL-COVERAGE.md).
 //
 // Trust model: SKF_REF is a full commit sha fetched over TLS from the public registry, so the
 // commit authenticates everything, this file included. The sha256 values in
@@ -1007,6 +1009,7 @@ const REGISTRY_REPO = 'more-than-code/skill-forge';
 const EXCLUDE_BLOCK_START = '# >>> skill-forge ensure >>>';
 const EXCLUDE_BLOCK_END = '# <<< skill-forge ensure <<<';
 const MAX_WARNINGS = 3;
+const PINNED_VERSIONS_TIMEOUT_MS = 5000;
 // Recognises the hook entry --write-hook writes (and doctor reads): it runs a cached skf-cloud at a full sha.
 const HOOK_PIN = /skf-cloud-([0-9a-f]{40})\.mjs/;
 // The stable shape of that hook, kept across releases: one single-quoted `node -e` program with no quotes or $
@@ -1022,7 +1025,7 @@ const hookPinOf = (command) => HOOK_PIN.exec(HOOK_SHAPE.exec(String(command ?? '
 const isExactHook = (command) => {
   const ref = hookPinOf(command);
   const hash = /===`([0-9a-f]{64})`/.exec(String(command))?.[1];
-  return Boolean(ref && hash && command === bootstrapCommand(ref, hash, true));
+  return Boolean(ref && hash && (command === bootstrapCommand(ref, hash, true) || command === bootstrapCommand(ref, hash, true, true)));
 };
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
@@ -1085,7 +1088,7 @@ async function verifyOnMain(ref) {
  * The bootstrap one-liner: runs ~/.claude/skill-forge/cache/skf-cloud-<ref>.mjs when its sha256 is `hash`; otherwise
  * first checks that `ref` is on the registry's main, fetches the script at `ref` over HTTPS and checks the hash.
  */
-function bootstrapCommand(ref, hash, hook) {
+function bootstrapCommand(ref, hash, hook, previous = false) {
   // One pair of outer single quotes, and no quotes or $ inside, so Git Bash and PowerShell pass it unchanged.
   const js = 'const f=require(`fs`),p=require(`path`),o=require(`os`),c=require(`child_process`),k=require(`crypto`);'
     + 'const h=process.argv.includes(`--hook`),e=process.env,d=p.join(o.homedir(),`.claude`,`skill-forge`,`cache`),'
@@ -1093,7 +1096,11 @@ function bootstrapCommand(ref, hash, hook) {
     + 'u=(x,y)=>x&&x.startsWith(`https://`)?x:y,g=x=>fetch(x,{signal:AbortSignal.timeout(20000),headers:{[`user-agent`]:`skill-forge`}});'
     + '(async()=>{try{if(!f.existsSync(s)||!v(f.readFileSync(s))){'
     + `const a=await g(u(e.SKF_GITHUB_API,\`https://api.github.com\`)+\`/repos/${REGISTRY_REPO}/compare/${ref}...main\`);`
-    + 'const j=a.ok?await a.json():{};if(j.status!==`ahead`&&j.status!==`identical`)throw Error(`the pinned commit is not on skill-forge main`);'
+    // The release before INSTALL-COVERAGE.md read any API error as off-main; its text stays recognised as ours.
+    + (previous
+      ? 'const j=a.ok?await a.json():{};if(j.status!==`ahead`&&j.status!==`identical`)throw Error(`the pinned commit is not on skill-forge main`);'
+      : 'if(!a.ok)throw Error(`could not check the pinned commit on skill-forge main (HTTP `+a.status+`)`);'
+        + 'const j=await a.json();if(j.status!==`ahead`&&j.status!==`identical`)throw Error(`the pinned commit is not on skill-forge main`);')
     + `const r=await g(u(e.SKF_BASE,\`${DEFAULT_BASE}\`)+\`/${ref}/bin/skf-cloud.mjs\`);if(!r.ok)throw Error(\`HTTP \`+r.status);`
     + 'const b=Buffer.from(await r.arrayBuffer());if(!v(b))throw Error(`hash mismatch`);'
     + 'f.mkdirSync(d,{recursive:true});const t=s+`.`+k.randomBytes(6).toString(`hex`);f.writeFileSync(t,b,{flag:`wx`});f.renameSync(t,s)}'
@@ -1181,7 +1188,7 @@ function describe(entry) {
     case 'older': return `${entry.name}: ${at} is older than declared ${entry.range}; it ${entry.wins.level === 'user' ? 'wins over any repo copy' : 'is the copy that loads'}. Upgrade it in place (the claude-project-steward skill offers it)`;
     case 'newer': return `${entry.name}: ${at} is newer than declared ${entry.range}; kept`;
     case 'unknown': return `${entry.name}: ${at}, version unknown; kept`;
-    default: return `${entry.name}: ${at}${entry.wins?.level === 'parent' ? `; it loads only in sessions started in ${entry.wins.dir}` : ''}`;
+    default: return `${entry.name}: ${at}${entry.wins?.level === 'parent' ? `; it loads only in sessions started in ${entry.wins.dir}` : ''}${entry.update ? `; ${entry.update} is available at the pinned commit (the claude-project-steward skill offers the upgrade)` : ''}`;
   }
 }
 
@@ -1421,6 +1428,7 @@ async function runEnsure(args) {
     const report = discover(needs, startDir, repoRoot, process.env.SKF_DEFAULT_SKILLS !== '0');
 
     if (args.includes('--check')) {
+      if (refArg) await markUpdates(report, refArg, repoRoot);
       if (!json) {
         out.push(`skill-forge ensure --check: ${repoRoot}`);
         for (const entry of report) {
@@ -1470,6 +1478,9 @@ async function runEnsure(args) {
     }
 
     for (const entry of report.filter((item) => item.status === 'older')) warnings.push(`skill-forge: ${describe(entry)}`);
+    // Inside the range but behind the pin: said (like older), without changing the exit code.
+    if (ref) await markUpdates(report, ref, repoRoot);
+    for (const entry of report.filter((item) => item.update)) out.push(`skill-forge: ${describe(entry)}`);
     // A copy only above the repo root does not load in a session started inside the repo: said, not duplicated.
     for (const entry of report.filter((item) => ['ok', 'unknown', 'newer'].includes(item.status) && item.copies.length > 0 && item.copies.every((copy) => copy.level === 'parent'))) {
       out.push(`skill-forge: ${entry.name}: found only in ${where(entry.wins)}; it loads only in sessions started in ${entry.wins.dir}, so not in this repo`);
@@ -1505,6 +1516,33 @@ async function runEnsure(args) {
   }
 }
 
+/** Skill versions in the registry at `ref` (name to version), or null when it cannot be read in time. */
+async function pinnedVersions(ref) {
+  try {
+    const registry = JSON.parse((await fetchBytes(process.env.SKF_BASE || DEFAULT_BASE, ref, 'registry.json', AbortSignal.timeout(PINNED_VERSIONS_TIMEOUT_MS))).toString('utf8'));
+    return new Map((registry.skills || []).filter((skill) => isSafeName(skill?.name) && SEMVER.test(String(skill?.version))).map((skill) => [skill.name, skill.version]));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sets `update` on each `ok` entry whose winning copy the installer wrote and is older than the pinned
+ * version while that version still fits the declared range: installed, but not up to date.
+ */
+async function markUpdates(report, ref, repoRoot) {
+  const candidates = report.filter((entry) => entry.status === 'ok' && entry.range && entry.wins?.owned && entry.wins.version);
+  // Nothing could qualify: no registry read, so a session start with nothing installed by us costs nothing.
+  if (candidates.length === 0) return;
+  const versions = await pinnedVersions(ref);
+  if (!versions) return;
+  for (const entry of candidates) {
+    const pinned = versions.get(entry.name);
+    // Every range the copy serves, as --upgrade checks, so an offered upgrade is one it accepts.
+    if (pinned && compareVersions(pinned, entry.wins.version) > 0 && rangesOf(entry, repoRoot).every((item) => satisfiesRange(pinned, item.range))) entry.update = pinned;
+  }
+}
+
 /** true when the pinned version is newer and still fits every range visible for that copy, else the reason. */
 async function upgradeFits(entry, ref, repoRoot) {
   let registry;
@@ -1517,12 +1555,16 @@ async function upgradeFits(entry, ref, repoRoot) {
   if (!SEMVER.test(String(version))) return `${entry.name} is not in the registry at ${ref.slice(0, 12)}`;
   const order = compareVersions(version, entry.wins.version ?? '0.0.0');
   if (order === null || order <= 0) return `the pinned commit has ${version}, not newer than ${entry.wins.version}`;
-  // Ranges the shared copy also serves: the manifest in its own folder (an umbrella, or the $HOME profile).
+  const broken = rangesOf(entry, repoRoot).filter((item) => item.range && !satisfiesRange(version, item.range));
+  return broken.length === 0 ? true : `${version} is outside ${broken.map((item) => `${item.where} ${item.range}`).join(', ')}`;
+}
+
+/** Ranges the winning copy serves: this repo's, and the manifest in its own folder (an umbrella, or the $HOME profile). */
+function rangesOf(entry, repoRoot) {
   const ranges = [{ where: 'this repo', range: entry.range }];
   const shared = samePath(entry.wins.dir, repoRoot) ? undefined : readRepoJson(entry.wins.dir, MANIFEST_NAME)?.skills?.dependencies?.[entry.name];
   if (typeof shared === 'string') ranges.push({ where: path.join(entry.wins.dir, MANIFEST_NAME), range: shared });
-  const broken = ranges.filter((item) => item.range && !satisfiesRange(version, item.range));
-  return broken.length === 0 ? true : `${version} is outside ${broken.map((item) => `${item.where} ${item.range}`).join(', ')}`;
+  return ranges;
 }
 
 // --- doctor ---
@@ -1560,6 +1602,62 @@ const SUGGEST_PROMPT = 'Check whether any of these skills fits a cloned reposito
   + 'If the repo belongs to another Project, or the thread\'s task does not cover repo changes, tell the owner instead of opening the PR.';
 
 const OWNERS = ['owner-paste', 'owner-account', 'thread-pr', 'thread', 'skill-forge'];
+const COVERAGE = Object.freeze({ scope: 'this machine and environment', enforcedBy: Object.freeze(['repo ensure hook', 'home refresh hook']) });
+const COVERAGE_LINE = 'Covers only this machine and environment. Other machines rely on each repo\'s ensure hook, and new threads on the home refresh hook.';
+// The first registry commit whose skf-cloud.mjs has install --refresh: an older fallback SKF_REF ships no refresh hook.
+const REFRESH_FLOOR = '658baf1';
+
+/**
+ * doctor --setup-script <file>: the environment's setup script, read as data. Reports only the fallback sha and
+ * fixed text, never a line of the script (it may hold the owner's own setup).
+ */
+async function checkSetupScript(findings, file, state, offline) {
+  const text = readText(path.resolve(file));
+  if (text === null) {
+    findings.push(finding('D-setup-script-unchecked', 'note', 'thread', 'the --setup-script file could not be read as a regular file', 'Save the setup script to a regular file and pass its path.'));
+    return;
+  }
+  // Logical lines: CRLF trimmed, backslash continuations joined.
+  const lines = text.replace(/\r\n/g, '\n').replace(/\\\n/g, ' ').split('\n');
+  if (!lines.some((line) => { const at = line.indexOf('skf-cloud.mjs'); return at >= 0 && /\binstall\b/.test(line.slice(at)); })) {
+    findings.push(finding('D-setup-script-no-block', 'note', 'owner-paste', 'the setup script has no skf-cloud.mjs install line, so this environment installs nothing from Skill Forge',
+      'Paste the Skill Forge declaration block (the steward drafts it) into the setup script.'));
+    return;
+  }
+  const lookup = lines.find((line) => /git\s+ls-remote/.test(line) && line.includes('more-than-code/skill-forge'));
+  if (lookup && !lookup.includes('$2=="refs/heads/main"')) {
+    findings.push(finding('D-setup-script-ref-match', 'note', 'owner-paste', 'the setup script resolves main from ls-remote without the exact refs/heads/main match (cut -f1 or similar can pick a branch named <x>/refs/heads/main)',
+      'Replace cut -f1 with the exact match from the current block: awk \'$2=="refs/heads/main"{print $1}\'.'));
+  }
+  if (!lookup) return;
+  const fallback = lines.map((line) => /\|\|\s*SKF_REF=(["']?)([^\s;#|&"']*)\1/.exec(line)?.[2]).find((value) => value !== undefined);
+  const fix = `Use the current main commit${state?.ref ? ` (or ${state.ref}, the one this environment recorded)` : ''} as the fallback SKF_REF; it must be ${REFRESH_FLOOR} or newer.`;
+  if (fallback === undefined) {
+    // An unusual form (an if block, a ${SKF_REF:-…} default) is not misread as wrong: said, not failed.
+    findings.push(finding('D-setup-script-fallback', 'note', 'owner-paste', 'no "|| SKF_REF=<sha>" fallback line was found after the ls-remote lookup; if there is none, a build where ls-remote fails installs nothing', fix));
+    return;
+  }
+  if (!/^[0-9a-f]{40}$/.test(fallback)) {
+    findings.push(finding('D-setup-script-fallback', 'issue', 'owner-paste', 'the setup script\'s fallback SKF_REF is not a full 40-character commit sha, so a build where ls-remote fails installs nothing', fix));
+    return;
+  }
+  if (offline) {
+    findings.push(finding('D-setup-script-unchecked', 'note', 'thread', `the fallback SKF_REF ${fallback.slice(0, 12)} was not checked (--offline)`, 'Re-run doctor --setup-script with network access.'));
+    return;
+  }
+  let script;
+  try {
+    script = (await fetchBytes(process.env.SKF_BASE || state?.base || DEFAULT_BASE, fallback, 'bin/skf-cloud.mjs', AbortSignal.timeout(FETCH_TIMEOUT_MS))).toString('utf8');
+  } catch (error) {
+    findings.push(finding('D-setup-script-unchecked', 'note', 'thread', `could not read skf-cloud.mjs at the fallback SKF_REF ${fallback.slice(0, 12)} (${error.message})`, 'Re-run doctor --setup-script with network access.'));
+    return;
+  }
+  const lacks = [['SKF_DEFAULT_SKILLS', 'default steward'], ['async function runRefresh(', 'thread-start refresh hook']]
+    .filter(([marker]) => !script.includes(marker)).map(([, what]) => what);
+  if (lacks.length > 0) {
+    findings.push(finding('D-setup-script-fallback', 'issue', 'owner-paste', `the setup script's fallback SKF_REF ${fallback.slice(0, 12)} is too old: a build where ls-remote fails gets no ${lacks.join(' and no ')}`, fix));
+  }
+}
 
 function finding(id, severity, owner, evidence, fix) {
   return { id, severity, owner, evidence, fix };
@@ -2117,7 +2215,7 @@ function localHookPin(settings, only = false, exact = false) {
   return pins[0];
 }
 
-function checkRepos(findings, repos, state) {
+function checkRepos(findings, repos, state, localHooks = []) {
   const envSkills = new Set(listDir(path.join(claudeDir(), 'skills')));
   const envAgents = new Set(listDir(path.join(claudeDir(), 'agents')).filter((name) => name.endsWith('.md')));
   const declaredByRepos = new Map();
@@ -2203,6 +2301,15 @@ function checkRepos(findings, repos, state) {
       const what = localHookPin(repoSettings, false, true) === pin ? 'runs the skill-forge ensure hook' : 'has a hook shaped like the skill-forge ensure hook (not this release\'s exact text)';
       findings.push(finding('D-repo-local-hook-pin', 'note', 'thread-pr', `${repo.name}'s .claude/settings.json ${what} pinned to ${pin.slice(0, 12)}; this environment installs ${state.ref.slice(0, 12)}`,
         `PR in ${repo.name}: run node ~/.claude/skill-forge/skf-cloud.mjs ensure --write-hook --repo <that repo's folder>, which re-pins the hook to the environment's commit; commit .claude/settings.json and update the AGENTS.md line it prints. Leave it when the older pin is deliberate.`));
+    }
+    // The setup for local sessions: reported for every repo, present or not, though threads never run it.
+    const declares = readRepoNeeds([repo], () => {}).size;
+    const syncManaged = isLink(path.join(repo.dir, '.claude')) || isLink(path.join(repo.dir, '.claude', 'skills'));
+    const hookState = declares === 0 || syncManaged ? 'not needed' : pin ? 'present' : 'missing';
+    localHooks.push({ repo: shownName(repo.name), declares, hook: hookState, pin: pin ?? null });
+    if (hookState === 'missing') {
+      findings.push(finding('D-repo-hook-missing', 'note', 'thread-pr', `${shownName(repo.name)} declares ${declares} skill(s) in ${MANIFEST_NAME} but has no SessionStart ensure hook, so local sessions on other machines do not install or update them (Project threads are not affected: the environment installs them)`,
+        `With the owner's yes, PR in ${shownName(repo.name)}: run node ~/.claude/skill-forge/skf-cloud.mjs ensure --write-hook --repo <that repo's folder>, commit .claude/settings.json and paste the AGENTS.md lines it prints. Skip it when nobody works on this repo in a local session.`));
     }
     const ignored = ignoredSettings(repo.dir);
     if (ignored.files.length > 0) {
@@ -2459,8 +2566,19 @@ async function runDoctor(args) {
     findings.push(finding('D-refresh-failed', 'note', 'thread', `the last thread-start refresh failed at ${String(state.refresh.at)}: ${String(state.refresh.error ?? 'unknown error').slice(0, 300)}`,
       'Run: node ~/.claude/skill-forge/skf-cloud.mjs install --refresh, and read ~/skf-setup.log. Until it succeeds, this thread runs on the setup snapshot.'));
   }
+  if (inThread() && state?.ref && !hasRefreshHook()) {
+    findings.push(finding('D-refresh-hook-missing', 'note', 'owner-paste', '~/.claude/settings.json has no Skill Forge refresh hook, so new threads keep this snapshot\'s versions until the environment is rebuilt',
+      'Unless the setup script sets SKF_REFRESH=0 on purpose (a pinned Project), save the setup script once unchanged: the rebuild runs install, which adds the hook. If it is still missing after that, the script\'s fallback SKF_REF is likely older than 658baf1 (the first commit with the refresh) and ls-remote failed: check it with doctor --setup-script.'));
+  }
+  const setupScript = option('--setup-script');
+  if (setupScript) await checkSetupScript(findings, setupScript, state, offline);
+  else if (inThread()) {
+    findings.push(finding('D-setup-script-unchecked', 'note', 'thread', 'the environment\'s setup script was not checked, so its fallback SKF_REF and main lookup are unknown',
+      'Save the setup script (the steward reads it with the get_environment tool, or the owner pastes it) to a temporary file outside the repos and run: node ~/.claude/skill-forge/skf-cloud.mjs doctor --setup-script <file>; delete the file afterwards.'));
+  }
   const repos = findRepos(reposDir);
-  checkRepos(findings, repos, state);
+  const localHooks = [];
+  checkRepos(findings, repos, state, localHooks);
   await checkSuggestions(findings, state, repos, offline);
   const context = option('--context');
   if (context) {
@@ -2468,7 +2586,7 @@ async function runDoctor(args) {
     checkContextBase(findings, context, repos, offline);
   }
   if (inThread()) checkThreadPrompts(findings, repos, Boolean(context));
-  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings };
+  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE };
 
   if (args.includes('--json')) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -2481,6 +2599,13 @@ async function runDoctor(args) {
       out.push('', `[${owner}]`);
       for (const entry of group) out.push(`- ${entry.severity.toUpperCase()} ${entry.id}: ${entry.evidence}`, `  fix: ${entry.fix}`);
     }
+    if (localHooks.length > 0) {
+      out.push('', 'Local-session hooks (threads do not run them):');
+      for (const entry of localHooks) {
+        out.push(`- ${entry.repo}: ${entry.hook === 'present' ? `present, pinned to ${entry.pin.slice(0, 12)}` : entry.hook === 'missing' ? `missing (declares ${entry.declares} skill(s))` : 'not needed'}`);
+      }
+    }
+    out.push('', COVERAGE_LINE);
     process.stdout.write(`${out.join('\n')}\n`);
   }
   if (args.includes('--check') && findings.some((entry) => entry.severity === 'issue')) process.exitCode = 1;
@@ -2504,7 +2629,7 @@ try {
   } else if (command === 'doctor') {
     await runDoctor(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--offline] [--json] [--check]\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check]\n');
     process.exitCode = 2;
   }
 } catch (error) {

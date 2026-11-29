@@ -260,11 +260,128 @@ test('doctor reports an edited installed file and a clean setup with clean repos
   });
   const env = { ...process.env, HOME: homeDir };
   const clean = await doctor(homeDir, reposDir);
-  assert.deepEqual(clean.findings, []);
+  // A clean setup still names the one risk it cannot see: local sessions of a repo with no ensure hook.
+  assert.deepEqual(ids(clean), ['D-repo-hook-missing']);
+  assert.deepEqual(clean.localHooks, [{ repo: 'one', declares: 1, hook: 'missing', pin: null }]);
+  assert.deepEqual(clean.coverage, { scope: 'this machine and environment', enforcedBy: ['repo ensure hook', 'home refresh hook'] });
   await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--offline', '--check'], { env });
 
+  // With no findings at all, the text report still ends with what it covers.
+  const noRepos = await tempDir('skf-cloud-repos-');
+  assert.deepEqual(ids(await doctor(homeDir, noRepos)), []);
+  const { stdout: none } = await run('node', [CLOUD, 'doctor', '--repos-dir', noRepos, '--offline'], { env });
+  assert.match(none, /No findings\.\n\nCovers only this machine and environment\./);
+
   await fs.appendFile(path.join(homeDir, '.claude/rules/skill-forge.md'), 'edited\n');
-  assert.deepEqual(ids(await doctor(homeDir, reposDir)), ['D-setup-tampered']);
+  assert.deepEqual(ids(await doctor(homeDir, reposDir)), ['D-repo-hook-missing', 'D-setup-tampered']);
+});
+
+test('doctor reports each repo\'s local-session hook, present, missing or not needed, in JSON and text', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: 'alpha' });
+  const reposDir = await tempDir('skf-cloud-repos-');
+  const base = { '.git/HEAD': 'ref: refs/heads/main\n', 'CLAUDE.md': '@AGENTS.md\n', 'AGENTS.md': '# r\n' };
+  const prefixed = (name, files) => Object.fromEntries(Object.entries(files).map(([rel, content]) => [`${name}/${rel}`, content]));
+  const declares = JSON.stringify({ schemaVersion: 2, skills: { dependencies: { alpha: '^0.1.0' } } });
+  const hookCommand = bootstrapCommand(REF, 'f'.repeat(64), true);
+  await writeFiles(reposDir, {
+    ...prefixed('hooked', { ...base, 'skill-forge.json': declares, '.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup|resume', hooks: [{ type: 'command', command: hookCommand }] }] } }) }),
+    ...prefixed('bare', { ...base, 'skill-forge.json': declares }),
+    ...prefixed('empty', { ...base, 'skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: {} } }) }),
+    ...prefixed('plain', base),
+    // A hook written by the release before this one: still ours, so its settings.json is not reported.
+    ...prefixed('previous', { ...base, 'skill-forge.json': declares, '.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup|resume', hooks: [{ type: 'command', command: bootstrapCommand(REF, 'f'.repeat(64), true, true) }] }] } }) }),
+    ...prefixed('synced', { ...base, 'skill-forge.json': declares, '.agents/skills/.keep': '' })
+  });
+  await fs.mkdir(path.join(reposDir, 'synced/.claude'), { recursive: true });
+  await fs.symlink('../.agents/skills', path.join(reposDir, 'synced/.claude/skills'));
+  const report = await doctor(homeDir, reposDir);
+  assert.deepEqual(report.localHooks, [
+    { repo: 'bare', declares: 1, hook: 'missing', pin: null },
+    { repo: 'empty', declares: 0, hook: 'not needed', pin: null },
+    { repo: 'hooked', declares: 1, hook: 'present', pin: REF },
+    { repo: 'plain', declares: 0, hook: 'not needed', pin: null },
+    { repo: 'previous', declares: 1, hook: 'present', pin: REF },
+    { repo: 'synced', declares: 1, hook: 'not needed', pin: null }
+  ]);
+  const missing = report.findings.filter((entry) => entry.id === 'D-repo-hook-missing');
+  assert.equal(missing.length, 1);
+  assert.match(missing[0].evidence, /^bare declares 1 skill\(s\)/);
+  assert.match(missing[0].fix, /^With the owner's yes, PR in bare: run node ~\/\.claude\/skill-forge\/skf-cloud\.mjs ensure --write-hook/);
+  assert.ok(!report.findings.some((entry) => entry.id === 'D-repo-local-hook-pin'), 'same pin: no re-pin finding');
+  assert.ok(!report.findings.some((entry) => entry.id === 'D-repo-settings-ignored'), 'this and the previous release\'s hook are both ours');
+
+  const { stdout } = await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--offline'], { env: { ...process.env, HOME: homeDir } });
+  assert.match(stdout, /Local-session hooks \(threads do not run them\):\n- bare: missing \(declares 1 skill\(s\)\)\n- empty: not needed\n- hooked: present, pinned to a{12}\n- plain: not needed\n- previous: present, pinned to a{12}\n- synced: not needed\n/);
+  assert.match(stdout, /\nCovers only this machine and environment\. Other machines rely on each repo's ensure hook, and new threads on the home refresh hook\.\n$/);
+});
+
+test('doctor in a thread reports a missing refresh hook while current, and an unchecked setup script', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: 'alpha' });
+  const reposDir = await tempDir('skf-cloud-repos-');
+  // A local mirror gets no refresh hook from install; write one of its shape, as an https setup would.
+  const refreshHook = "node -e 'c.execFileSync(process.execPath,[s,`install`,`--refresh`,`--hook`])'";
+  await writeFiles(homeDir, { '.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: refreshHook }] }] } }) });
+  const threadDoctor = async (extra = []) => JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline', ...extra], { env: { ...process.env, HOME: homeDir, CLAUDE_CODE_REMOTE: 'true' } })).stdout);
+  const withHook = ids(await threadDoctor());
+  assert.ok(!withHook.includes('D-refresh-hook-missing'), withHook.join(', '));
+  assert.ok(withHook.includes('D-setup-script-unchecked'));
+  assert.ok(!ids(await doctor(homeDir, reposDir)).includes('D-setup-script-unchecked'), 'outside a thread nothing asks for the script');
+
+  await fs.rm(path.join(homeDir, '.claude/settings.json'));
+  const report = await threadDoctor();
+  const missing = report.findings.find((entry) => entry.id === 'D-refresh-hook-missing');
+  assert.equal(missing?.owner, 'owner-paste');
+  assert.match(missing.fix, /SKF_REFRESH=0 on purpose/);
+  assert.match(missing.fix, /658baf1/);
+  assert.ok(!ids(await doctor(homeDir, reposDir)).includes('D-refresh-hook-missing'), 'not outside a thread');
+});
+
+test('doctor --setup-script checks the block, the main lookup and the fallback sha, quoting no script line', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: 'alpha' });
+  const reposDir = await tempDir('skf-cloud-repos-');
+  const OLD = 'c'.repeat(40);
+  const oldRoot = await tempDir('skf-cloud-old-');
+  await writeFiles(oldRoot, { 'bin/skf-cloud.mjs': '// an old release: install only\n' });
+  await fs.symlink(oldRoot, path.join(mirror.base, OLD));
+  await writeFiles(mirror.root, { 'bin/skf-cloud.mjs': await fs.readFile(CLOUD) });
+  const secret = 'export MY_DB_URL=private-value';
+  const block = (lookup, fallback) => `${secret}\n# >>> skill-forge >>>\nSKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | ${lookup})\n`
+    + `[ \${#SKF_REF} -eq 40 ] || SKF_REF=${fallback}   # fallback\nexport SKF_REF SKF_RULES=cloud\ncurl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \\\n  && node /tmp/skf-cloud.mjs install || true\n# <<< skill-forge <<<\n`;
+  const AWK = `awk '$2=="refs/heads/main"{print $1}'`;
+  const check = async (text, extra = []) => {
+    const file = path.join(homeDir, 'setup.sh');
+    await fs.writeFile(file, text);
+    const { stdout } = await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--setup-script', file, ...extra], { env: { ...process.env, HOME: homeDir, SKF_BASE: mirror.base } });
+    assert.ok(!stdout.includes('private-value'), 'no script line in the output');
+    return JSON.parse(stdout).findings.filter((entry) => entry.id.startsWith('D-setup-script'));
+  };
+  assert.deepEqual(await check(block(AWK, REF)), [], 'the current block passes');
+  assert.deepEqual((await check(block('cut -f1', REF))).map((entry) => entry.id), ['D-setup-script-ref-match']);
+  const old = await check(block(AWK, OLD));
+  assert.deepEqual(old.map((entry) => [entry.id, entry.severity]), [['D-setup-script-fallback', 'issue']]);
+  assert.match(old[0].evidence, /c{12} is too old: a build where ls-remote fails gets no default steward and no thread-start refresh hook/);
+  assert.match(old[0].fix, /658baf1 or newer/);
+  assert.match((await check(block(AWK, '29f16ea')))[0].evidence, /not a full 40-character commit sha/);
+  assert.deepEqual((await check(block(AWK, OLD), ['--offline'])).map((entry) => entry.id), ['D-setup-script-unchecked']);
+  assert.deepEqual(await check(block(AWK, `"${REF}"`)), [], 'a quoted fallback');
+  assert.deepEqual(await check(block(AWK, REF).replace(/\n/g, '\r\n')), [], 'CRLF');
+  // The owner's own ls-remote does not hide the Skill Forge one; a continued line is read whole.
+  const continued = `git ls-remote https://example.com/own.git HEAD | cut -f1\n${block(AWK, REF).replace(' 2>/dev/null | ', ' 2>/dev/null \\\n  | ')}`;
+  assert.deepEqual(await check(continued), []);
+  assert.deepEqual((await check(block('cut -f1', REF).replace(' 2>/dev/null | ', ' 2>/dev/null \\\n  | '))).map((entry) => entry.id), ['D-setup-script-ref-match']);
+  const unparsed = (await check(block(AWK, REF).replace(`|| SKF_REF=${REF}`, `|| { SKF_REF=${REF}; }`)));
+  assert.deepEqual(unparsed.map((entry) => [entry.id, entry.severity]), [['D-setup-script-fallback', 'note']], 'an unusual form is said, not failed');
+  assert.deepEqual((await check(`${secret}\necho hi\n`)).map((entry) => entry.id), ['D-setup-script-no-block']);
+  const pinned = `SKF_REF=${OLD}\nexport SKF_REF\nnode /tmp/skf-cloud.mjs install || true\n`;
+  assert.deepEqual(await check(pinned), [], 'a fixed pin (no lookup) is the owner\'s rollback, not checked here');
+  const unreadable = JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline', '--setup-script', path.join(homeDir, 'nope.sh')], { env: { ...process.env, HOME: homeDir } })).stdout);
+  assert.ok(ids(unreadable).includes('D-setup-script-unchecked'));
 });
 
 test('doctor --context flags Project instructions without a PR base and with restated workflow rules', async () => {
@@ -891,6 +1008,9 @@ test('in a thread, doctor prompts for the Project instructions, the thread-limit
   const homeDir = await tempDir('skf-cloud-home-');
   const reposDir = await tempDir('skf-cloud-repos-');
   await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/CLAUDE.md': '# one\n', 'one/skill-forge.json': manifest({}) });
+  // A local mirror gets no refresh hook from install; write one of its shape, as an https setup would.
+  const refreshHook = "node -e 'c.execFileSync(process.execPath,[s,`install`,`--refresh`,`--hook`])'";
+  await writeFiles(homeDir, { '.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: refreshHook }] }] } }) });
   const threadDoctor = async (extra = []) => {
     const env = { ...process.env, HOME: homeDir, CLAUDE_CODE_REMOTE: 'true' };
     return JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline', ...extra], { env })).stdout);

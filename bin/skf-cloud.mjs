@@ -1724,6 +1724,14 @@ const realPathOr = (file) => {
     return file;
   }
 };
+/** Whether a path (after links) is a regular file, so a FIFO or device is never opened. */
+const isRegularFile = (file) => {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
 /** A repo-relative path safe to quote in evidence. */
 const quotedRel = (realDir, real, fallback) => {
   const rel = path.relative(realDir, real).split(path.sep).join('/');
@@ -1741,7 +1749,7 @@ function claudeWithImports(file, text, realDir, seen) {
   const own = realPathOr(file);
   if (inside(own) && !seen.has(own)) {
     seen.add(own);
-    files.push({ rel: quotedRel(realDir, own, '(instructions file)'), text, own: true });
+    files.push({ rel: quotedRel(realDir, own, '(instructions file)'), text, own: true, real: own });
   }
   let imports = 0;
   for (const match of text.matchAll(IMPORT)) {
@@ -1754,13 +1762,13 @@ function claudeWithImports(file, text, realDir, seen) {
     if (!inside(real) || seen.has(real) || imports >= 20) continue;
     seen.add(real);
     imports += 1;
-    files.push({ rel: quotedRel(realDir, real, '(imported file)'), text: readText(real) ?? '' });
+    files.push({ rel: quotedRel(realDir, real, '(imported file)'), text: isRegularFile(real) ? readText(real) ?? '' : '', real });
   }
   return files;
 }
 
 // Folders the nested scan skips: dependencies, build output and dot folders (.git, .claude).
-const NESTED_SKIP = new Set(['node_modules', 'vendor', 'dist', 'build', 'target', 'Pods']);
+const NESTED_SKIP = new Set(['node_modules', 'vendor', 'dist', 'build', 'out', 'target', 'coverage', '__pycache__', 'Pods']);
 
 /**
  * Instructions Claude Code loads when a session works in a subfolder: each nested CLAUDE.md, the
@@ -1768,7 +1776,7 @@ const NESTED_SKIP = new Set(['node_modules', 'vendor', 'dist', 'build', 'target'
  */
 function nestedInstructionFiles(dir, loadedFiles) {
   const realDir = realPathOr(dir);
-  const seen = new Set(loadedFiles.map((file) => realPathOr(path.join(dir, file.rel))));
+  const seen = new Set(loadedFiles.map((file) => file.real));
   const files = [];
   const queue = [[dir, 0]];
   let visited = 0;
@@ -1781,15 +1789,15 @@ function nestedInstructionFiles(dir, loadedFiles) {
     } catch {
       continue;
     }
-    if (current !== dir && entries.some((entry) => entry.isFile() && entry.name === 'CLAUDE.md')) {
-      const claudeFile = path.join(current, 'CLAUDE.md');
+    // A CLAUDE.md may be a link (often to AGENTS.md); claudeWithImports quotes it only when it resolves inside the repo.
+    const claudeFile = path.join(current, 'CLAUDE.md');
+    if (current !== dir && isRegularFile(claudeFile)) {
       files.push(...claudeWithImports(claudeFile, readText(claudeFile) ?? '', realDir, seen));
       const agentsFile = path.join(current, 'AGENTS.md');
-      const agents = readText(agentsFile);
       const real = realPathOr(agentsFile);
-      if (agents !== null && real.startsWith(realDir + path.sep) && !seen.has(real)) {
+      if (isRegularFile(agentsFile) && real.startsWith(realDir + path.sep) && !seen.has(real)) {
         seen.add(real);
-        files.push({ rel: quotedRel(realDir, real, '(instructions file)'), text: agents });
+        files.push({ rel: quotedRel(realDir, real, '(instructions file)'), text: readText(agentsFile) ?? '', real });
       }
     }
     if (depth >= 4) continue;

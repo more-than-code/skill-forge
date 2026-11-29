@@ -1028,6 +1028,21 @@ test('doctor also checks nested CLAUDE.md files, their imports and the AGENTS.md
   assert.match(hit.evidence, /console\/AGENTS\.md:3 .*\(names a personal home path\)/);
   assert.match(hit.evidence, /console\/docs\/spec\.md:1 .*\(names a personal home path\)/);
   assert.doesNotMatch(hit.evidence, /worker\/|api\/|node_modules/, 'a local-sessions heading, an AGENTS.md no CLAUDE.md loads, and dependencies are skipped');
+
+  // A linked nested CLAUDE.md is read; a link out of the repo is never quoted; a shared import is reported once.
+  const outside = await tempDir('skf-cloud-outside-');
+  await fs.writeFile(path.join(outside, 'notes.md'), 'Outside: /Users/shaw/outside/\n');
+  await writeFiles(reposDir, {
+    'cp/CLAUDE.md': '@AGENTS.md\n@shared.md\n',
+    'cp/shared.md': 'Shared: /Users/shaw/shared/\n',
+    'cp/web/AGENTS.md': '@../shared.md\n@notes.md\nWeb: /Users/shaw/web/\n'
+  });
+  await fs.symlink('AGENTS.md', path.join(reposDir, 'cp/web/CLAUDE.md'));
+  await fs.symlink(path.join(outside, 'notes.md'), path.join(reposDir, 'cp/web/notes.md'));
+  const [linked] = byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific');
+  assert.match(linked.evidence, /web\/AGENTS\.md:3 /);
+  assert.equal(linked.evidence.match(/shared\.md:1 /g).length, 1);
+  assert.doesNotMatch(linked.evidence, /outside/);
 });
 
 test('in a thread, doctor prompts for the Project instructions, the thread-limits check and connectors', async () => {

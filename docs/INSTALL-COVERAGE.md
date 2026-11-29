@@ -41,6 +41,9 @@ Joe's repo-hook test (DD note, 2026-11-29) found two more gaps in `ensure`:
   ensure hook in `.claude/settings.json`, the steward recommends adding it
   (`ensure --write-hook` and the `AGENTS.md` line). The reason it gives: local sessions on
   other machines otherwise never install or update the declared skills.
+  Every report also states, for each repo, whether that hook is installed (present, with
+  its pin, or missing), even though Project threads never run it: it is the setup for local
+  sessions (Joe, 2026-11-29 10:14 UTC).
 - **AC2** When `~/.claude/settings.json` has no refresh hook, the steward recommends
   installing it, whether or not versions are behind. Cloud only: a home-level hook for
   local machines is a separate DD item (Joe, decision card 2026-11-29 10:13 UTC).
@@ -76,6 +79,14 @@ In `checkRepos`, for each repo whose `skill-forge.json` declares at least one sk
   AGENTS.md lines it prints. Skip it when nobody works on this repo in a local session.`
 
 A repo whose `.claude` or `.claude/skills` is a symlink (managed by `skf sync`) is skipped.
+
+Doctor also reports the hook's state for every repo, present or missing, not only as a
+finding. Doctor JSON gains `localHooks`, one entry per repo:
+`{ "repo": "<name>", "declares": <n>, "hook": "present" | "missing" | "not needed", "pin": "<sha>" | null }`
+(`not needed`: the repo declares no skills, or `skf sync` manages its skills). The text
+report prints one line per repo under `Local-session hooks (threads do not run them):`, for
+example `- marketing-os-prototype: present, pinned to 939d7737b6c0` or `- skill-forge-site:
+missing (declares 4 skills)`.
 
 ### 2. doctor: `D-refresh-hook-missing` (AC2)
 
@@ -144,8 +155,9 @@ are still recognised.
   outside the repos and rerun `doctor --setup-script <file>`. Delete the file afterwards.
   If the tools are missing, ask the owner to paste the script. Name the environment id in
   the report. The diagnose bootstrap line uses the exact `awk` match instead of `cut -f1`.
-- Every report, even a clean one, says it covers only this machine and environment, and names
-  the two hooks.
+- Every report, even a clean one, says it covers only this machine and environment, names
+  the two hooks, and lists each repo's local-session hook as present (with pin) or missing
+  from doctor's `localHooks`.
 - Section 3: recommend the repo hook whenever doctor reports `D-repo-hook-missing`; write it only on the
   owner's yes.
 - Section 5: `update` handled like `older`.
@@ -155,9 +167,9 @@ are still recognised.
 | Interface | Before | After |
 |---|---|---|
 | doctor options | `--repos-dir --context --offline --json --check` | adds `--setup-script <file>` |
-| doctor JSON | version 1 | still version 1. Adds ids `D-repo-hook-missing`, `D-refresh-hook-missing`, `D-setup-script-no-block`, `D-setup-script-ref-match`, `D-setup-script-fallback`, `D-setup-script-unchecked`, and a `coverage` object. Older readers ignore both. |
+| doctor JSON | version 1 | still version 1. Adds ids `D-repo-hook-missing`, `D-refresh-hook-missing`, `D-setup-script-no-block`, `D-setup-script-ref-match`, `D-setup-script-fallback`, `D-setup-script-unchecked`, a `coverage` object and a `localHooks` array. Older readers ignore them. |
 | doctor `--check` exit | 1 on any `issue` | same; only `D-setup-script-fallback` is an issue, and only with `--setup-script` |
-| doctor text | ends after the findings | adds the coverage line |
+| doctor text | ends after the findings | adds the per-repo local-session hook lines and the coverage line |
 | `ensure --check --json` (report version 1) | entries `name range status wins copies duplicate` | adds an optional `update`; statuses and exit codes unchanged |
 | bootstrap one-liner / repo hook text | "not on skill-forge main" on any API failure | names the HTTP status; new hooks get a new sha256; shape unchanged |
 | `state.json`, `~/.claude` layout, declaration variables, hook-to-script interface | — | unchanged |
@@ -187,6 +199,8 @@ are still recognised.
   - `D-refresh-hook-missing` with current versions and the hook removed, and not outside a
     thread.
   - The `coverage` field and text line on a clean run.
+  - `localHooks`: `present` with its pin, `missing`, and `not needed` (no declarations, and a
+    symlinked `.claude/skills`), in JSON and text.
   - `--setup-script`: the current README block passes against a local fake registry; `cut -f1`,
     a short sha, and a fallback whose script lacks `runRefresh` are each found. No script line
     other than the sha appears in the output. `--offline` gives `unchecked`.

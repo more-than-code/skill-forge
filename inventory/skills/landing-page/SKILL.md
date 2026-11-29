@@ -143,9 +143,11 @@ Show visitors how fresh the site and its contents are:
   title, plus "Added <date>" when that differs.
 - **Lists** (catalog, index or tag pages): "Added <date>" or "Updated <date>" on each
   item where it helps choose, and, when new items matter, a "New" marker for items added
-  in the last 30 days.
+  in the 30 days before the site's own latest commit (or the snapshot's commit date),
+  so the same commit always builds the same page.
 - **Source:** the content's own history at build time: Added is the first commit of the
-  item's source file, Updated the latest commit that changed it. Never the build time or
+  item's source file, Updated the latest commit that changed its content. Ignore commits
+  that only move or rename it (git `R100`), so Updated never lands on a reorganisation. Never the build time or
   today's clock, which change on every rebuild and make every page look new. Where the
   content comes from another repo (a snapshot of a registry, say), take the dates from
   that repo's history and store them in the snapshot.

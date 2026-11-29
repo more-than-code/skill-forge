@@ -147,8 +147,9 @@ Show visitors how fresh the site and its contents are:
   so the same commit always builds the same page.
 - **Source:** the content's own history at build time: Added is the first commit of the
   item's source file, Updated the latest commit that changed its content. Ignore commits
-  that only move or rename it (git `R100`), so Updated never lands on a reorganisation. Never the build time or
-  today's clock, which change on every rebuild and make every page look new. Where the
+  that only move or rename it (git `R100`), so Updated never lands on a reorganisation.
+  Never use the build time or today's clock, which change on every rebuild and make
+  every page look new. Where the
   content comes from another repo (a snapshot of a registry, say), take the dates from
   that repo's history and store them in the snapshot.
 - **Full history:** CI and the host build must check out full history (for example

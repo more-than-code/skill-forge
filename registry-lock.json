@@ -293,9 +293,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-tlRryiQmqh1ivg72MJQeMik3X74qWZPTiHmVdEqmj3E=",
+      "integrity": "sha256-A63QSRMUZDqPHOKLUc3pE4vIMeMQTPBiaLzba2ViU20=",
       "files": {
-        "SKILL.md": "sha256-K95ir0vaKHbgfqz3oPDNH1cO1hrIEKbP2Obd7r4rrYs="
+        "SKILL.md": "sha256-HlAz2uXUZnOWryNGcZY8CzYaQf6gXQvij1tXYkRfgs0="
       }
     },
     "inventory/skills/llm-integration": {

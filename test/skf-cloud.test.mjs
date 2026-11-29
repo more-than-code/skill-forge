@@ -397,6 +397,15 @@ test('doctor --context flags Project instructions without a PR base and with res
   const ok = ids(await doctor(homeDir, reposDir, ['--context', context]));
   assert.ok(!ok.includes('D-context-pr-base'));
   assert.ok(!ok.includes('D-context-restates-rules'));
+  // DD braz: Project instructions always get the agent's sort prompt, once, as a note.
+  const report = await doctor(homeDir, reposDir, ['--context', context]);
+  const [sort, ...more] = byId(report, 'D-context-sort');
+  assert.equal(more.length, 0);
+  assert.equal(sort.severity, 'note');
+  assert.equal(sort.owner, 'thread');
+  assert.match(sort.fix, /already in the core.*not in the core.*project-specific.*conflicts with the core/s);
+  assert.match(sort.fix, /rule in one line \| class \| where in core \| proposed action/);
+  assert.equal(report.version, 1);
 });
 
 test('a bad name or a failed file skips only that part; files installed before are kept', async () => {
@@ -1104,6 +1113,8 @@ test('in a thread, doctor prompts for the Project instructions, the thread-limit
   await fs.writeFile(context, '  \n');
   const empty = ids(await threadDoctor(['--context', context]));
   assert.ok(empty.includes('D-context-missing') && !empty.includes('D-context-pr-base') && !empty.includes('D-context-unchecked'), empty.join(', '));
+  assert.ok(!empty.includes('D-context-sort'), 'nothing to sort without Project instructions');
+  assert.equal(byId(report, 'D-context-sort').length, 1, 'a thread without --context gets the sort prompt too');
 });
 
 test('doctor --context: a single-repo Project may leave the PR base to the repo; several repos may not', async () => {

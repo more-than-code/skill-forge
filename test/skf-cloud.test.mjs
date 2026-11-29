@@ -1673,6 +1673,22 @@ test('a refresh keeps repo skills when no repo is cloned yet, and updates them w
   assert.equal(state.versions['skill:beta'], '0.2.0');
 });
 
+test('a refresh keeps an installed repo skill whose range the new main no longer satisfies', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({ beta: '^0.1.0' }) });
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: '', SKF_REPOS_DIR: reposDir });
+  const main = await movedMain(mirror); // beta is 0.2.0 there, outside ^0.1.0
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: reposDir });
+  assert.match(stdout, /done: refreshed/);
+  assert.equal(await read(path.join(homeDir, '.claude/skills/beta/SKILL.md')), SKILL_B);
+  const state = await readStateFile(homeDir);
+  assert.equal(state.versions['skill:beta'], '0.1.0');
+  assert.deepEqual(state.skillSources.beta, ['one']);
+  assert.equal(state.skipped.beta.reason, 'range', 'doctor still reports the range');
+});
+
 test('an edited rules file is kept and the rules keep their recorded version', async () => {
   const mirror = await registryMirror();
   const homeDir = await tempDir('skf-cloud-home-');
@@ -1703,6 +1719,12 @@ test('settings.json edge cases: an empty or unparsable file is left alone, and S
   const out = await install(mirror, homeDir, { ...https, SKF_REFRESH: '0' });
   assert.doesNotMatch(out, /refresh hook removed/);
   assert.equal(await read(settingsFile), mine, 'byte for byte');
+
+  // A stricter mode on an existing file is kept.
+  await fs.writeFile(settingsFile, '{}');
+  await fs.chmod(settingsFile, 0o600);
+  await install(mirror, homeDir, https);
+  assert.equal((await fs.stat(settingsFile)).mode & 0o777, 0o600);
 
   // Ours the only hook in a file we created: removal restores an empty object.
   await fs.rm(settingsFile);

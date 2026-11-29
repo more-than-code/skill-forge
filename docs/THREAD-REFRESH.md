@@ -59,9 +59,10 @@ the log.
   unrecorded file is kept whole (never half updated), and an edited rules or subagent file
   is kept as `install` already does; each kept package keeps its recorded version in
   `state.versions`, so doctor and the notice stay true. Repo-declared skills are re-read from the cloned
-  repositories, the same way setup reads them. A repo skill that no cloned repository
-  declares at that moment (not cloned yet, an unreadable manifest) is kept, not removed:
-  setup and `--top-up` add and remove repo skills; a refresh only updates them.
+  repositories, the same way setup reads them. An installed repo skill the new plan leaves
+  out (repos not cloned yet, an unreadable manifest, a range main's version no longer
+  satisfies) is kept at its recorded version, not removed: setup and `--top-up` add and
+  remove repo skills; a refresh only updates them. Doctor still reports the range skip.
 - **Project rules:** a file installed from `SKF_PROJECT_RULES_FILE` (`projectRules: true`)
   is kept exactly as it is. The refresh has no source for it and never removes it.
 - **The script itself:** `skf-cloud.mjs` at main's commit is written to
@@ -71,12 +72,14 @@ the log.
   `refresh: { at, from, to, result: "updated" | "current" | "failed", kept: [labels], error? }`,
   where a label is `<skill> (<edited files>)` or a path under `~/.claude`.
 - **All or nothing, failing open:** everything (main, the registry, every file, the script)
-  is fetched and checked before anything is written; any failure records `failed` and
-  changes no file. The mode always exits 0. A thread must never fail to start because of
+  is fetched and checked before anything is written; any new failure records `failed` and
+  changes no file. A failure setup already recorded (for example a name main does not
+  have) does not block a refresh on its own. If a write fails after that (disk full), the
+  package keeps its recorded version and `state.ref` stays, so the next thread retries. The mode always exits 0. A thread must never fail to start because of
   this. A failure of the hook's own bootstrap (main unreadable, the script download), which
   happens before the script runs, shows only its notice and is not recorded.
 - **Deadline:** the hook has 30 s: 5 s to read main, 5 s for the script download, 18 s for
-  the script, which reads main again (5 s) and fetches within a 10 s deadline
+  the script, which reads main again (5 s) and fetches everything within one 10 s deadline
   (`SKF_DEADLINE_MS` overrides it), leaving time to write. A refresh that hits its deadline
   is recorded as `failed` and changes nothing.
 - **When install writes the hook:** only after an install recorded a state (a refresh needs
@@ -88,7 +91,7 @@ the log.
 with `timeout: 30`.
 
 - **Existing settings:** if the file exists, the entry is merged in and every other key
-  and hook is kept. The entry is recognised by its shape, as `ensure --hook` does.
+  and hook is kept, the file's mode is kept, and an unchanged file is not rewritten. The entry is recognised by its shape, as `ensure --hook` does.
 - **Hook text:** a fixed bootstrap one-liner. It resolves main's commit with
   `git ls-remote`, fetches `skf-cloud.mjs` at that commit over TLS into
   `~/.claude/skill-forge/cache/`, and runs `install --refresh --hook` with
@@ -96,7 +99,7 @@ with `timeout: 30`.
   text at setup; a local-path `SKF_BASE`, or a git URL with credentials, gets no hook.
   (`git ls-remote`, not GitHub's API: the unauthenticated API is rate limited on shared
   cloud addresses.) Git runs with no credential helper or askpass and https (or file) only;
-  the download refuses redirects and anything over 4 MB. Running the downloaded script, not the cached one,
+  the download refuses redirects and a declared size over 4 MB (the 5 s timeout bounds the rest). Running the downloaded script, not the cached one,
   means bugs fixed on main reach old snapshots too.
 - **Pins:** no sha256 pin. Main moves, and this is the same trust the setup script
   already places in main.

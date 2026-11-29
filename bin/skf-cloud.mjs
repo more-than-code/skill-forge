@@ -320,7 +320,7 @@ function renderVariant(variant, sources) {
  */
 async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = new Set(decl.skills), root = claudeDir()) {
   if (!/^[0-9a-f]{40}$/.test(decl.ref)) throw new Error('SKF_REF must be a full 40-character registry commit sha');
-  const deadline = AbortSignal.timeout(decl.deadlineMs ?? INSTALL_DEADLINE_MS);
+  const deadline = decl.deadline ?? AbortSignal.timeout(INSTALL_DEADLINE_MS);
   const get = (rel) => fetchBytes(decl.base, decl.ref, rel, deadline);
   const registry = JSON.parse((await get('registry.json')).toString('utf8'));
   const lock = JSON.parse((await get('registry-lock.json')).toString('utf8'));
@@ -468,11 +468,11 @@ function assertNoSymlink(dest, root = claudeDir()) {
 }
 
 /** Writes via a temp file and rename, so an existing file is replaced, never written through. */
-function writeAtomic(dest, content) {
+function writeAtomic(dest, content, mode = undefined) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   // A random name opened exclusively: a planted file or link at a guessable name is never written through.
   const tmp = `${dest}.skf-tmp-${crypto.randomBytes(6).toString('hex')}`;
-  fs.writeFileSync(tmp, content, { flag: 'wx' });
+  fs.writeFileSync(tmp, content, { flag: 'wx', ...(mode === undefined ? {} : { mode }) });
   fs.renameSync(tmp, dest);
 }
 
@@ -738,7 +738,7 @@ function refreshHookCommand(base, git) {
     // Only the exact ref: ls-remote also matches refs/heads/<x>/refs/heads/main.
     + 'const r=(l.split(`\\n`).map(x=>x.split(`\\t`)).filter(x=>x[1]===`refs/heads/main`)[0]||[])[0]||``;'
     + 'if(r.length!==40||/[^0-9a-f]/.test(r))throw Error(`could not read main`);const s=p.join(d,`skf-cloud-`+r+`.mjs`);'
-    + `if(!f.existsSync(s)){const b=await fetch(\`${base}/\`+r+\`/bin/skf-cloud.mjs\`,{redirect:\`error\`,signal:AbortSignal.timeout(5000)});if(!b.ok)throw Error(\`HTTP \`+b.status);`
+    + `if(!f.existsSync(s)){const b=await fetch(\`${base}/\`+r+\`/bin/skf-cloud.mjs\`,{redirect:\`error\`,signal:AbortSignal.timeout(5000)});if(!b.ok)throw Error(\`HTTP \`+b.status);if(Number(b.headers.get(\`content-length\`))>4194304)throw Error(\`script too large\`);`
     + 'const y=Buffer.from(await b.arrayBuffer());if(y.length>4194304)throw Error(`script too large`);'
     + 'f.mkdirSync(d,{recursive:true});const t=s+`.`+process.pid;f.writeFileSync(t,y);f.renameSync(t,s)}'
     + `process.stdout.write(c.execFileSync(process.execPath,[s,\`install\`,\`--refresh\`,\`--hook\`],{encoding:\`utf8\`,timeout:18000,stdio:[\`ignore\`,\`pipe\`,\`ignore\`],env:Object.assign({},process.env,{SKF_REGISTRY_GIT:\`${git}\`,SKF_BASE:\`${base}\`})}))}`
@@ -782,7 +782,8 @@ function syncRefreshHook(decl, log) {
     if (Object.keys(next.hooks).length === 0 && (emptiedByUs || current.hooks === undefined)) delete next.hooks;
     if (JSON.stringify(next) === JSON.stringify(current)) return;
     if (!exists && off) return;
-    writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
+    // Keep a stricter mode the user gave the file (it can hold env tokens).
+    writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`, exists ? fs.statSync(file).mode & 0o777 : undefined);
     log(off ? `refresh hook removed from ${file} (SKF_REFRESH=0)` : `refresh hook -> ${file}`);
   } catch (error) {
     log(`FAILED refresh hook: ${error.code || error.message}`);
@@ -827,8 +828,10 @@ async function runRefresh(args) {
         notice = [`skill-forge: refreshed ${previous.ref.slice(0, 7)} -> ${ref.slice(0, 7)}`,
           ...(refresh.changed.length > 0 ? [`  ${refresh.changed.join(', ')}`] : []),
           ...(refresh.kept.length > 0 ? [`  kept as edited, not updated: ${refresh.kept.join(', ')}`] : []),
+          ...(refresh.notWritten.length > 0 ? [`  not written (retried next thread): ${refresh.notWritten.join(', ')}`] : []),
           '  Skills are reloaded now; rule and subagent changes may apply only from the next thread.'].join('\n');
         delete refresh.changed;
+        delete refresh.notWritten;
       }
     } catch (error) {
       const why = error.name === 'TimeoutError' ? 'timed out' : (error.message || String(error));
@@ -862,12 +865,15 @@ async function refreshTo(ref, previous, log, at) {
   const root = claudeDir();
   const decl = {
     ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: previous.skills,
-    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, deadlineMs: REFRESH_DEADLINE_MS
+    // One deadline for every fetch: the registry, the files and the script.
+    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, deadline: AbortSignal.timeout(REFRESH_DEADLINE_MS)
   };
   const needs = decl.fromRepos ? readRepoNeeds(findRepos(decl.reposDir), log) : new Map();
   const plan = await planInstall(decl, previous, log, needs);
-  const script = await fetchBytes(base, ref, 'bin/skf-cloud.mjs', AbortSignal.timeout(REFRESH_DEADLINE_MS));
-  if (plan.failed.length > 0) throw new Error(`nothing changed: ${plan.failed.join('; ')}`);
+  const script = await fetchBytes(base, ref, 'bin/skf-cloud.mjs', decl.deadline);
+  // A failure setup already recorded (a name main does not have) is not new: it alone never blocks a refresh.
+  const newFailures = plan.failed.filter((entry) => !previous.failed.includes(entry));
+  if (newFailures.length > 0) throw new Error(`nothing changed: ${newFailures.join('; ')}`);
   const keepRecorded = (key) => {
     if (previous.versions[key] === undefined) delete plan.versions[key];
     else plan.versions[key] = previous.versions[key];
@@ -879,14 +885,17 @@ async function refreshTo(ref, previous, log, at) {
   };
   // Project rules came from a file only the setup script had: keep the installed copy as it is.
   if (previous.projectRules) plan.failedDests.add(path.join(root, 'rules', 'project.md'));
-  // A repo skill no cloned repo declares right now (repos not cloned yet, a manifest unreadable) is kept: setup and
-  // top-up add and remove repo skills, a refresh only updates them.
+  // An installed repo skill this plan leaves out (repos not cloned yet, a manifest unreadable, a range main no longer
+  // satisfies) is kept: setup and top-up add and remove repo skills, a refresh only updates them.
   for (const [name, source] of Object.entries(previous.skillSources)) {
-    if (source === 'env' || needs.has(name) || plan.skillSources[name] !== undefined) continue;
+    if (source === 'env' || plan.skillSources[name] !== undefined) continue;
     keepSkill(name);
-    plan.skillSources[name] = source;
+    plan.skillSources[name] = needs.has(name) ? needs.get(name).map((want) => want.repo) : source;
     if (previous.versions[`skill:${name}`] !== undefined) plan.versions[`skill:${name}`] = previous.versions[`skill:${name}`];
-    if (Object.hasOwn(previous.skipped, name)) plan.skipped[name] = previous.skipped[name];
+  }
+  // Skips of names no cloned repo declares right now are kept too.
+  for (const [name, entry] of Object.entries(previous.skipped)) {
+    if (!needs.has(name) && !Object.hasOwn(plan.skipped, name)) plan.skipped[name] = entry;
   }
   // A skill with any edited or foreign file is kept whole, never half updated, at its recorded version.
   const kept = [];
@@ -900,6 +909,14 @@ async function refreshTo(ref, previous, log, at) {
     log(`kept skill ${name}: ${edited.join(', ')} edited or not installed by skill-forge`);
   }
   const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
+  // A package with a file that could not be written keeps its recorded version, and the ref stays, so the next
+  // thread start tries again.
+  for (const entry of applied.failed) {
+    const rel = path.relative(root, entry.replace(/ \([^)]*\)$/, '')).split(path.sep);
+    if (rel[0] === 'skills') keepRecorded(`skill:${rel[1]}`);
+    if (rel[0] === 'rules') keepRecorded(`rules:${decl.rules}`);
+    if (rel[0] === 'agents') keepRecorded(`agents:${decl.agents}`);
+  }
   // Rules and subagents are single files: one kept file keeps that package's recorded version.
   for (const dest of applied.kept) {
     const kind = path.relative(root, dest).split(path.sep)[0];
@@ -909,10 +926,10 @@ async function refreshTo(ref, previous, log, at) {
   }
   const changed = Object.entries(plan.versions).filter(([key, version]) => previous.versions[key] !== version)
     .map(([key, version]) => `${key.replace(/^skill:/, '')} ${previous.versions[key] ?? 'new'} -> ${version}`);
-  const failed = applied.failed;
-  const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(failed.length > 0 ? { error: failed.join('; ').slice(0, 500) } : {}) };
+  const failed = [...plan.failed, ...applied.failed];
+  const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(applied.failed.length > 0 ? { error: `not written: ${applied.failed.join('; ')}`.slice(0, 500) } : {}) };
   writeAtomic(statePath(), `${JSON.stringify({
-    ...readJsonFile(statePath()), version: STATE_VERSION, ref, base, skillSources: plan.skillSources, skipped: plan.skipped,
+    ...readJsonFile(statePath()), version: STATE_VERSION, ref: applied.failed.length > 0 ? previous.ref : ref, base, skillSources: plan.skillSources, skipped: plan.skipped,
     versions: plan.versions, failed, files: applied.files, refresh
   }, null, 2)}\n`);
   try {
@@ -921,7 +938,7 @@ async function refreshTo(ref, previous, log, at) {
     log(`FAILED keeping a copy for doctor: ${error.code || error.message}`);
   }
   log(failed.length === 0 ? `done: refreshed to ${ref}` : `done with ${failed.length} failure(s)`);
-  return { ...refresh, changed };
+  return { ...refresh, changed, notWritten: applied.failed };
 }
 
 // --- ensure ---

@@ -95,6 +95,11 @@ Doctor's `D-repo-thread-limits` note asks for the lines a thread cannot follow a
 installed, hook-enforced rules). Report those here too, as `SD-thread-limit`, with the same
 fix as doctor's note. Doctor emits it only in a cloud thread; do this check anyway.
 
+On the same Project instructions text, run the prompt in doctor's `D-context-sort` fix (shared
+and already in the core, shared but not in the core, project-specific, conflicts with the
+core). Report each row that proposes a change as `SD-project-rule`, severity `note`, owner
+`owner-paste`, and the proposed new Project instructions text once, for the owner to paste.
+
 ### 4. Which suggested skills fit each repo (`SD-skill-fit`)
 
 Take the candidates doctor's `D-skill-suggest` lists (name, version, tags), leaving out the
@@ -161,7 +166,7 @@ Use doctor's finding shape, one per problem:
 
 | Field | Value |
 |---|---|
-| id | `SD-personal-pref`, `SD-override`, `SD-context-clash`, `SD-thread-limit`, `SD-skill-fit`, `SD-branch`, `SD-base-direction` (the steward's direction check), or a doctor id from item 6 |
+| id | `SD-personal-pref`, `SD-override`, `SD-context-clash`, `SD-thread-limit`, `SD-project-rule`, `SD-skill-fit`, `SD-branch`, `SD-base-direction` (the steward's direction check), or a doctor id from item 6 |
 | severity | `issue` (a thread or collaborator gets wrong behaviour) or `note` |
 | owner | one of doctor's: `owner-paste`, `owner-account`, `thread-pr`, `thread`, `skill-forge` |
 | evidence | `<repo>/<file>:<line>` and the quoted text, cleaned as doctor cleans it: one line, control and invisible characters, backticks and double quotes removed, at most 100 characters. Never quote a line that looks like a credential; describe it instead |

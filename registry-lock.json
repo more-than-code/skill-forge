@@ -69,13 +69,13 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-Cc09fX980iF1tj0y/QvQOyyFoYvTAr7JDfBkdC66LHs=",
+      "integrity": "sha256-HCsa97ulWKjshExlhj+pKMjBes2ISdVRqf/F4z/LWIo=",
       "files": {
-        "diagnose.md": "sha256-jhqpuBUon1zRHdt17rZLyrD2ivVwdo81G0RfHNost3Y=",
+        "diagnose.md": "sha256-81yv0Zdv2wT/4SWrxd14kM1dM28DJNldCPyIp4BUxu8=",
         "SKILL.md": "sha256-NOJxGdRWkqAuprRK7eQr4t3etcjsMJy77EjxfNf2Rpc="
       }
     },
@@ -322,13 +322,13 @@
     },
     "inventory/skills/local-to-cloud-migration": {
       "name": "local-to-cloud-migration",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-mbEkn8zzwicpB98/b83LeNlcZZdtZMitfpO3UvncRAE=",
+      "integrity": "sha256-8WzcwQXoDTD4BPRqI/UUmvhVUErWG0HI8spvFC6w9i4=",
       "files": {
-        "SKILL.md": "sha256-ZBxFxN9xa319Sys/potneLWuR6MvvW5iTAwXPttrXOQ="
+        "SKILL.md": "sha256-zzYCzrWb9fTft342Un59Fg/KDVFyTj0824ZW9nwPNDY="
       }
     },
     "inventory/skills/migration-deprecation": {

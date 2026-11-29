@@ -494,7 +494,8 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   ones, an instructions variant other than the environment's, repo skills that run unpinned
   remote code (`npx …@latest`, `curl | sh`), lines in a repo's instructions that only one
   machine or person can follow (a push to a remote the clone lacks or to `main`/`master`, a
-  fixed commit identity, a personal home path; skipped under a "local"/"workstation" heading),
+  fixed commit identity, a personal home path; skipped under a "local"/"workstation" heading;
+  also in nested `CLAUDE.md` files, their imports and the `AGENTS.md` beside them),
   a repo with instructions but no `skill-forge.json`, and committed `.claude/settings.json`,
   `settings.local.json` or `launch.json`, which threads ignore (a `settings.json` holding only the
   `ensure` hook is not reported; a hook pinned off this environment's `SKF_REF` is a note); a tracked `CLAUDE.local.md` or
@@ -516,7 +517,10 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   credential helper is therefore reported as unchecked. In a thread (`CLAUDE_CODE_REMOTE=true`) it adds three
   prompts for the agent, as notes: check the Project instructions when `--context` was not
   given, judge each repo's instructions against what a thread can follow, and report the
-  session's failing or unused connectors to the owner in one note. Unpinned remote code,
+  session's failing or unused connectors to the owner in one note. Whenever there are Project
+  instructions to read (in a thread, or with `--context`), a `D-context-sort` note asks the agent
+  to sort them into rules already in the shared core, shared rules to propose for the core,
+  project-specific rules and conflicts. Unpinned remote code,
   machine-specific lines, tracked personal files, a missing PR base branch and missing Project instructions are issues, so they fail `--check`; with exactly one repo, missing Project instructions or a missing PR base in them are a note asking the agent to confirm the repo's own instructions name the base. It also reports when the
   environment's `SKF_REF` is behind the registry's
   `main` (`--offline` skips that; with the refresh hook the next thread start fixes it, otherwise with the default block re-saving the setup script does), and

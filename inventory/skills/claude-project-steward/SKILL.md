@@ -25,7 +25,7 @@ Every line belongs in exactly one layer. Facts behind this table (tested 2026-11
   user-level `~/.claude/settings.json` do run, and the setup script can write them. Anything a
   thread must run goes in the setup script or a user-level hook, never a repo hook. A repo hook is
   for local sessions only.
-- Thread start refreshes (`docs/THREAD-REFRESH.md`): `install` writes a user-level SessionStart hook that runs `install --refresh` at main's commit, so a thread gets the latest rules, subagents and skills even when its snapshot is days old. It replaces only files nobody edited (an edited skill is kept whole, at its old version), always lets the thread start, and records the outcome in `~/.claude/skill-forge/state.json` `refresh`. `SKF_REFRESH=0` in the setup script leaves the hook out. Never edit `SKF_REF` or the setup script just to pick up a release.
+- Thread start refreshes (`docs/THREAD-REFRESH.md`): `install` writes a user-level SessionStart hook that runs `install --refresh` at main's commit, so a thread gets the latest rules, subagents and skills even when its snapshot is days old. It replaces only files nobody edited (an edited skill is kept whole, at its old version), always lets the thread start, and records the outcome in `~/.claude/skill-forge/state.json` `refresh`. A refresh is all or nothing (a fetch failure changes no file) and keeps repo skills while their repos are not cloned yet. `SKF_REFRESH=0` in the setup script leaves the hook out; a Project that pins `SKF_REF` on purpose needs it, or its threads move to `main`. Never edit `SKF_REF` or the setup script just to pick up a release.
 - Path-scoped rules (`paths:` frontmatter) do not load in threads. Put area detail in `AGENTS.md`.
 - Threads start from each repo's default branch; the PR tool has no default base, so the Project instructions must name it. A Project with one repo may name it in that repo's `AGENTS.md` instead (doctor then asks you to confirm the line).
 - Nothing you change reaches the **current** thread, with two exceptions: `install --top-up` adds a missing skill, and `install --refresh` updates to `main`; skills either adds become usable in this thread after a moment. Pasted settings, a changed setup script and merged PRs reach **new** threads; the environment snapshot is rebuilt when the setup script changes or about weekly, so a skill a repo declares after that needs the top-up until then.
@@ -133,7 +133,7 @@ cat > /tmp/skf-project-rules.md <<'SKF_EOF'
 <Project rules that threads need but the coordinator does not; often empty>
 SKF_EOF
 # Follow Skill Forge's main: resolved to a commit each time the environment is built.
-SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | cut -f1)
+SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | awk '$2=="refs/heads/main"{print $1}')
 [ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha>   # fallback if GitHub is unreachable
 export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
 export SKF_SKILLS="<process skills not every repo declares>"   # drop this line when empty
@@ -146,11 +146,14 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
 - `SKF_REF`: by default the block follows `main`. The `ls-remote` line resolves it to a full
   commit sha each time the environment is built, and `skf-cloud.mjs` still receives and records
   a sha (in `~/.claude/skill-forge/state.json`). So a change merged to `main` reaches every
-  Project at its next environment rebuild (a setup-script save, or about every 7 days); running
-  threads keep the commit their environment was built with. For the fallback sha, use the
+  Project at its next environment rebuild (a setup-script save, or about every 7 days), and
+  once the snapshot has the refresh hook, every new thread at its start. The `awk` keeps only
+  the exact `refs/heads/main` line (`ls-remote` also matches `<x>/refs/heads/main` branches). For the fallback sha, use the
   commit `state.json` records or the current `main`; ask the owner if neither is available.
 - Rollback, per Project: replace the `ls-remote` and fallback lines with a fixed known-good
-  `SKF_REF=<40-char commit sha>`, then save the script (which rebuilds the environment). Never
+  `SKF_REF=<40-char commit sha>`, add `export SKF_REFRESH=0` (without it the refresh hook
+  moves every thread back to `main`; the rebuild removes the hook), then save the script
+  (which rebuilds the environment). Never
   set `SKF_REF` to a branch name. Installing repo-declared skills needs a `skf-cloud.mjs` that
   knows `install --top-up` (check the file at that sha with `grep -c -- --top-up`); an older
   pin installs only `SKF_SKILLS`, so with an older pin keep listing every skill in `SKF_SKILLS`.

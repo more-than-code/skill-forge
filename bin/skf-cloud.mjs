@@ -2463,7 +2463,7 @@ function checkRepos(findings, repos, state, localHooks = []) {
       if (isSafeName(name) && entry?.source === 'registry' && typeof entry.version === 'string' && /^\d+\.\d+\.\d+$/.test(entry.version)
         && typeof installed === 'string' && entry.version !== installed) {
         findings.push(finding('D-skill-version-drift', 'note', 'thread-pr', `${repo.name} locks ${name} ${entry.version}; threads run ${installed} (from SKF_REF)`,
-          `Usually nothing: the version satisfies ${repo.name}'s range. To match, a PR in ${repo.name} re-locks with skf sync, or the owner moves SKF_REF.`));
+          `Usually nothing: the version satisfies ${repo.name}'s range. To match, a PR in ${repo.name} re-locks with skf sync (a thread runs it from a Skill Forge clone at main; the claude-project-steward skill has the steps).`));
       }
     }
   }

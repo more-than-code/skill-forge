@@ -119,7 +119,9 @@ Output one finding per repo, severity `note`, owner `thread-pr`, with the propos
 {"schemaVersion": 2, "skills": {"dependencies": {"security-baseline": "^0.1.0"}}}
 ```
 
-Use `^<version>` from doctor's list; below 1.0 a caret range stays within that minor. Merge
+Use `^<version>` from doctor's list; below 1.0 a caret range stays within that minor. The PR
+also carries the regenerated `skill-forge.lock.json`: the thread re-locks with `skf sync` from a
+Skill Forge clone (SKILL.md, after "Never edit a `skill-forge.lock.json` by hand"). Merge
 into an existing manifest instead of replacing it. After the PR merges:
 `node ~/.claude/skill-forge/skf-cloud.mjs install --top-up`.
 

@@ -745,8 +745,10 @@ test('a hook an older release wrote (same shape, other text) is still ours: re-p
   const reposDir = path.dirname(fx.repo);
   await writeFiles(fx.repo, { 'AGENTS.md': '# app\n', 'CLAUDE.md': '@AGENTS.md\n' });
   await writeFiles(fx.homeDir, { '.claude/skill-forge/state.json': JSON.stringify({ version: 2, ref: REF, files: {}, versions: {} }) });
-  const doctor = async () => JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: fx.homeDir } })).stdout).findings;
-  assert.ok((await doctor()).some((entry) => entry.id === 'D-repo-local-hook-pin' && entry.evidence.includes(OLD_REF.slice(0, 12))), 'doctor reads the older hook\'s pin');
+  const doctor = async () => JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: fx.homeDir, USERPROFILE: fx.homeDir } })).stdout).findings;
+  const older_ = (await doctor()).find((entry) => entry.id === 'D-repo-local-hook-pin');
+  assert.ok(older_?.evidence.includes(OLD_REF.slice(0, 12)), 'doctor reads the older hook\'s pin');
+  assert.match(older_.evidence, /a hook shaped like the skill-forge ensure hook/, 'not named as ours: not this release\'s exact text');
 
   const written = await ensure(fx, base, ['--write-hook', '--ref', REF]);
   assert.match(written.stdout, /replaced an earlier hook of the same shape: node -e/, 'a replaced hook is named, never dropped silently');
@@ -780,11 +782,11 @@ test('doctor stays silent only about the exact hook text: a look-alike of the sa
   await writeFiles(reposDir, { 'app/.git/HEAD': 'x\n', 'app/AGENTS.md': '# app\n', 'app/CLAUDE.md': '@AGENTS.md\n', 'app/skill-forge.json': '{"schemaVersion":2,"skills":{"dependencies":{}}}',
     'app/.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: lookAlike }] }] } }) });
   await writeFiles(homeDir, { '.claude/skill-forge/state.json': JSON.stringify({ version: 2, ref: REF, files: {}, versions: {} }) });
-  const { stdout } = await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: homeDir } });
+  const { stdout } = await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir } });
   assert.ok(JSON.parse(stdout).findings.some((entry) => entry.id === 'D-repo-settings-ignored'), 'the settings file is still reported');
 });
 
-test('hookPinOf: only the documented shape; no home folder is one line and exit 1 in every command', async () => {
+test('hookPinOf takes only the documented shape; with no home folder, top-up, doctor and ensure fail in one line and the hook never blocks', async () => {
   process.env.SKF_CLOUD_NO_MAIN = '1';
   const { hookPinOf, bootstrapCommand } = await import(pathToFileURL(CLOUD).href);
   delete process.env.SKF_CLOUD_NO_MAIN;
@@ -800,10 +802,20 @@ test('hookPinOf: only the documented shape; no home folder is one line and exit 
   ]) assert.equal(hookPinOf(bad), null, bad);
 
   const fx = await checkout({ alpha: '^0.2.0' });
-  for (const args of [['doctor', '--offline'], ['install', '--top-up'], ['ensure', '--check']]) {
-    const env = { ...process.env, HOME: 'relative/home' };
-    const result = await spawnRun('node', [CLOUD, ...args], { cwd: fx.repo, env });
-    assert.equal(result.code, 1, `${args.join(' ')}: ${result.stdout}${result.stderr}`);
-    assert.doesNotMatch(result.stderr, /at .*skf-cloud\.mjs/, `${args[0]}: no stack trace`);
+  for (const homeValue of ['', 'relative/home']) {
+    const env = { ...process.env, HOME: homeValue, USERPROFILE: homeValue };
+    delete env.CLAUDE_CODE_REMOTE;
+    for (const [args, code, message] of [
+      [['doctor', '--offline'], 1, /^skf-cloud: no home folder/],
+      [['install', '--top-up'], 1, /^skf-cloud: no home folder/],
+      [['ensure', '--check'], 1, /could not check the declared skills \(no home folder; set HOME\)/],
+      [['ensure', '--hook'], 0, /"systemMessage":"skill-forge: could not check the declared skills \(no home folder; set HOME\)"/]
+    ]) {
+      const result = await spawnRun('node', [CLOUD, ...args], { cwd: fx.repo, env, input: JSON.stringify({ cwd: fx.repo }) });
+      const label = `HOME=${JSON.stringify(homeValue)} ${args.join(' ')}`;
+      assert.equal(result.code, code, `${label}: ${result.stdout}${result.stderr}`);
+      assert.match(result.stdout + result.stderr, message, label);
+      assert.doesNotMatch(result.stderr, /at .*skf-cloud\.mjs/, `${label}: no stack trace`);
+    }
   }
 });

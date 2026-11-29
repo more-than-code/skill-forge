@@ -414,6 +414,15 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   `SKF_SKILLS`. Any other non-empty value of `SKF_DEFAULT_SKILLS` is ignored, and the setup log
   says so. `SKF_SKILLS` is only for other environment extras, such as process skills no
   repository declares; leave it out when there are none.
+- Thread-start refresh (`docs/THREAD-REFRESH.md`): a thread starts from the environment's
+  cached snapshot, which can be days behind `main`. `install` therefore writes a user-level
+  SessionStart hook into `~/.claude/settings.json` (merged with any other settings) that
+  resolves `main` with `git ls-remote`, fetches `skf-cloud.mjs` at that commit and runs
+  `install --refresh --hook`: the recorded declaration again at `main`, replacing only files
+  nobody edited (an edited skill is kept whole), with a short notice and a skill reload when
+  something changed and silence when nothing did. It always lets the thread start and records
+  the outcome in `state.json` `refresh` (doctor: `D-refresh-failed`). `SKF_REFRESH=0` leaves
+  the hook out and removes one an earlier setup wrote; a local-path `SKF_BASE` gets no hook.
 - `install --top-up [--repos-dir <dir>]` (default `SKF_REPOS_DIR`, then `/home/user`, like
   `doctor`) runs inside a thread when a repository declared a skill
   after the environment snapshot was built (it is rebuilt when the setup script changes or

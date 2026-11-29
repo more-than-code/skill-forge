@@ -25,9 +25,10 @@ Every line belongs in exactly one layer. Facts behind this table (tested 2026-11
   user-level `~/.claude/settings.json` do run, and the setup script can write them. Anything a
   thread must run goes in the setup script or a user-level hook, never a repo hook. A repo hook is
   for local sessions only.
+- Thread start refreshes (`docs/THREAD-REFRESH.md`): `install` writes a user-level SessionStart hook that runs `install --refresh` at main's commit, so a thread gets the latest rules, subagents and skills even when its snapshot is days old. It replaces only files nobody edited (an edited skill is kept whole, at its old version), always lets the thread start, and records the outcome in `~/.claude/skill-forge/state.json` `refresh`. `SKF_REFRESH=0` in the setup script leaves the hook out. Never edit `SKF_REF` or the setup script just to pick up a release.
 - Path-scoped rules (`paths:` frontmatter) do not load in threads. Put area detail in `AGENTS.md`.
 - Threads start from each repo's default branch; the PR tool has no default base, so the Project instructions must name it. A Project with one repo may name it in that repo's `AGENTS.md` instead (doctor then asks you to confirm the line).
-- Nothing you change reaches the **current** thread, with one exception: `install --top-up` adds a missing skill that becomes usable in this thread after a moment. Pasted settings, a changed setup script and merged PRs reach **new** threads; the environment snapshot is rebuilt when the setup script changes or about weekly, so a skill a repo declares after that needs the top-up until then.
+- Nothing you change reaches the **current** thread, with two exceptions: `install --top-up` adds a missing skill, and `install --refresh` updates to `main`; skills either adds become usable in this thread after a moment. Pasted settings, a changed setup script and merged PRs reach **new** threads; the environment snapshot is rebuilt when the setup script changes or about weekly, so a skill a repo declares after that needs the top-up until then.
 
 You cannot edit Project settings, the environment or the account. You draft the exact text and the owner pastes it. You never merge.
 
@@ -51,9 +52,13 @@ skills the repo profiles declare, whether the environment's `SKF_REF` is behind 
 registry's `main`, and which registry skills nothing installs or declares (`D-skill-suggest`).
 If `git ls-remote` is blocked, ask the owner for the current skill-forge commit sha.
 
-`D-ref-behind` with the default block below (it follows `main`) means the environment snapshot
-was built before `main` moved: the owner re-saves the setup script unchanged to rebuild it, and
-does not edit a sha. Only a Project pinned to a fixed sha (the rollback below) moves that sha.
+`D-ref-behind` owned by `thread` means the refresh hook is installed: it updates at the next
+thread start, or run `node ~/.claude/skill-forge/skf-cloud.mjs install --refresh` to update this
+thread now. Owned by `owner-paste` (no hook, so a snapshot built before this release or
+`SKF_REFRESH=0`) with the default block below (it follows `main`), the owner re-saves the setup
+script unchanged once to rebuild the snapshot, which also adds the hook; nobody edits a sha.
+Only a Project pinned to a fixed sha (the rollback below) moves that sha. `D-refresh-failed`:
+run that command and read `~/skf-setup.log`.
 
 Instruction drift between branches is checked by hand (diagnose.md's `SD-branch` covers repo
 findings on other branches): threads load each repo's default branch, so compare it with

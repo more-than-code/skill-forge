@@ -17,6 +17,10 @@
 //            Inside a running thread: re-read the repositories' skill-forge.json and add the
 //            registry skills they declare that are not installed yet. Removes and replaces
 //            nothing. Exits 1 when something could not be added.
+//   install --refresh [--hook]
+//            Inside a running thread (the SessionStart hook install writes runs it): install the
+//            recorded declaration again at main's current commit, replacing only files nobody
+//            edited. Always exits 0; SKF_REFRESH=0 at setup leaves the hook out.
 //   ensure [--repo <dir>] [--check] [--upgrade <name>] [--hook] [--write-hook]
 //            Any machine: install the repo's declared skills that no copy provides into
 //            <repo>/.claude/skills (docs/REPO-SKILL-INSTALL.md). Writes nothing tracked.
@@ -164,12 +168,15 @@ function readState(root = claudeDir()) {
     ref: typeof raw.ref === 'string' ? raw.ref : null,
     base: typeof raw.base === 'string' ? raw.base : DEFAULT_BASE,
     rules: typeof raw.rules === 'string' ? raw.rules : null,
+    agents: typeof raw.agents === 'string' ? raw.agents : null,
     skills,
     fromRepos: raw.fromRepos === true,
     skillSources,
     skipped,
     failed: strings(raw.failed),
     versions: object(raw.versions),
+    projectRules: raw.projectRules === true,
+    refresh: object(raw.refresh),
     files
   };
 }
@@ -313,7 +320,7 @@ function renderVariant(variant, sources) {
  */
 async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = new Set(decl.skills), root = claudeDir()) {
   if (!/^[0-9a-f]{40}$/.test(decl.ref)) throw new Error('SKF_REF must be a full 40-character registry commit sha');
-  const deadline = AbortSignal.timeout(INSTALL_DEADLINE_MS);
+  const deadline = AbortSignal.timeout(decl.deadlineMs ?? INSTALL_DEADLINE_MS);
   const get = (rel) => fetchBytes(decl.base, decl.ref, rel, deadline);
   const registry = JSON.parse((await get('registry.json')).toString('utf8'));
   const lock = JSON.parse((await get('registry-lock.json')).toString('utf8'));
@@ -584,6 +591,7 @@ async function runInstall() {
   } catch (error) {
     log(`FAILED install: ${error.name === 'TimeoutError' ? 'timed out' : error.message}`);
   }
+  syncRefreshHook(decl, log);
   try {
     const self = process.argv[1];
     const selfDest = path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs');
@@ -669,6 +677,212 @@ async function runTopUp(args) {
   }
   process.stdout.write(`${lines.join('\n')}\n`);
   if (failed.length > 0) process.exitCode = 1;
+}
+
+// --- refresh ---
+//
+// A thread starts from the environment's cached setup snapshot, which can be days behind main
+// (docs/THREAD-REFRESH.md). install writes a user-level SessionStart hook (user-level hooks run in
+// Project threads; repository hooks do not) that fetches this script at main's commit and runs
+// `install --refresh`: the recorded declaration again at main, replacing only files nobody edited.
+
+const REFRESH_DEADLINE_MS = 20000;
+const REFRESH_HOOK_TIMEOUT_S = 30;
+// What the hook entry is recognised by, in this and later releases: a `node -e` program that runs `install --refresh`.
+const isRefreshHook = (command) => typeof command === 'string' && command.startsWith("node -e '") && command.includes('`install`,`--refresh`');
+// Values baked into the hook text: no quote, $, backtick or space, so the single-quoted program stays intact.
+const BAKEABLE = /^(https:\/\/|\/)[A-Za-z0-9._~:/@+-]+$/;
+const registryGit = () => process.env.SKF_REGISTRY_GIT || `https://github.com/${REGISTRY_REPO}`;
+
+/** Main's commit on the registry, from git (no API rate limit); throws when it cannot be read. */
+function resolveMain(url = registryGit()) {
+  const out = execFileSync('git', ['-c', 'credential.helper=', '-c', 'core.askPass=', 'ls-remote', url, 'refs/heads/main'], {
+    encoding: 'utf8', timeout: GIT_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+  });
+  const sha = out.split(/\s/)[0];
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not read main from ${url}`);
+  return sha;
+}
+
+/**
+ * The hook command: resolve main with git ls-remote, fetch skf-cloud.mjs at that commit into the cache unless it
+ * is there, run `install --refresh --hook`. Any failure prints one notice and exits 0, so a thread always starts.
+ * The downloaded script is trusted the way a setup script trusts main: by TLS and the commit read from main.
+ */
+function refreshHookCommand(base, git) {
+  const js = 'const f=require(`fs`),p=require(`path`),o=require(`os`),c=require(`child_process`);'
+    + 'const d=p.join(o.homedir(),`.claude`,`skill-forge`,`cache`),q={encoding:`utf8`,timeout:10000,stdio:[`ignore`,`pipe`,`ignore`],env:Object.assign({},process.env,{GIT_TERMINAL_PROMPT:`0`})};'
+    + `(async()=>{try{const r=c.execFileSync(\`git\`,[\`-c\`,\`credential.helper=\`,\`ls-remote\`,\`${git}\`,\`refs/heads/main\`],q).split(/\\s/)[0];`
+    + 'if(r.length!==40||/[^0-9a-f]/.test(r))throw Error(`could not read main`);const s=p.join(d,`skf-cloud-`+r+`.mjs`);'
+    + `if(!f.existsSync(s)){const b=await fetch(\`${base}/\`+r+\`/bin/skf-cloud.mjs\`,{signal:AbortSignal.timeout(10000)});if(!b.ok)throw Error(\`HTTP \`+b.status);`
+    + 'f.mkdirSync(d,{recursive:true});const t=s+`.`+process.pid;f.writeFileSync(t,Buffer.from(await b.arrayBuffer()));f.renameSync(t,s)}'
+    + `process.stdout.write(c.execFileSync(process.execPath,[s,\`install\`,\`--refresh\`,\`--hook\`],{encoding:\`utf8\`,timeout:25000,stdio:[\`ignore\`,\`pipe\`,\`ignore\`],env:Object.assign({},process.env,{SKF_REGISTRY_GIT:\`${git}\`})}))}`
+    + 'catch(x){console.log(JSON.stringify({systemMessage:`skill-forge: could not refresh, so this thread runs on the setup snapshot (`+x.message+`)`}))}})()';
+  return `node -e '${js}'`;
+}
+
+/**
+ * Adds, keeps or (with SKF_REFRESH=0) removes the refresh hook in ~/.claude/settings.json, keeping every other
+ * key and hook. Never throws: a settings file it cannot read safely is left alone and logged.
+ */
+function syncRefreshHook(decl, log) {
+  const file = path.join(claudeDir(), 'settings.json');
+  const off = process.env.SKF_REFRESH === '0';
+  const git = registryGit();
+  if (!off && (!decl.base.startsWith('https://') || !BAKEABLE.test(decl.base) || !BAKEABLE.test(git))) {
+    log('refresh hook not written: SKF_BASE is not a plain https URL (a local mirror cannot be refreshed from a thread)');
+    return;
+  }
+  try {
+    if (isLink(claudeDir()) || isLink(file)) throw new Error(`${file} is a symlink`);
+    const exists = fs.existsSync(file);
+    const current = exists ? readJsonFile(file) : {};
+    const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (!isObject(current) || (current.hooks !== undefined && !isObject(current.hooks))
+      || (current.hooks?.SessionStart !== undefined && !Array.isArray(current.hooks.SessionStart))) {
+      throw new Error(`${file} is not a settings object this can edit`);
+    }
+    const hooks = current.hooks ?? {};
+    const kept = (hooks.SessionStart ?? [])
+      .map((entry) => (Array.isArray(entry?.hooks) ? { ...entry, hooks: entry.hooks.filter((hook) => !isRefreshHook(hook?.command)) } : entry))
+      .filter((entry) => !Array.isArray(entry?.hooks) || entry.hooks.length > 0);
+    const entry = { matcher: 'startup', hooks: [{ type: 'command', command: refreshHookCommand(decl.base, git), timeout: REFRESH_HOOK_TIMEOUT_S }] };
+    const sessionStart = off ? kept : [...kept, entry];
+    const nextHooks = { ...hooks };
+    if (sessionStart.length > 0) nextHooks.SessionStart = sessionStart;
+    else delete nextHooks.SessionStart;
+    const next = { ...current };
+    if (Object.keys(nextHooks).length > 0) next.hooks = nextHooks;
+    else delete next.hooks;
+    const text = `${JSON.stringify(next, null, 2)}\n`;
+    if (exists && fs.readFileSync(file, 'utf8') === text) return;
+    if (!exists && off) return;
+    writeAtomic(file, text);
+    log(off ? `refresh hook removed from ${file} (SKF_REFRESH=0)` : `refresh hook -> ${file}`);
+  } catch (error) {
+    log(`FAILED refresh hook: ${error.code || error.message}`);
+  }
+}
+
+/** Whether ~/.claude/settings.json holds the refresh hook. */
+function hasRefreshHook() {
+  const settings = readJsonFile(path.join(claudeDir(), 'settings.json'));
+  const groups = Array.isArray(settings?.hooks?.SessionStart) ? settings.hooks.SessionStart : [];
+  return groups.some((entry) => Array.isArray(entry?.hooks) && entry.hooks.some((hook) => isRefreshHook(hook?.command)));
+}
+
+/**
+ * install --refresh: the recorded declaration again, at main's current commit. Exits 0 whatever happens; the
+ * outcome goes to state.json's `refresh` object, the setup log, and (with --hook) a SessionStart notice.
+ */
+async function runRefresh(args) {
+  const hook = args.includes('--hook');
+  const lines = [];
+  const log = (line) => lines.push(line);
+  const at = new Date().toISOString();
+  log(`skf-cloud install --refresh ${at}`);
+  const previous = readState();
+  let refresh;
+  let notice = null;
+  let reload = false;
+  if (!previous?.ref) {
+    log(`FAILED refresh: no ${statePath()}; the environment's setup script has not run install`);
+    notice = 'skill-forge: could not refresh (no setup install recorded)';
+  } else {
+    try {
+      const ref = resolveMain();
+      if (ref === previous.ref) {
+        refresh = { at, from: previous.ref, to: ref, result: 'current', kept: [] };
+        log(`already current at ${ref.slice(0, 12)}`);
+      } else {
+        const decl = {
+          ref, base: previous.base, rules: previous.rules || '', agents: previous.agents || '', skills: previous.skills,
+          projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, deadlineMs: REFRESH_DEADLINE_MS
+        };
+        let needs = new Map();
+        if (decl.fromRepos) {
+          try {
+            needs = readRepoNeeds(findRepos(decl.reposDir), log);
+          } catch (error) {
+            log(`FAILED reading repositories (refreshing the declaration only): ${error.code || error.message}`);
+          }
+        }
+        const plan = await planInstall(decl, previous, log, needs);
+        // Project rules came from a file only the setup script had: keep the installed copy as it is.
+        if (previous.projectRules) plan.failedDests.add(path.join(claudeDir(), 'rules', 'project.md'));
+        // A skill with any edited or foreign file is kept whole, never half updated, at its recorded version.
+        const keptSkills = [];
+        for (const key of Object.keys(plan.versions).filter((entry) => entry.startsWith('skill:'))) {
+          const name = key.slice('skill:'.length);
+          const dir = path.join(claudeDir(), 'skills', name);
+          const edited = changedFiles(claudeDir(), name);
+          if (edited.length === 0) continue;
+          plan.planned = plan.planned.filter((item) => !isUnder(item.dest, dir));
+          for (const dest of Object.keys(previous.files).filter((file) => isUnder(file, dir))) plan.failedDests.add(dest);
+          keptSkills.push(`${name} (${edited.slice(0, 3).join(', ')}${edited.length > 3 ? ', ...' : ''})`);
+          log(`kept skill ${name}: ${edited.join(', ')} edited or not installed by skill-forge`);
+          if (previous.versions[key] === undefined) delete plan.versions[key];
+          else plan.versions[key] = previous.versions[key];
+        }
+        const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
+        const failed = [...plan.failed, ...applied.failed];
+        dropFailedRepoSkills(plan.skillSources, failed);
+        // Rules and subagents are single files: one kept file keeps that package's recorded version.
+        const keptFiles = lines.map((line) => /^kept (.+): (edited since install|not installed by skill-forge)$/.exec(line)?.[1]).filter(Boolean);
+        for (const dest of keptFiles) {
+          const kind = path.relative(claudeDir(), dest).split(path.sep)[0];
+          const key = kind === 'rules' ? `rules:${decl.rules}` : kind === 'agents' ? `agents:${decl.agents}` : null;
+          if (key && key in plan.versions) {
+            if (previous.versions[key] === undefined) delete plan.versions[key];
+            else plan.versions[key] = previous.versions[key];
+          }
+        }
+        const kept = [...keptSkills, ...keptFiles.map((dest) => path.relative(claudeDir(), dest))];
+        const changed = Object.entries(plan.versions).filter(([key, version]) => previous.versions[key] !== version)
+          .map(([key, version]) => `${key.replace(/^skill:/, '')} ${previous.versions[key] ?? 'new'} -> ${version}`);
+        refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(failed.length > 0 ? { error: failed.join('; ').slice(0, 500) } : {}) };
+        writeAtomic(statePath(), `${JSON.stringify({
+          ...readJsonFile(statePath()), version: STATE_VERSION, ref, skillSources: plan.skillSources, skipped: plan.skipped,
+          versions: plan.versions, failed, files: applied.files, refresh
+        }, null, 2)}\n`);
+        try {
+          const self = process.argv[1];
+          const selfDest = path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs');
+          if (self && path.resolve(self) !== selfDest) writeAtomic(selfDest, fs.readFileSync(self));
+        } catch (error) {
+          log(`FAILED keeping a copy for doctor: ${error.code || error.message}`);
+        }
+        reload = true;
+        notice = [`skill-forge: refreshed ${previous.ref.slice(0, 7)} -> ${ref.slice(0, 7)}`,
+          ...(changed.length > 0 ? [`  ${changed.join(', ')}`] : []),
+          ...(kept.length > 0 ? [`  kept as edited, not updated: ${kept.join(', ')}`] : []),
+          ...(failed.length > 0 ? [`  not updated: ${failed.join(', ')}`] : []),
+          '  Skills are reloaded now; rule and subagent changes may apply only from the next thread.'].join('\n');
+        log(failed.length === 0 ? `done: refreshed to ${ref}` : `done with ${failed.length} failure(s)`);
+      }
+    } catch (error) {
+      const why = error.name === 'TimeoutError' ? 'timed out' : (error.message || String(error));
+      refresh = { at, from: previous.ref, to: null, result: 'failed', kept: [], error: why.slice(0, 500) };
+      log(`FAILED refresh: ${why}`);
+      notice = `skill-forge: could not refresh, so this thread runs on the setup snapshot (${why})`;
+    }
+    if (refresh.result !== 'updated') {
+      try {
+        writeAtomic(statePath(), `${JSON.stringify({ ...readJsonFile(statePath()), refresh }, null, 2)}\n`);
+      } catch (error) {
+        log(`FAILED recording the refresh: ${error.code || error.message}`);
+      }
+    }
+  }
+  try {
+    fs.appendFileSync(logPath(), `${lines.join('\n')}\n`);
+  } catch {
+    // The output below still reports it.
+  }
+  if (!hook) process.stdout.write(`${lines.join('\n')}\n`);
+  else if (notice) {
+    process.stdout.write(`${JSON.stringify({ systemMessage: notice, ...(reload ? { hookSpecificOutput: { hookEventName: 'SessionStart', reloadSkills: true } } : {}) })}\n`);
+  }
 }
 
 // --- ensure ---
@@ -1417,8 +1631,10 @@ async function checkRefBehind(findings, state, offline) {
     .filter(([key, version]) => typeof version === 'string' && isNewer(current(key), version))
     .map(([key, version]) => `${key} ${version} -> ${current(key)}`);
   if (behind.length > 0) {
-    findings.push(finding('D-ref-behind', 'note', 'owner-paste', `the pinned SKF_REF is behind the registry: ${behind.join(', ')}`,
-      'Update SKF_REF in the setup script to the registry\'s current main commit (the steward drafts it), then start a new thread.'));
+    findings.push(finding('D-ref-behind', 'note', hasRefreshHook() ? 'thread' : 'owner-paste', `the pinned SKF_REF is behind the registry: ${behind.join(', ')}`,
+      hasRefreshHook()
+        ? 'The refresh hook updates this at the next thread start (see ~/.claude/skill-forge/state.json "refresh"); to update this thread now, run: node ~/.claude/skill-forge/skf-cloud.mjs install --refresh'
+        : 'Update SKF_REF in the setup script to the registry\'s current main commit (the steward drafts it), then start a new thread.'));
   }
 }
 
@@ -2135,6 +2351,10 @@ async function runDoctor(args) {
   const state = checkSetup(findings);
   const offline = args.includes('--offline');
   await checkRefBehind(findings, state, offline);
+  if (state?.refresh?.result === 'failed') {
+    findings.push(finding('D-refresh-failed', 'note', 'thread', `the last thread-start refresh failed at ${String(state.refresh.at)}: ${String(state.refresh.error ?? 'unknown error').slice(0, 300)}`,
+      'Run: node ~/.claude/skill-forge/skf-cloud.mjs install --refresh, and read ~/skf-setup.log. Until it succeeds, this thread runs on the setup snapshot.'));
+  }
   const repos = findRepos(reposDir);
   checkRepos(findings, repos, state);
   await checkSuggestions(findings, state, repos, offline);
@@ -2169,6 +2389,8 @@ const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'
 try {
   if (command === '--imported') {
     // Imported by a test: run nothing.
+  } else if (command === 'install' && rest.includes('--refresh')) {
+    await runRefresh(rest);
   } else if (command === 'install' && rest.includes('--top-up')) {
     await runTopUp(rest);
   } else if (command === 'install') {
@@ -2178,7 +2400,7 @@ try {
   } else if (command === 'doctor') {
     await runDoctor(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--offline] [--json] [--check]\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--offline] [--json] [--check]\n');
     process.exitCode = 2;
   }
 } catch (error) {

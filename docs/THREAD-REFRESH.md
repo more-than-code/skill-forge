@@ -1,6 +1,6 @@
 # Keep Project threads on the latest release (spec)
 
-Status: draft. Waiting for Joe's approval. Tier 3: it adds a command to `bin/skf-cloud.mjs`,
+Status: approved by Joe 2026-11-29 ("Okay, go with your suggestion.", after the spec and the `install --refresh` pick). Tier 3: it adds a command to `bin/skf-cloud.mjs`,
 makes `install` write a user-level `~/.claude/settings.json` hook, and adds fields to
 `state.json`. It tracks Defect Drainer requirement
 DEF-20261129-thread-skills-stay-stale-setup-output-is-e467.
@@ -39,17 +39,22 @@ This rests on two tested facts (memory `repo-hooks-in-cloud-threads`, 2026-11-28
 
 ## Changes
 
-### 1. `skf-cloud.mjs install --refresh` (new mode)
+### 1. `skf-cloud.mjs install --refresh [--hook]` (new mode)
 
 It runs inside a thread. It rebuilds the declaration from `state.json` (`rules`, `agents`,
 `skills`, `fromRepos`; setup's environment variables are gone by then), with `ref` set to
-main's current commit, and runs the normal install path at that ref.
+main's current commit, which it reads itself with `git ls-remote` (the registry's git URL, or
+`SKF_REGISTRY_GIT`; there is no `--ref`, so it never installs a commit that is not main's tip),
+and runs the normal install path at that ref. `--hook` prints the SessionStart JSON instead of
+the log.
 
 - **Already current:** if main's commit equals `state.ref`, the mode exits at once with no
   further fetch. This is the common case, so most thread starts cost one small request.
 - **What gets updated:** a file Skill Forge installed and nobody changed (its sha256 still
-  matches `state.files`) is replaced with main's version. A file that was edited is kept,
-  as `install` already does. Repo-declared skills are re-read from the cloned
+  matches `state.files`) is replaced with main's version. A skill with any edited or
+  unrecorded file is kept whole (never half updated), and an edited rules or subagent file
+  is kept as `install` already does; each kept package keeps its recorded version in
+  `state.versions`, so doctor and the notice stay true. Repo-declared skills are re-read from the cloned
   repositories, the same way setup reads them.
 - **Project rules:** a file installed from `SKF_PROJECT_RULES_FILE` (`projectRules: true`)
   is kept exactly as it is. The refresh has no source for it and never removes it.
@@ -71,8 +76,11 @@ with `timeout: 30`.
 - **Existing settings:** if the file exists, the entry is merged in and every other key
   and hook is kept. The entry is recognised by its shape, as `ensure --hook` does.
 - **Hook text:** a fixed bootstrap one-liner. It resolves main's commit with
-  `git ls-remote`, fetches `skf-cloud.mjs` at that commit over TLS, and runs
-  `install --refresh --ref <sha>`. Running the downloaded script, not the cached one,
+  `git ls-remote`, fetches `skf-cloud.mjs` at that commit over TLS into
+  `~/.claude/skill-forge/cache/`, and runs `install --refresh --hook` with
+  `SKF_REGISTRY_GIT` set to the same URL. The registry base and git URL are baked into the
+  text at setup; a local-path `SKF_BASE` gets no hook. (`git ls-remote`, not GitHub's API:
+  the unauthenticated API is rate limited on shared cloud addresses.) Running the downloaded script, not the cached one,
   means bugs fixed on main reach old snapshots too.
 - **Pins:** no sha256 pin. Main moves, and this is the same trust the setup script
   already places in main.
@@ -105,8 +113,8 @@ The steward's facts section gets one line: threads refresh at start via the home
 
 | Interface | Before | After |
 |---|---|---|
-| skf-cloud commands | `install`, `install --top-up`, `ensure`, `doctor` | adds `install --refresh [--ref <sha>]` |
-| Declaration variables | `SKF_REF`, `SKF_RULES`, `SKF_AGENTS`, `SKF_SKILLS`, `SKF_PROJECT_RULES_FILE`, `SKF_DEFAULT_SKILLS`, `SKF_FROM_REPOS`, `SKF_REPOS_DIR` | adds `SKF_REFRESH` (optional; only `0` changes anything) |
+| skf-cloud commands | `install`, `install --top-up`, `ensure`, `doctor` | adds `install --refresh [--hook]` |
+| Declaration variables | `SKF_REF`, `SKF_RULES`, `SKF_AGENTS`, `SKF_SKILLS`, `SKF_PROJECT_RULES_FILE`, `SKF_DEFAULT_SKILLS`, `SKF_FROM_REPOS`, `SKF_REPOS_DIR` | adds `SKF_REFRESH` (optional; only `0` changes anything) and `SKF_REGISTRY_GIT` (optional; the registry's git URL, default the public one) |
 | `~/.claude` layout | no `settings.json` written | `settings.json` with one SessionStart entry, merged into any existing file |
 | `state.json` | version 2 | still version 2, with an optional `refresh` object added. Older readers ignore it. |
 | doctor JSON | version 1 | still version 1, with an added id `D-refresh-failed` |
@@ -117,8 +125,11 @@ The steward's facts section gets one line: threads refresh at start via the home
   script fetches the latest main. Its threads stay unchanged until then. One rebuild is
   needed once per environment, and this is the owner's step: any edit to the setup script
   triggers one.
-- **Rollback:** set `SKF_REFRESH=0`, or revert the PR on main. A thread whose refresh hook
-  downloads an older main simply refreshes to that.
+- **Rollback:** set `SKF_REFRESH=0` (the next snapshot rebuild removes the hook). Reverting
+  this on main is not enough by itself: a snapshot that already has the hook downloads main's
+  script, and a script without `--refresh` reads `install --refresh` as a plain `install`
+  with no declaration, which fails (writes nothing but its log and its doctor copy). So revert
+  together with `SKF_REFRESH=0`, or by a release whose `--refresh` is a no-op.
 
 ## Alternatives considered
 

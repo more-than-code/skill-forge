@@ -58,7 +58,7 @@ When principles conflict, higher rank wins.
 2. **Correctness and contract integrity** — Outputs satisfy contracts. Tests pass. Deterministic stays deterministic.
 3. **Understand before building** — Explore, validate assumptions, spec, *then* implement.
 4. **Readable and maintainable by default** — Optimize for human comprehension first. Code must be easy for both humans and agents to trace end-to-end.
-5. **Simplicity first** — Minimum code that solves the problem. Nothing speculative.
+5. **Simplicity first** — Minimum code that solves the problem. Nothing speculative. Apply the same to features: build only what the real need asks for, and add fields, options or controls when real use shows the need, not in advance.
 6. **Outcome over ceremony** — Lightest process that satisfies #1–#5.
 7. **Risk-proportional rigor** — Scale process to blast radius.
 8. **No silent assumptions** — State and validate with code, tests, or data.
@@ -235,9 +235,13 @@ For Tier 2/3 command evidence, use Validation delegation (§7) when a validator 
 
 | Tier | Required |
 |------|----------|
-| 1 | Lint/compile + targeted tests |
+| 1 | Fast local checks: format, lint/compile + unit tests for touched packages |
 | 2 | Tier 1 + integration tests + acceptance criteria confirmed |
-| 3 | Tier 2 + full regression + gate reports + conditional skill verifications |
+| 3 | Tier 2 + heavy suites (full regression, race, e2e) in CI on the release path + gate reports + conditional skill verifications |
+
+**Where tests run:** Tier 1: format, lint or vet, compile, and unit tests for the touched packages. Tier 2: plus integration tests for what changed and every acceptance criterion checked. Tier 3: plus the heavy suites (race detectors, full integration, e2e, full regression). By default heavy suites run in CI on the release path (integration branch → main; for a PR straight into main, that PR's own CI), not locally and not again after each review fix. If the repository has no CI job for a heavy suite, run it locally. The repository's instructions or the user can require a local run. Report a heavy suite left to CI as `ci: <job> (pending|pass|fail)`. Pending is not a pass: a PR into the integration branch is ready once the fast gates are green and the jobs are named, and the release waits until each job is green on its final head.
+
+**CI with a required check:** When writing or editing CI that has a required check: don't skip the whole job with path filters, because a missing result blocks the merge. Keep the job, classify the changed files in its first step, and exit successfully only when every file is on the repository's docs-only list (its AGENTS.md); with no list, every file is code. Files that tests, linters or generators read are code. Never make a required job pass by narrowing what it checks.
 
 For deterministic pipelines: before/after artifact diff checks.
 
@@ -255,7 +259,7 @@ This section is **normative**. `MUST`/`MUST NOT` are strict requirements.
 - **No optional phrasing:** The agent **MUST NOT** ask whether to run mandatory gates. Gates are automatic by default.
 - **Failure handling:** If any required gate fails, task status **MUST** be set to `blocked` in `tasks/todo.md`, then the agent **MUST** fix and re-run gates.
 - **Escalation:** If still failing after retry policy (§9), escalate with the §9 template and include failing command outputs.
-- **Skipped is not passed:** A skipped, filtered, or environment-gated test (`t.Skip`, `pytest.skip`, `it.skip`, a suite that needs a database or service the session lacks) is not a pass. Report skip counts next to pass counts, list every required gate that did not run as `not run: <reason>` in the gate block (and in the PR, when there is one), and **MUST NOT** claim a Tier 2/3 change done with a required gate not run unless the user waives it.
+- **Skipped is not passed:** A skipped, filtered, or environment-gated test (`t.Skip`, `pytest.skip`, `it.skip`, a suite that needs a database or service the session lacks) is not a pass. Report skip counts next to pass counts, list every required gate that did not run as `not run: <reason>` in the gate block (and in the PR, when there is one), and **MUST NOT** claim a Tier 2/3 change done with a required gate not run unless the user waives it. A heavy suite left to CI is reported as `ci: <job> (pending|pass|fail)`, never as passed.
 - **Only explicit waiver can skip gates:** Gates may be skipped only if the user explicitly says so (for example: "skip gates for now"). The agent **MUST** record waiver text and timestamp in `tasks/todo.md`.
 
 ### 5.2) Required Gate Evidence Format (Tier 2/3)
@@ -421,7 +425,7 @@ Respects §15 restricted operations. Activate: `testing-strategy` (Bug Fix Proto
    - Write new test(s) that **reproduce the exact bug** (they must FAIL on the current code).
    - Run them and confirm they fail. This is the proof the bug exists.
    - If the bug cannot be reproduced with a test, document why and provide manual evidence.
-6. **Run existing test suite** — capture baseline. All existing tests must pass before the fix.
+6. **Run existing test suite** — the fast suite (heavy suites run in CI, §5); capture baseline. All existing tests must pass before the fix.
 7. **Fix** — root cause, edge cases. Change production code only.
 8. **Verify (3-gate check):**
    - **Gate A: New reproducer tests pass** — the bug is fixed.
@@ -622,7 +626,7 @@ If gates are waived, explicitly state waiver text + timestamp + risk.
 - [ ] Full spec with applicable skill-based sections
 - [ ] Spec approved by user
 - [ ] Implemented per spec
-- [ ] Full test/gate suite passes
+- [ ] Fast local gates pass; heavy suites named as `ci: <job> (pending|pass|fail)`
 - [ ] Mandatory gates auto-ran immediately after implementation (no user prompt)
 - [ ] Gate evidence attached in response
 - [ ] Conditional verifications per applicable skills

@@ -58,6 +58,11 @@ line (for example "no files under `.github/` or CI config in the changed-file li
    - A required gate that did not run is listed as `not run: <reason>`, and blocks APPROVE
      unless the owner waived it in writing (quote the waiver).
    - Never claim a gate you did not see run.
+   - A heavy suite the repository runs in CI on the release path is taken from CI, not
+     rerun locally unless the repository requires it: record `ci: <job> (pass|fail|pending)`
+     for the reviewed head. Fail is a finding. Pending does not block APPROVE of a PR into
+     the integration branch, but name it in the verdict as open for the release; for a PR
+     into the release branch, pending blocks APPROVE.
 3. **Scope.** Every changed hunk traces to the request or spec. Each acceptance criterion
    is checked against the code. Work that is not the change (drive-by refactors,
    reformatting, a second feature) is a **High** finding.
@@ -115,7 +120,7 @@ cell, and report in this shape, most severe first:
 |---|---|---|---|
 | High | path/to/file.js:42 | What is wrong and why it matters | The concrete change |
 
-Gates: <command> exit 0, 120 passed, 0 failed, 1 skipped; <command> not run: <reason>
+Gates: <command> exit 0, 120 passed, 0 failed, 1 skipped; <command> not run: <reason>; ci: <job> pending
 Checklist: base ✓ gates ✓ scope ✓ security ✓ tests ✗ docs n/a (no contract or docs-owning file changed) CI n/a (no CI or review config in the file list) visible n/a project ✓
 ```
 

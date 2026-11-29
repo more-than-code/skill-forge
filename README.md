@@ -1,15 +1,32 @@
 # <img src="docs/brand/logo/mark.svg" alt="" width="36" height="36" align="absmiddle"> Skill Forge
 
-Agent skills and instructions registry
+The `skf` CLI and the community skill registry for agent engineering. Bring your own skills.
 
-Skill Forge evaluates how an agent tool and its artifacts — managed instructions,
-skills, subagents — perform together across SDLC lenses (work phase, task type,
-cost), and evolves those artifacts based on the evidence. Its substrate is a
-local registry and installer for agent-facing artifacts:
+This repository holds both halves of Skill Forge:
 
-- Skills for reusable task guidance.
-- Managed agent instruction overlays for Codex, Copilot CLI, Claude Code, and Grok.
-- Managed subagent definitions for supported tools.
+- **The registry**: the skills, managed agent instructions (Codex, Copilot CLI,
+  Claude Code, Grok) and subagent definitions under `inventory/`, versioned in
+  `registry.json` and hash-locked in `registry-lock.json`. Contribute a skill by
+  opening a pull request here; browse them on
+  [skillforgecloud.com](https://skillforgecloud.com).
+- **The tooling**: the `skf` CLI that validates, locks, syncs and installs those
+  artifacts, and `bin/skf-cloud.mjs`, the installer and doctor for Claude cloud
+  sessions and Project threads.
+
+Skill Forge is for agent engineering: the rules your coding agents follow when
+they review, test, ship and operate real software, not one-off task recipes such
+as "make a video". It follows the forge loop:
+
+1. **Bring**: write the skills you already use as plain `SKILL.md` files in a
+   git registry you own.
+2. **Use**: pin them in each repo's `skill-forge.json`; `skf sync` vendors exact,
+   hash-locked copies for every supported tool.
+3. **Evaluate** (coming): run each new version against no skill and against the
+   previous version, and gather signals from real use.
+4. **Evolve**: revise a skill as it meets real work and ship a new version
+   through a reviewed pull request.
+5. **Share**: propose what works to this registry; others install it as it is or
+   fork it for their own workflow.
 
 The repository is the source of truth. Skills are project-scoped: consumer
 repositories (and `$HOME` for machine-wide skills) declare a profile in

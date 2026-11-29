@@ -79,7 +79,12 @@ const hasCommitBan = (prose) => prose.split('\n').some((line) => REPO_COMMIT_BAN
 const hashBytes = (bytes) => `sha256-${crypto.createHash('sha256').update(bytes).digest('base64')}`;
 const withoutManagedBlocks = (text) => text.replace(MANAGED_BLOCK, '');
 // Claude Code and the bootstrap one-liner both use os.homedir() ($HOME on POSIX, the profile folder on Windows).
-const home = () => os.homedir();
+const home = () => {
+  const dir = os.homedir() || process.env.HOME;
+  // Never a relative path: an empty home would put .claude under the working directory.
+  if (!dir || !path.isAbsolute(dir)) throw new Error('no home folder (os.homedir() and HOME are empty)');
+  return dir;
+};
 // Windows and macOS file systems are case-insensitive by default, so paths compare case-folded there.
 const foldsCase = (platform) => platform === 'win32' || platform === 'darwin';
 const pathKey = (file, p, platform) => (foldsCase(platform) ? p.resolve(file).toLowerCase() : p.resolve(file));
@@ -316,7 +321,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     for (const dest of dests) failedDests.add(dest);
     log(`FAILED ${what}: ${reason}`);
   };
-  const ownedUnder = (dir) => Object.keys(previous?.files || {}).filter((dest) => dest.startsWith(dir + path.sep));
+  const ownedUnder = (dir) => Object.keys(previous?.files || {}).filter((dest) => isUnder(dest, dir));
 
   const verified = async (rel, expected, dest, label) => {
     try {
@@ -680,6 +685,12 @@ const EXCLUDE_BLOCK_END = '# <<< skill-forge ensure <<<';
 const MAX_WARNINGS = 3;
 // Recognises the hook entry --write-hook writes (and doctor reads): it runs a cached skf-cloud at a full sha.
 const HOOK_PIN = /skf-cloud-([0-9a-f]{40})\.mjs/;
+// The stable shape of that hook, kept across releases: one single-quoted `node -e` program with no quotes or $
+// inside, naming the cached script, run with `-- --hook`. Matching the shape, not today's exact text, keeps
+// hooks written by an older release recognised after the bootstrap text changes.
+const HOOK_SHAPE = /^node -e '([^'"$]*)' -- --hook$/;
+/** The pinned sha of a hook command --write-hook wrote (by any release), or null. */
+const hookPinOf = (command) => HOOK_PIN.exec(HOOK_SHAPE.exec(String(command ?? ''))?.[1] ?? '')?.[1] ?? null;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
 /** The version a range starts at ("^0.2.0" -> "0.2.0"); null for a malformed range. */
@@ -699,6 +710,14 @@ const lstatOf = (file) => {
 };
 const isFile = (file) => lstatOf(file)?.isFile() === true;
 const isLink = (file) => lstatOf(file)?.isSymbolicLink() === true;
+/** The real path (true case on Windows), or the path itself when it does not exist. */
+const realPath = (file) => {
+  try {
+    return fs.realpathSync.native(file);
+  } catch {
+    return path.resolve(file);
+  }
+};
 
 /** The repository root at or above `dir` (a folder holding .git), or `dir` itself when there is none. */
 function repoRootOf(dir) {
@@ -755,9 +774,11 @@ function bootstrapCommand(ref, hash, hook) {
 function findCopies(name, startDir, repoRoot) {
   const copies = [];
   const user = userClaudeDir();
+  // Real paths, so a symlinked $HOME with the repo under the real home does not count the user copy twice.
+  const realUser = realPath(user);
   for (let dir = path.resolve(startDir); ; dir = path.dirname(dir)) {
     const root = path.join(dir, '.claude');
-    if (!samePath(root, user) && isFile(path.join(root, 'skills', name, 'SKILL.md'))) {
+    if (!samePath(realPath(root), realUser) && isFile(path.join(root, 'skills', name, 'SKILL.md'))) {
       const inside = samePath(dir, repoRoot) || isUnder(dir, repoRoot);
       copies.push({ level: inside ? 'repo' : 'parent', dir, root });
     }
@@ -948,7 +969,7 @@ function writeHook(repoRoot, ref, hash) {
   if (current.hooks !== undefined && !isObject(current.hooks)) throw new Error(`${file} has a "hooks" value that is not an object`);
   const hooks = current.hooks ?? {};
   if (hooks.SessionStart !== undefined && !Array.isArray(hooks.SessionStart)) throw new Error(`${file} has a "hooks.SessionStart" value that is not a list`);
-  const ours = (hook) => HOOK_PIN.test(String(hook?.command ?? ''));
+  const ours = (hook) => hookPinOf(hook?.command) !== null;
   // Only our hook leaves an entry; an entry left empty goes.
   const kept = (hooks.SessionStart ?? []).map((entry) => (Array.isArray(entry?.hooks) ? { ...entry, hooks: entry.hooks.filter((hook) => !ours(hook)) } : entry))
     .filter((entry) => !Array.isArray(entry?.hooks) || entry.hooks.length > 0);
@@ -1025,15 +1046,8 @@ async function runEnsure(args) {
       }
     }
     // The real path (true case on Windows), so recorded paths match from run to run.
-    const real = (dir) => {
-      try {
-        return fs.realpathSync.native(dir);
-      } catch {
-        return path.resolve(dir);
-      }
-    };
-    startDir = real(startDir);
-    const repoRoot = values['--repo'] ? real(values['--repo']) : repoRootOf(startDir);
+    startDir = realPath(startDir);
+    const repoRoot = values['--repo'] ? realPath(values['--repo']) : repoRootOf(startDir);
     if (values['--repo']) startDir = repoRoot;
     const context = { repo: repoRoot };
 
@@ -1759,13 +1773,7 @@ function localHookPin(settings, only = false) {
   if (!isObject(settings) || !isObject(settings.hooks)) return null;
   const entries = Array.isArray(settings.hooks.SessionStart) ? settings.hooks.SessionStart : [];
   const commands = entries.flatMap((entry) => (Array.isArray(entry?.hooks) ? entry.hooks : [])).map((hook) => String(hook?.command ?? ''));
-  // Exactly the command --write-hook writes for that pin and hash, not any text that mentions the file.
-  const pinOf = (command) => {
-    const ref = HOOK_PIN.exec(command)?.[1];
-    const hash = /===`([0-9a-f]{64})`/.exec(command)?.[1];
-    return ref && hash && command === bootstrapCommand(ref, hash, true) ? ref : null;
-  };
-  const pins = commands.map(pinOf).filter(Boolean);
+  const pins = commands.map(hookPinOf).filter(Boolean);
   if (pins.length === 0) return null;
   if (only && (Object.keys(settings).length !== 1 || Object.keys(settings.hooks).length !== 1 || pins.length !== commands.length)) return null;
   return pins[0];

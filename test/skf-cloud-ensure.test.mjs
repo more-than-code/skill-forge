@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // skf-cloud.mjs ensure: a repo's declared skills on any machine (docs/REPO-SKILL-INSTALL.md).
 // Skills come from a local mirror laid out as <base>/<ref>/<path>, like raw.githubusercontent.com.
@@ -720,7 +720,7 @@ test('the bootstrap: a cold cache downloads, checks main and the hash, then runs
 
 test('path helpers compare case-folded on Windows and macOS, exactly on Linux (path.win32 and path.posix)', async () => {
   process.env.SKF_CLOUD_NO_MAIN = '1';
-  const { isUnder, samePath } = await import(CLOUD);
+  const { isUnder, samePath } = await import(pathToFileURL(CLOUD).href);
   delete process.env.SKF_CLOUD_NO_MAIN;
   const win = path.win32;
   assert.equal(samePath('C:\\Users\\Dana\\.claude', 'c:\\users\\dana\\.CLAUDE', win, 'win32'), true);
@@ -733,4 +733,41 @@ test('path helpers compare case-folded on Windows and macOS, exactly on Linux (p
   assert.equal(samePath('/home/dana/app', '/home/dana/APP', path.posix, 'linux'), false);
   assert.equal(isUnder('/home/dana/app/.claude/skills/a', '/home/dana/app', path.posix, 'linux'), true);
   assert.equal(isUnder('/home/dana/App/.claude', '/home/dana/app', path.posix, 'linux'), false);
+});
+
+test('a hook an older release wrote (same shape, other text) is still ours: re-pinned in place and read by doctor; other commands naming the file are not', async () => {
+  const base = await mirror();
+  const fx = await checkout({ alpha: '^0.2.0' });
+  const older = `node -e 'const s=p.join(d,\`skf-cloud-${OLD_REF}.mjs\`);run(s)' -- --hook`;
+  const foreign = `bash -c "node ~/.claude/skill-forge/cache/skf-cloud-${OLD_REF}.mjs ensure"`;
+  await writeFiles(fx.repo, { '.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: older }] }, { hooks: [{ type: 'command', command: foreign }] }] } }) });
+
+  const reposDir = path.dirname(fx.repo);
+  await writeFiles(fx.repo, { 'AGENTS.md': '# app\n', 'CLAUDE.md': '@AGENTS.md\n' });
+  await writeFiles(fx.homeDir, { '.claude/skill-forge/state.json': JSON.stringify({ version: 2, ref: REF, files: {}, versions: {} }) });
+  const doctor = async () => JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: fx.homeDir } })).stdout).findings;
+  assert.ok((await doctor()).some((entry) => entry.id === 'D-repo-local-hook-pin' && entry.evidence.includes(OLD_REF.slice(0, 12))), 'doctor reads the older hook\'s pin');
+
+  await ensure(fx, base, ['--write-hook', '--ref', REF]);
+  const commands = JSON.parse(await read(path.join(fx.repo, '.claude/settings.json'))).hooks.SessionStart.flatMap((entry) => entry.hooks.map((hook) => hook.command));
+  assert.equal(commands.length, 2, 're-pinned in place, not added beside it');
+  assert.equal(commands[0], foreign, 'a command in another shape is left alone');
+  assert.match(commands[1], new RegExp(`skf-cloud-${REF}\\.mjs`));
+});
+
+test('a symlinked $HOME with the repo under the real home lists the user copy once', async () => {
+  const base = await mirror();
+  const realHome = await tempDir('skf-ensure-realhome-');
+  const linkParent = await tempDir('skf-ensure-link-');
+  const linkedHome = path.join(linkParent, 'home');
+  await fs.symlink(realHome, linkedHome);
+  const repo = path.join(realHome, 'code', 'app');
+  await fs.mkdir(repo, { recursive: true });
+  await run('git', ['init', '-q'], { cwd: repo });
+  await writeFiles(repo, { 'skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: { alpha: '^0.2.0' } } }) });
+  await installedCopy(path.join(realHome, '.claude'), 'alpha', '0.2.1');
+  const { stdout } = await ensure({ repo, homeDir: linkedHome }, base, ['--check', '--json']);
+  const alpha = JSON.parse(stdout).skills[0];
+  assert.deepEqual(alpha.copies.map((copy) => copy.level), ['user']);
+  assert.equal(alpha.duplicate, false);
 });

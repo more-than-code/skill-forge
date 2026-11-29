@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // skf-cloud.mjs: the dependency-free installer and doctor for Claude Project threads
 // (tasks/spec-project-thread-setup.md). Install reads a fixture registry through SKF_BASE, a
@@ -21,7 +21,7 @@ const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');
 const REF = 'a'.repeat(40);
 // The exact hook command --write-hook writes, from the script's own function (imported without running it).
 process.env.SKF_CLOUD_NO_MAIN = '1';
-const { bootstrapCommand } = await import(CLOUD);
+const { bootstrapCommand } = await import(pathToFileURL(CLOUD).href);
 delete process.env.SKF_CLOUD_NO_MAIN;
 const CORE = '# Cloud rules\n\nUse `{{tool}}`.\n';
 const CLAUDE_BLOCK = '## Claude\n\nClaude notes.\n';

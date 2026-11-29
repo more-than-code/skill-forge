@@ -167,6 +167,38 @@ test('discovery labels repo, parent and user copies, names the winner and report
   assert.equal(await exists(path.join(fx.repo, '.claude/skills/beta')), false);
 });
 
+test('a copy inside the range but behind the pin says an update is available, without changing exit codes', async () => {
+  const base = await mirror({ [REF]: { alpha: '0.2.1', beta: '0.1.0', gamma: '0.4.2' } });
+  const fx = await checkout({ alpha: '^0.2.0', beta: '^0.1.0', gamma: '^0.4.0' });
+  await installedCopy(path.join(fx.homeDir, '.claude'), 'alpha', '0.2.0');
+  await installedCopy(path.join(fx.homeDir, '.claude'), 'beta', '0.1.0');
+  // A copy no installer recorded is never offered an upgrade.
+  await writeFiles(fx.homeDir, { '.claude/skills/gamma/SKILL.md': skillText('gamma', '0.4.0') });
+
+  const check = await ensure(fx, base, ['--check', '--json', '--ref', REF]);
+  assert.equal(check.code, 0, check.stdout);
+  const skills = Object.fromEntries(JSON.parse(check.stdout).skills.map((entry) => [entry.name, entry]));
+  assert.deepEqual([skills.alpha.status, skills.alpha.update], ['ok', '0.2.1']);
+  assert.equal(skills.beta.update, undefined, 'current');
+  assert.equal(skills.gamma.update, undefined, 'not the installer\'s copy');
+
+  const text = await ensure(fx, base, ['--check', '--ref', REF]);
+  assert.equal(text.code, 0);
+  assert.match(text.stdout, /OK alpha: ~\/\.claude\/skills \(0\.2\.0\); 0\.2\.1 is available at the pinned commit \(the claude-project-steward skill offers the upgrade\)/);
+  assert.equal((await ensure(fx, base, ['--check', '--json'])).stdout.includes('"update"'), false, 'no pin, no registry read');
+
+  const hook = await ensure(fx, base, ['--hook', '--ref', REF]);
+  assert.equal(hook.code, 0);
+  assert.match(JSON.parse(hook.stdout).systemMessage, /alpha: .*0\.2\.1 is available at the pinned commit/);
+  const plain = await ensure(fx, base, ['--ref', REF]);
+  assert.equal(plain.code, 0, 'said, not a warning');
+  assert.match(plain.stdout, /0\.2\.1 is available/);
+
+  const upgraded = await ensure(fx, base, ['--upgrade', 'alpha', '--ref', REF]);
+  assert.equal(upgraded.code, 0, upgraded.stdout);
+  assert.equal(JSON.parse((await ensure(fx, base, ['--check', '--json', '--ref', REF])).stdout).skills.find((entry) => entry.name === 'alpha').update, undefined);
+});
+
 test('an older winning copy gets a warning naming copy, version and range; a newer one is kept', async () => {
   const base = await mirror();
   const fx = await checkout({ alpha: '^0.2.0', beta: '^0.1.0' });
@@ -701,6 +733,13 @@ test('the bootstrap: a cold cache downloads, checks main and the hash, then runs
 
   const diverged = await runWith({ [REF]: 'diverged' });
   assert.match(JSON.parse(diverged.stdout).systemMessage, /the pinned commit is not on skill-forge main/);
+  assert.equal(await exists(cache), false);
+
+  // A rate limit (or any API error) is said as such, not as an off-main pin.
+  const limited = await runWith({ [REF]: 403 });
+  assert.equal(limited.code, 0);
+  assert.match(JSON.parse(limited.stdout).systemMessage, /could not check the pinned commit on skill-forge main \(HTTP 403\)/);
+  assert.doesNotMatch(limited.stdout, /is not on skill-forge main/);
   assert.equal(await exists(cache), false);
 
   const httpError = await runWith({ [REF]: 'ahead' }, { [`/${REF}/bin/skf-cloud.mjs`]: null });

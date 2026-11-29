@@ -1,6 +1,6 @@
 # Say when skills may be missing elsewhere (spec)
 
-Status: draft, waiting for Joe's approval. Tier 3: it adds doctor finding ids, a doctor
+Status: approved by Joe 2026-11-29 10:28 UTC (decision card "Approve spec, build it"). Tier 3: it adds doctor finding ids, a doctor
 option and a JSON field, an `ensure` report field, and changes the bootstrap one-liner that
 `ensure --write-hook` writes into repos. It tracks Defect Drainer requirement
 DEF-20261129-steward-stays-silent-on-skill-install-ri-xd7f.

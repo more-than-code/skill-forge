@@ -38,7 +38,7 @@ You cannot edit Project settings, the environment or the account. You draft the 
 DOCTOR=~/.claude/skill-forge/skf-cloud.mjs
 if [ ! -f "$DOCTOR" ]; then
   # No setup yet: fetch doctor at a pinned commit, never from a moving branch.
-  REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main | cut -f1)
+  REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main | awk '$2=="refs/heads/main"{print $1}')
   curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
     && DOCTOR=/tmp/skf-cloud.mjs
 fi
@@ -86,10 +86,18 @@ otherwise tell the owner and skip the check.
   the base, the default branch: list each with its number and base; its author or the owner
   retargets it.
 
-Two layers are not on disk. Write what you received at start into a file and check it too:
+Three layers are not on disk. Write what you received at start into a file and check it too:
 1. The Project instructions text, verbatim, to `/tmp/project-instructions.txt`, then
    `node "$DOCTOR" doctor --context /tmp/project-instructions.txt`.
-2. Your own tool list: count tools per connector, and list connectors this Project's work never
+2. The environment's setup script (doctor's `D-setup-script-unchecked` until you do): call
+   `get_session` with no id for this session's environment id, then `get_environment` with it,
+   write the setup script to `/tmp/skf-setup-script.sh` and run
+   `node "$DOCTOR" doctor --setup-script /tmp/skf-setup-script.sh`, then delete the file. It
+   checks the Skill Forge block, the exact `awk` match for main and that the fallback `SKF_REF`
+   is 658baf1 or newer (`D-setup-script-*`). Never quote the script's other lines (they can
+   hold the owner's own setup). Without those tools, ask the owner to paste the script. Name
+   the environment id in the report: other environments of the same Project are not checked.
+3. Your own tool list: count tools per connector, and list connectors this Project's work never
    uses (doctor's `D-connectors-unchecked` note). Report them to the owner as account choices
    (switching one off affects all their chats).
 
@@ -100,6 +108,13 @@ clash with the Project instructions, which suggested skills fit each repo's stac
 findings only on other active branches; it also covers doctor's prompt-only notes.
 
 Report doctor's and the checklist's findings together, grouped by who fixes them, with the exact fix.
+Every report, a clean one too, ends with what it covers: this machine and environment only
+(name the environment id). Name the two hooks that enforce the rest: each repo's ensure hook
+for local sessions on other machines, and the home refresh hook for new threads. List each
+repo's ensure hook from doctor's `localHooks` as present (with its pin), missing or not needed,
+even though threads never run it. A missing one (`D-repo-hook-missing`) is a recommendation
+for section 3, and a missing refresh hook (`D-refresh-hook-missing`) is the owner's re-save of
+the setup script, whether or not anything is behind yet.
 
 Findings owned by `thread` you fix now. `D-skill-missing` (a repo declared a skill after the
 environment was built):
@@ -134,7 +149,7 @@ cat > /tmp/skf-project-rules.md <<'SKF_EOF'
 SKF_EOF
 # Follow Skill Forge's main: resolved to a commit each time the environment is built.
 SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | awk '$2=="refs/heads/main"{print $1}')
-[ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha>   # fallback if GitHub is unreachable
+[ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha, 658baf1 or newer>   # fallback if GitHub is unreachable
 export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
 export SKF_SKILLS="<process skills not every repo declares>"   # drop this line when empty
 export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
@@ -150,6 +165,9 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   once the snapshot has the refresh hook, every new thread at its start. The `awk` keeps only
   the exact `refs/heads/main` line (`ls-remote` also matches `<x>/refs/heads/main` branches). For the fallback sha, use the
   commit `state.json` records or the current `main`; ask the owner if neither is available.
+  It must be 658baf1 or newer, the first commit with the thread-start refresh: an older
+  fallback (such as 29f16ea) means a rebuild where `ls-remote` fails ships no refresh hook.
+  `doctor --setup-script` checks it.
 - Rollback, per Project: replace the `ls-remote` and fallback lines with a fixed known-good
   `SKF_REF=<40-char commit sha>`, add `export SKF_REFRESH=0` (without it the refresh hook
   moves every thread back to `main`; the rebuild removes the hook), then save the script
@@ -217,8 +235,11 @@ One PR per repo, into the base the Project instructions name, on your own branch
   workstation checkout runs `skf sync` once after pulling it.
 
 - the SessionStart hook and the one `AGENTS.md` line that section 5 relies on are **opt-in**:
-  offer them for a repo whose collaborators use local sessions (not threads), say what they do,
-  and add them only when the owner says yes; never as part of another fix. Say in the PR that
+  recommend them for every repo that declares skills and has none (doctor's
+  `D-repo-hook-missing`), because local sessions on other machines (a collaborator's laptop,
+  any OS) otherwise never install or update the declared skills. Say what they do, and add them
+  only when the owner says yes; never as part of another fix. The owner may skip a repo nobody
+  works on locally. Say in the PR that
   the hook changes nothing for the Project's own threads (repo hooks do not run there): run
   `node ~/.claude/skill-forge/skf-cloud.mjs ensure --write-hook --repo <repo folder>`, commit the
   `.claude/settings.json` it writes, and paste the line it prints into `AGENTS.md` as is (it pins the environment's `SKF_REF`, and refuses
@@ -259,8 +280,9 @@ takes its pin from its own name). When that file is not there, use the command i
 2. Per `status`: `ok`, `newer` (kept, even past the range's upper bound) and `unknown` (a copy
    no installer recorded; kept) need nothing. Never install a second copy of a skill
    discovery found. A `parent`-only copy loads only in sessions started in that folder: say so.
-3. `older`: say which copy, its version, the range, and that it wins. Offer to upgrade it where
-   it is; on the user's yes run `SKF ensure --upgrade <name>`. It refuses a copy that Skill
+3. `older`, or an `ok` entry with `update` (inside the range but behind the pin): say which
+   copy, its version, the range (and the `update` version), and that it wins. Offer to upgrade
+   it where it is; on the user's yes run `SKF ensure --upgrade <name>`. It refuses a copy that Skill
    Forge's installer did not write, an edited one, or a version outside another range it can
    see; pass its reason on.
 4. `missing` or `incomplete`: run `SKF ensure` and report its one line. The skills load in the

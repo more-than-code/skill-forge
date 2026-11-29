@@ -381,7 +381,7 @@ cat > /tmp/skf-project-rules.md <<'SKF_EOF'
 SKF_EOF
 # Follow Skill Forge's main: resolved to a commit each time the environment is built.
 SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | awk '$2=="refs/heads/main"{print $1}')
-[ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha>   # fallback if GitHub is unreachable
+[ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha, 658baf1 or newer>   # fallback if GitHub is unreachable
 export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
 export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
 curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
@@ -394,7 +394,10 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   merged to `main` reaches every Project at its next environment rebuild (a setup-script save,
   or about every 7 days), and, once that rebuild has the refresh hook (below), every new
   thread at its start. The `awk` keeps only the exact `refs/heads/main` line: `ls-remote`
-  also matches branches named `<x>/refs/heads/main`. To roll one Project back, replace the
+  also matches branches named `<x>/refs/heads/main`. The fallback sha must be 658baf1 or
+  newer, the first commit with the thread-start refresh: an older one (such as 29f16ea)
+  means a rebuild where `ls-remote` fails ships no refresh hook; `doctor --setup-script
+  <file>` checks it. To roll one Project back, replace the
   `ls-remote` and fallback lines with a fixed known-good `SKF_REF=<40-char commit sha>`, add
   `export SKF_REFRESH=0` (without it the refresh hook moves every thread back to `main`),
   and save the script. Never set `SKF_REF` to a branch name.
@@ -477,7 +480,7 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   script at it, and prints the one `AGENTS.md` line that points at the steward. The hook runs
   `~/.claude/skill-forge/cache/skf-cloud-<sha>.mjs` only when its hash matches, fetching it
   once otherwise. A repo whose `.claude/skills` is the `skf sync` link is left to `skf sync`.
-- `doctor` (read-only; `--json`, `--check`, `--repos-dir`, `--context <file>`) checks the
+- `doctor` (read-only; `--json`, `--check`, `--repos-dir`, `--context <file>`, `--setup-script <file>`) checks the
   install, every repository cloned for the thread (missing `CLAUDE.md`, managed Skill Forge
   blocks, sections repeated across repos, always-loaded size, workstation-only rules and
   blanket "do not commit / do not push" lines,
@@ -492,7 +495,14 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   `settings.local.json` or `launch.json`, which threads ignore (a `settings.json` holding only the
   `ensure` hook is not reported; a hook pinned off this environment's `SKF_REF` is a note); a tracked `CLAUDE.local.md` or
   `.claude/settings.local.json`, or a `.gitignore` that does not cover them; and instructions
-  kept only in `CLAUDE.md` with no `AGENTS.md`)
+  kept only in `CLAUDE.md` with no `AGENTS.md`). It lists each repo's local-session `ensure`
+  hook as present, missing or not needed (`localHooks`; a repo that declares skills without one
+  is a `D-repo-hook-missing` note), reports a missing home refresh hook in a thread
+  (`D-refresh-hook-missing`) even when nothing is behind, and ends every report, a clean one
+  too, by saying it covers only this machine and environment (`coverage`;
+  [docs/INSTALL-COVERAGE.md](docs/INSTALL-COVERAGE.md)). With `--setup-script`, it checks the
+  environment's setup script: the Skill Forge block, the exact `awk` match for main and a
+  fallback `SKF_REF` of 658baf1 or newer (`D-setup-script-*`; quoting no line of the script)
   and, with `--context`, the Project-instructions text (missing or empty, length, missing PR
   base, restated workflow rules) and, unless `--offline`, whether each repo's `origin` has the
   PR base branch it names in backticks (`git ls-remote`, at most 10 s per repo and 30 s in all;

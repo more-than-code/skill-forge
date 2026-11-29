@@ -54,6 +54,7 @@ const DEFAULT_REPOS_DIR = '/home/user';
 const GENERATED_BLOCK_START = '# >>> skill-forge generated >>>';
 const GENERATED_BLOCK_END = '# <<< skill-forge generated <<<';
 const FETCH_TIMEOUT_MS = 20000;
+const FETCH_MAX_BYTES = 16 * 1024 * 1024;
 const GIT_TIMEOUT_MS = 10000;
 const INSTALL_DEADLINE_MS = Number(process.env.SKF_DEADLINE_MS) || 90000;
 const PROCESS_SKILLS = ['coding-discipline', 'security-baseline', 'code-quality', 'testing-strategy'];
@@ -285,9 +286,12 @@ async function fetchBytes(base, ref, rel, deadline) {
   if (!base.startsWith('https://')) throw new Error('SKF_BASE must be https:// or an absolute mirror path');
   const signals = [AbortSignal.timeout(FETCH_TIMEOUT_MS)];
   if (deadline) signals.push(deadline);
-  const response = await fetch(`${base}/${ref}/${rel}`, { signal: signals.length > 1 && AbortSignal.any ? AbortSignal.any(signals) : signals[0] });
+  const response = await fetch(`${base}/${ref}/${rel}`, { redirect: 'error', signal: signals.length > 1 && AbortSignal.any ? AbortSignal.any(signals) : signals[0] });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+  if (Number(response.headers.get('content-length')) > FETCH_MAX_BYTES) throw new Error('file too large');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > FETCH_MAX_BYTES) throw new Error('file too large');
+  return bytes;
 }
 
 function readDeclaration(env) {
@@ -318,6 +322,11 @@ function renderVariant(variant, sources) {
  * an unreadable registry throws; anything narrower lands in `failed` (with the destinations it
  * covers in `failedDests`, so a file installed earlier is kept rather than removed).
  */
+/** Runs `work` over `items`, at most `size` at a time; the planned order stays the order of `items`. */
+async function inBatches(items, work, size = 4) {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(work));
+}
+
 async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = new Set(decl.skills), root = claudeDir()) {
   if (!/^[0-9a-f]{40}$/.test(decl.ref)) throw new Error('SKF_REF must be a full 40-character registry commit sha');
   const deadline = decl.deadline ?? AbortSignal.timeout(INSTALL_DEADLINE_MS);
@@ -338,7 +347,9 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
 
   const verified = async (rel, expected, dest, label) => {
     try {
-      const bytes = await get(rel);
+      // In a refresh, a file already on disk with the locked hash needs no download (most files are these).
+      const local = decl.reuseLocal && isFile(dest) ? fs.readFileSync(dest) : null;
+      const bytes = local !== null && hashBytes(local) === expected ? local : await get(rel);
       if (hashBytes(bytes) !== expected) throw new Error('hash mismatch');
       planned.push({ dest, content: bytes, label });
     } catch (error) {
@@ -384,9 +395,8 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
       fail(`agents ${decl.agents}`, 'unknown subagent set', ownedUnder(path.join(root, 'agents')));
     } else {
       versions[`agents:${decl.agents}`] = artifact.version;
-      for (const [rel, expected] of lockedFiles(artifact.path, locked, (rel) => !rel.includes('/') && rel.endsWith('.md'))) {
-        await verified(`${artifact.path}/${rel}`, expected, path.join(root, 'agents', rel), `agent ${rel}`);
-      }
+      await inBatches(lockedFiles(artifact.path, locked, (rel) => !rel.includes('/') && rel.endsWith('.md')),
+        ([rel, expected]) => verified(`${artifact.path}/${rel}`, expected, path.join(root, 'agents', rel), `agent ${rel}`));
     }
   }
 
@@ -399,9 +409,8 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   };
   const planSkill = async ({ skill, locked }) => {
     versions[`skill:${skill.name}`] = skill.version;
-    for (const [rel, expected] of lockedFiles(skill.path, locked)) {
-      await verified(`${skill.path}/${rel}`, expected, path.join(root, 'skills', skill.name, rel), `skill ${skill.name}`);
-    }
+    await inBatches(lockedFiles(skill.path, locked),
+      ([rel, expected]) => verified(`${skill.path}/${rel}`, expected, path.join(root, 'skills', skill.name, rel), `skill ${skill.name}`));
   };
 
   const skillSources = {};
@@ -740,8 +749,11 @@ function refreshHookCommand(base, git) {
     + 'if(r.length!==40||/[^0-9a-f]/.test(r))throw Error(`could not read main`);const s=p.join(d,`skf-cloud-`+r+`.mjs`);'
     + `if(!f.existsSync(s)){const b=await fetch(\`${base}/\`+r+\`/bin/skf-cloud.mjs\`,{redirect:\`error\`,signal:AbortSignal.timeout(5000)});if(!b.ok)throw Error(\`HTTP \`+b.status);if(Number(b.headers.get(\`content-length\`))>4194304)throw Error(\`script too large\`);`
     + 'const y=Buffer.from(await b.arrayBuffer());if(y.length>4194304)throw Error(`script too large`);'
+    // A script without the refresh mode (a revert on main) would read the flags as a plain install: never run it.
+    + 'if(!y.includes(`async function runRefresh(`))throw Error(`main has no refresh mode`);'
     + 'f.mkdirSync(d,{recursive:true});const t=s+`.`+process.pid;f.writeFileSync(t,y);f.renameSync(t,s)}'
-    + `process.stdout.write(c.execFileSync(process.execPath,[s,\`install\`,\`--refresh\`,\`--hook\`],{encoding:\`utf8\`,timeout:18000,stdio:[\`ignore\`,\`pipe\`,\`ignore\`],env:Object.assign({},process.env,{SKF_REGISTRY_GIT:\`${git}\`,SKF_BASE:\`${base}\`})}))}`
+    // Only the SessionStart JSON reaches the thread: anything else the script prints is dropped.
+    + `const z=String(c.execFileSync(process.execPath,[s,\`install\`,\`--refresh\`,\`--hook\`],{encoding:\`utf8\`,timeout:18000,stdio:[\`ignore\`,\`pipe\`,\`ignore\`],env:Object.assign({},process.env,{SKF_REGISTRY_GIT:\`${git}\`,SKF_BASE:\`${base}\`})}));let j=null;try{j=JSON.parse(z)}catch{}if(j&&typeof j===\`object\`&&(j.systemMessage||j.hookSpecificOutput))process.stdout.write(JSON.stringify(j)+\`\\n\`)}`
     + 'catch(x){console.log(JSON.stringify({systemMessage:`skill-forge: could not refresh, so this thread runs on the setup snapshot (`+x.message+`)`}))}})()';
   return `node -e '${js}'`;
 }
@@ -761,7 +773,8 @@ function syncRefreshHook(decl, log) {
   try {
     if (isLink(claudeDir()) || isLink(file)) throw new Error(`${file} is a symlink`);
     const exists = fs.existsSync(file);
-    const current = exists ? readJsonFile(file) : {};
+    // An empty file is an empty settings object; anything else must parse as one.
+    const current = exists && lstatOf(file)?.size !== 0 ? readJsonFile(file) : {};
     const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
     if (!isObject(current) || (current.hooks !== undefined && !isObject(current.hooks))
       || (current.hooks?.SessionStart !== undefined && !Array.isArray(current.hooks.SessionStart))) {
@@ -820,18 +833,24 @@ async function runRefresh(args) {
     try {
       const ref = resolveMain();
       if (ref === previous.ref) {
-        refresh = { at, from: previous.ref, to: ref, result: 'current', kept: [] };
+        // The kept list stays, so doctor's D-ref-behind still has its evidence.
+        refresh = { at, from: previous.ref, to: ref, result: 'current', kept: Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [] };
         log(`already current at ${ref.slice(0, 12)}`);
       } else {
-        refresh = await refreshTo(ref, previous, log, at);
-        reload = true;
-        notice = [`skill-forge: refreshed ${previous.ref.slice(0, 7)} -> ${ref.slice(0, 7)}`,
-          ...(refresh.changed.length > 0 ? [`  ${refresh.changed.join(', ')}`] : []),
-          ...(refresh.kept.length > 0 ? [`  kept as edited, not updated: ${refresh.kept.join(', ')}`] : []),
-          ...(refresh.notWritten.length > 0 ? [`  not written (retried next thread): ${refresh.notWritten.join(', ')}`] : []),
-          '  Skills are reloaded now; rule and subagent changes may apply only from the next thread.'].join('\n');
-        delete refresh.changed;
-        delete refresh.notWritten;
+        const { changed, notWritten, notUpdated, ...record } = await refreshTo(ref, previous, log, at);
+        refresh = record;
+        const oldKept = Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [];
+        const newKept = refresh.kept.filter((label) => !oldKept.includes(label));
+        // Silent unless something changed or there is something new to say: a docs-only commit to main says nothing.
+        reload = changed.length > 0;
+        if (reload || newKept.length > 0 || notWritten.length > 0 || notUpdated.length > 0) {
+          notice = [`skill-forge: refreshed ${previous.ref.slice(0, 7)} -> ${ref.slice(0, 7)}`,
+            ...(changed.length > 0 ? [`  ${changed.join(', ')}`] : []),
+            ...(newKept.length > 0 ? [`  kept as edited, not updated: ${newKept.join(', ')}`] : []),
+            ...(notUpdated.length > 0 ? [`  not updated (old copy kept): ${notUpdated.join('; ')}`] : []),
+            ...(notWritten.length > 0 ? [`  not written (retried next thread): ${notWritten.join(', ')}`] : []),
+            ...(reload ? ['  Skills are reloaded now; rule and subagent changes may apply only from the next thread.'] : [])].join('\n');
+        }
       }
     } catch (error) {
       const why = error.name === 'TimeoutError' ? 'timed out' : (error.message || String(error));
@@ -858,7 +877,10 @@ async function runRefresh(args) {
   }
 }
 
-/** Plans everything at `ref`, refuses the whole refresh on any failure, then writes it and the new state. */
+/**
+ * Plans everything at `ref`; a failed package keeps its old copy, and only an unreadable registry, lock or script
+ * stops the whole refresh. Records what it will write, writes it, then the new state.
+ */
 async function refreshTo(ref, previous, log, at) {
   // The source is the environment's (the hook passes the base setup baked in) or the public registry, never state.json's.
   const base = process.env.SKF_BASE || DEFAULT_BASE;
@@ -866,14 +888,20 @@ async function refreshTo(ref, previous, log, at) {
   const decl = {
     ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: previous.skills,
     // One deadline for every fetch: the registry, the files and the script.
-    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, deadline: AbortSignal.timeout(REFRESH_DEADLINE_MS)
+    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, deadline: AbortSignal.timeout(REFRESH_DEADLINE_MS), reuseLocal: true
   };
+  // A refresh an earlier run started but did not record: files whose bytes are what it was writing count as ours,
+  // not as edits, so a kill between the writes and the state write never freezes a package.
+  const pending = readJsonFile(statePath())?.pending;
+  if (pending && typeof pending === 'object') {
+    for (const [dest, hash] of Object.entries(pending)) {
+      if (typeof hash === 'string' && isOwnedDest(dest, root) && path.resolve(dest) === dest && isFile(dest) && hashBytes(fs.readFileSync(dest)) === hash) previous.files[dest] = hash;
+    }
+  }
   const needs = decl.fromRepos ? readRepoNeeds(findRepos(decl.reposDir), log) : new Map();
+  // Only the registry, its lock or the script itself (each throws) stop the whole refresh.
   const plan = await planInstall(decl, previous, log, needs);
   const script = await fetchBytes(base, ref, 'bin/skf-cloud.mjs', decl.deadline);
-  // A failure setup already recorded (a name main does not have) is not new: it alone never blocks a refresh.
-  const newFailures = plan.failed.filter((entry) => !previous.failed.includes(entry));
-  if (newFailures.length > 0) throw new Error(`nothing changed: ${newFailures.join('; ')}`);
   const keepRecorded = (key) => {
     if (previous.versions[key] === undefined) delete plan.versions[key];
     else plan.versions[key] = previous.versions[key];
@@ -883,6 +911,22 @@ async function refreshTo(ref, previous, log, at) {
     plan.planned = plan.planned.filter((item) => !isUnder(item.dest, dir));
     for (const dest of Object.keys(previous.files).filter((file) => isUnder(file, dir))) plan.failedDests.add(dest);
   };
+  // A package with any failure (a file, a hash, a name main no longer has) keeps its old copy whole and its version.
+  for (const dest of [...plan.failedDests]) {
+    const rel = path.relative(root, dest).split(path.sep);
+    if (rel[0] === 'skills' && rel[1]) {
+      keepSkill(rel[1]);
+      keepRecorded(`skill:${rel[1]}`);
+    } else if (rel[0] === 'agents') {
+      const dir = path.join(root, 'agents');
+      plan.planned = plan.planned.filter((item) => !isUnder(item.dest, dir));
+      for (const file of Object.keys(previous.files).filter((owned) => isUnder(owned, dir))) plan.failedDests.add(file);
+      keepRecorded(`agents:${decl.agents}`);
+    } else if (rel[0] === 'rules') {
+      keepRecorded(`rules:${decl.rules}`);
+    }
+  }
+  const notUpdated = plan.failed.filter((entry) => !previous.failed.includes(entry));
   // Project rules came from a file only the setup script had: keep the installed copy as it is.
   if (previous.projectRules) plan.failedDests.add(path.join(root, 'rules', 'project.md'));
   // An installed repo skill this plan leaves out (repos not cloned yet, a manifest unreadable, a range main no longer
@@ -901,13 +945,15 @@ async function refreshTo(ref, previous, log, at) {
   const kept = [];
   for (const key of Object.keys(plan.versions).filter((entry) => entry.startsWith('skill:'))) {
     const name = key.slice('skill:'.length);
-    const edited = changedFiles(root, name);
+    const edited = changedFiles(root, name, previous.files);
     if (edited.length === 0) continue;
     keepSkill(name);
     keepRecorded(key);
     kept.push(`${name} (${edited.slice(0, 3).join(', ')}${edited.length > 3 ? ', ...' : ''})`);
     log(`kept skill ${name}: ${edited.join(', ')} edited or not installed by skill-forge`);
   }
+  // Record what is about to be written before writing it (see `pending` above).
+  writeAtomic(statePath(), `${JSON.stringify({ ...readJsonFile(statePath()), pending: Object.fromEntries(plan.planned.map(({ dest, content }) => [dest, hashBytes(content)])) }, null, 2)}\n`);
   const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
   // A package with a file that could not be written keeps its recorded version, and the ref stays, so the next
   // thread start tries again.
@@ -927,9 +973,11 @@ async function refreshTo(ref, previous, log, at) {
   const changed = Object.entries(plan.versions).filter(([key, version]) => previous.versions[key] !== version)
     .map(([key, version]) => `${key.replace(/^skill:/, '')} ${previous.versions[key] ?? 'new'} -> ${version}`);
   const failed = [...plan.failed, ...applied.failed];
-  const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(applied.failed.length > 0 ? { error: `not written: ${applied.failed.join('; ')}`.slice(0, 500) } : {}) };
+  const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
+  const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
+  const { pending: _done, ...current } = readJsonFile(statePath()) ?? {};
   writeAtomic(statePath(), `${JSON.stringify({
-    ...readJsonFile(statePath()), version: STATE_VERSION, ref: applied.failed.length > 0 ? previous.ref : ref, base, skillSources: plan.skillSources, skipped: plan.skipped,
+    ...current, version: STATE_VERSION, ref: applied.failed.length > 0 ? previous.ref : ref, base, skillSources: plan.skillSources, skipped: plan.skipped,
     versions: plan.versions, failed, files: applied.files, refresh
   }, null, 2)}\n`);
   try {
@@ -938,7 +986,7 @@ async function refreshTo(ref, previous, log, at) {
     log(`FAILED keeping a copy for doctor: ${error.code || error.message}`);
   }
   log(failed.length === 0 ? `done: refreshed to ${ref}` : `done with ${failed.length} failure(s)`);
-  return { ...refresh, changed, notWritten: applied.failed };
+  return { ...refresh, changed, notWritten: applied.failed, notUpdated };
 }
 
 // --- ensure ---
@@ -1185,9 +1233,8 @@ function unsafeRoot(root) {
 }
 
 /** Files under <root>/skills/<name> that the installer did not write, or that changed since: an upgrade would mix them in. */
-function changedFiles(root, name) {
+function changedFiles(root, name, recorded = readState(root)?.files ?? {}) {
   const dir = path.join(root, 'skills', name);
-  const recorded = readState(root)?.files ?? {};
   const changed = [];
   const walk = (current) => {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {

@@ -421,10 +421,11 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   cached snapshot, which can be days behind `main`. After a recorded install, `install`
   writes a user-level SessionStart hook into `~/.claude/settings.json` (merged with any other
   settings) that resolves `main` with `git ls-remote`, fetches `skf-cloud.mjs` at that commit
-  and runs `install --refresh --hook`: the recorded declaration again at `main`, all or
-  nothing (any fetch failure changes no file), replacing only files nobody edited (an edited
-  skill is kept whole), keeping repo skills while no repo declaring them is cloned, with a
-  short notice and a skill reload when something changed and silence when nothing did. It
+  and runs `install --refresh --hook`: the recorded declaration again at `main`, per package
+  (a package that fails to fetch keeps its old copy; an unreadable registry changes nothing),
+  replacing only files nobody edited (an edited skill is kept whole), keeping repo skills
+  while no repo declaring them is cloned, with a short notice and a skill reload when a
+  version changed and silence otherwise. It
   always lets the thread start. A failure inside the refresh is recorded in `state.json`
   `refresh` and `~/skf-setup.log` (doctor: `D-refresh-failed`); a failure before the script
   runs (main unreadable, the download) shows only the thread-start notice. Run it by hand

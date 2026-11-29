@@ -73,10 +73,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-TLvqfU6sSHB0B9jBNITYcFDvioNzCswD8n0FauYRn5U=",
+      "integrity": "sha256-8OViIHsciQg2fIbOYpdjSEJsNgP5Rr5VukRTjtD/FxI=",
       "files": {
         "diagnose.md": "sha256-jhqpuBUon1zRHdt17rZLyrD2ivVwdo81G0RfHNost3Y=",
-        "SKILL.md": "sha256-ua8MaKEmpOfBEOnXBfRrrGPe6IYLv6BUCtCRsx9p8fE="
+        "SKILL.md": "sha256-u5D0L7zU6ZzFKileU1TMW/re10VPfZsJn7shT4u6zrE="
       }
     },
     "inventory/skills/code-quality": {

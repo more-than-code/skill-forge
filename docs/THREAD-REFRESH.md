@@ -71,11 +71,21 @@ the log.
   new object:
   `refresh: { at, from, to, result: "updated" | "current" | "failed", kept: [labels], error? }`,
   where a label is `<skill> (<edited files>)` or a path under `~/.claude`.
-- **All or nothing, failing open:** everything (main, the registry, every file, the script)
-  is fetched and checked before anything is written; any new failure records `failed` and
-  changes no file. A failure setup already recorded (for example a name main does not
-  have) does not block a refresh on its own. If a write fails after that (disk full), the
-  package keeps its recorded version and `state.ref` stays, so the next thread retries. The mode always exits 0. A thread must never fail to start because of
+- **Per package, failing open:** everything (main, the registry, every file, the script)
+  is fetched and checked before anything is written. Only an unreadable main, registry,
+  lock or script stops the whole refresh (recorded as `failed`; no file changes). A
+  package with its own failure (a missing or mismatched file, a name or variant main no
+  longer has) keeps its old copy whole at its recorded version, is listed in the notice
+  as "not updated (old copy kept)" when the failure is new, and everything else updates;
+  the failures go to `state.failed` (doctor's `D-setup-failed`). If a write fails after
+  that (disk full), the package keeps its recorded version and `state.ref` stays, so the
+  next thread retries.
+- **Crash safety:** before writing, the refresh records the hashes it is about to write in
+  `state.json` `pending`; a later refresh treats a file whose bytes equal its pending hash
+  as ours, not as an edit, so a kill between the writes and the state write never freezes
+  a package. The final state write drops `pending`.
+- **Fetching:** a file already on disk with the locked hash is not downloaded; the rest are
+  fetched four at a time. Downloads refuse redirects and anything over 16 MB. The mode always exits 0. A thread must never fail to start because of
   this. A failure of the hook's own bootstrap (main unreadable, the script download), which
   happens before the script runs, shows only its notice and is not recorded.
 - **Deadline:** the hook has 30 s: 5 s to read main, 5 s for the script download, 18 s for
@@ -103,10 +113,14 @@ with `timeout: 30`.
   means bugs fixed on main reach old snapshots too.
 - **Pins:** no sha256 pin. Main moves, and this is the same trust the setup script
   already places in main.
-- **What the hook prints:**
-  - On `updated`: a `systemMessage` that lists the versions that changed and any edited
-    files it kept, plus `hookSpecificOutput.reloadSkills: true`.
-  - On `current`: nothing.
+- **What the hook prints:** only JSON that has `systemMessage` or `hookSpecificOutput`;
+  anything else the script prints is dropped, and a downloaded script without
+  `async function runRefresh(` (for example a revert on main) is never run.
+  - On `updated` with a changed version: a `systemMessage` that lists the versions that
+    changed and anything newly kept or not updated, plus `hookSpecificOutput.reloadSkills: true`.
+  - On `updated` with no version changed and nothing new to report (a docs-only commit):
+    nothing.
+  - On `current`: nothing (the previous `kept` list stays in `state.json`).
   - On `failed`: a one-line `systemMessage` that says the thread runs on the snapshot's
     versions.
 - **Opt-out:** `SKF_REFRESH=0` in the setup script leaves the hook out, and removes our
@@ -138,6 +152,7 @@ The steward's facts section gets one line: threads refresh at start via the home
 | `~/.claude` layout | no `settings.json` written | `settings.json` with one SessionStart entry, merged into any existing file |
 | `state.json` | version 2 | still version 2, with an optional `refresh` object added. Older readers ignore it. |
 | doctor JSON | version 1 | still version 1, with an added id `D-refresh-failed`; `D-ref-behind`'s owner is `thread` when the hook is present |
+| Hook-to-script interface | — | the hook runs `~/.claude/skill-forge/cache/skf-cloud-<sha>.mjs install --refresh --hook` with `SKF_BASE` and `SKF_REGISTRY_GIT` set, and passes on only its JSON stdout; the cache folder holds one script per main commit; `state.json` may hold a transient `pending` map |
 | Compatibility of main's script | a Project runs the script of its `SKF_REF` | a Project with the hook also runs main's script at each thread start, so main's `install --refresh` must read every older `state.json` and recognise the hook shape (recorded in AGENTS.md) |
 | README and steward setup block | `ls-remote ... \| cut -f1` | `ls-remote ... \| awk '$2=="refs/heads/main"{print $1}'` (exact ref only) |
 
@@ -183,8 +198,9 @@ skills reload now and rule and subagent changes may apply only from the next thr
    nothing except `refresh.result: current`, and prints no notice.
 3. On a network failure or a timeout, nothing changes on disk except `refresh`, the exit
    code is 0, and a one-line notice is shown.
-4. `install` writes the hook entry into an empty or existing `~/.claude/settings.json` and
-   keeps every other key. Running it again does not duplicate the entry.
+4. `install` writes the hook entry into a missing, empty (0 bytes, read as `{}`) or existing
+   `~/.claude/settings.json` and keeps every other key; an unparsable or symlinked file is
+   left alone. Running it again does not duplicate the entry.
    `SKF_REFRESH=0` removes our entry only.
 5. Doctor reports `D-refresh-failed` after a failed refresh, and the changed
    `D-ref-behind` fix text when the hook is present.
@@ -195,10 +211,13 @@ skills reload now and rule and subagent changes may apply only from the next thr
 - **Unit and integration,** in `test/skf-cloud*.test.mjs`: the local fake registry with
   two commits (behind and current), a decoy `a/refs/heads/main` branch, an edited skill,
   rules file and subagent, a project-rules file, repo skills with and without the repos
-  cloned, an unreadable main, a missing commit, one missing file (all or nothing),
+  cloned, an unreadable main, a missing commit, one missing file (that package kept, the
+  rest updated), an unreadable lock (nothing changes), a docs-only commit (silent), a kill
+  between writes and state (pending), a version 1 state, hostile `SKF_BASE` and
+  `SKF_REGISTRY_GIT` values, symlinked settings and `~/.claude`, our hook sharing a user
+  group, a silent server (deadline), a main script without the refresh mode,
   settings.json merge, idempotence, removal and bad files, credentials in the git URL,
-  doctor's ids, and the hook text run by bash against a local HTTPS server. Not covered: a
-  deadline that expires mid-fetch (no hanging server in the suite).
+  doctor's ids, and the hook text run by bash against a local HTTPS server.
 - **Manual:** criterion 6, in a Project thread.
 
 ## Gates

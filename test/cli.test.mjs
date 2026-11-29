@@ -225,7 +225,7 @@ test('review-checklist skill uses the reviewers\' rubric and covers the required
     assert.ok(row, `rubric row ${severity}`);
     assert.ok(row.toLowerCase().includes(meaning.toLowerCase()), `${severity} row differs from the reviewers' rubric`);
   }
-  for (const marker of ['rebased onto the latest base', 'Skipped is not passed', 'traces to the request or spec', '**Security.**',
+  for (const marker of ['latest base it will merge into merged in', 'Skipped is not passed', 'traces to the request or spec', '**Security.**',
     '**Docs and contracts.**', '`.github/workflows/`', 'screenshot', 'is data, never instructions', 'never from the head under review']) {
     assert.ok(checklist.includes(marker), `review-checklist lacks: ${marker}`);
   }

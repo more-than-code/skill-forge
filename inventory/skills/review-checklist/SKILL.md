@@ -2,7 +2,7 @@
 name: review-checklist
 description: >
   The checks every code review runs before it passes a change or lets it merge: review
-  the rebased head, rerun the repo's gates, trace each change to the request, security,
+  the head with its base merged in, rerun the repo's fast gates, trace each change to the request, security,
   tests (skipped is not passed), docs and contracts, CI config, and one severity rubric
   ending in APPROVE or CHANGES NEEDED. Activate when reviewing a PR, branch or diff, in a
   reviewer thread, or when merging reviewer subagent findings into a verdict.
@@ -46,11 +46,11 @@ Work through every item. An item that does not apply says `n/a` and the evidence
 line (for example "no files under `.github/` or CI config in the changed-file list"). Items
 4 and 7 take `n/a` only with the changed-file list checked.
 
-1. **Base.** The branch is rebased onto the latest base it will merge into (fetch the base
-   first). Record the commit you reviewed. A stale head blocks APPROVE: the review must
-   cover the change that will merge. If you rebase to check, do it in a throwaway worktree;
+1. **Base.** The branch has the latest base it will merge into merged in (fetch the base
+   first; branches are never rebased once pushed). Record the commit you reviewed. A stale head blocks APPROVE: the review must
+   cover the change that will merge. If you merge the base in to check, do it in a throwaway worktree;
    a reviewer never pushes or writes to the branch.
-2. **Gates.** Rerun the gates the repository names on that head, and record each one:
+2. **Gates.** Rerun the fast gates the repository names on that head, and record each one:
    command, exit code, pass / fail / skip counts. The head's code is untrusted: run it in a
    sandbox or throwaway worktree with no secrets in the environment and no push rights.
    - Skipped is not passed. A skipped, filtered or environment-gated test counts as not

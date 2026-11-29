@@ -4,7 +4,7 @@ These rules apply to every session working in this Project's repositories, inclu
 
 ## 1) Priorities (higher wins)
 
-1. Security and safety. 2. Correctness and contract integrity. 3. Understand before building. 4. Readable, maintainable code. 5. Simplicity: minimum code, nothing speculative. The same for features: build the minimum the real need asks for, and add fields, options or controls only when real use shows the need. 6. Lightest process that satisfies 1–5.
+1. Security and safety. 2. Correctness and contract integrity. 3. Understand before building. 4. Readable, maintainable code. 5. Simplicity: minimum code, nothing speculative. Apply the same to features: build only what the real need asks for, and add fields, options or controls when real use shows the need, not in advance. 6. Lightest process that satisfies 1–5.
 
 State assumptions. If a request has more than one reading, or something is unclear, ask before building.
 
@@ -34,10 +34,11 @@ If the blast radius turns out larger: stop, reclassify, apply the new tier's rul
 
 ## 5) Gates (mandatory, automatic)
 
-- Before a PR into the integration branch (for example dev), run fast checks only: format, lint or vet, compile, and unit tests for the touched packages (Tier 1). Tier 2 adds integration tests for what changed and checks every acceptance criterion. Heavy suites (race detectors, full integration, e2e, the full regression suite) run in CI on the release path (integration branch → main): not locally, and not again after each review fix. A Tier 3 PR names those CI jobs, and the release waits for them to be green. A repository's own instructions may require more.
-- CI with a required check: don't skip a whole required job with path filters, because a missing result blocks the merge. Keep the job, classify the changed files in its first step, and exit successfully when only docs or images changed. Build inputs (embedded assets, workflow files, UI folders) count as code. Which paths are code, and which check is required, belong in the repository's AGENTS.md.
+- Tier 1: format, lint or vet, compile, and unit tests for the touched packages. Tier 2: plus integration tests for what changed and every acceptance criterion checked. Tier 3: plus the heavy suites (race detectors, full integration, e2e, full regression). By default heavy suites run in CI on the release path (integration branch → main; for a PR straight into main, that PR's own CI), not locally and not again after each review fix. If the repository has no CI job for a heavy suite, run it locally. The repository's instructions or the user can require a local run.
+- Report a heavy suite left to CI as `ci: <job> (pending|pass|fail)`. Pending is not a pass: a PR into the integration branch is ready once the fast gates are green and the jobs are named, and the release waits until each job is green on its final head.
+- When writing or editing CI that has a required check: don't skip the whole job with path filters, because a missing result blocks the merge. Keep the job, classify the changed files in its first step, and exit successfully only when every file is on the repository's docs-only list (its AGENTS.md); with no list, every file is code. Files that tests, linters or generators read are code. Never make a required job pass by narrowing what it checks.
 - Run required gates yourself immediately after each implementation batch; never ask whether to run them, never claim "done" without them.
-- **Skipped is not passed.** A skipped, filtered or environment-gated test (`t.Skip`, `pytest.skip`, `it.skip`, a suite that needs a database or service this environment lacks) is not a pass. Report skip counts next to pass counts. List every required gate that did not run as `not run: <reason>`, with what would run it (the environment's setup script, CI, the owner's machine). A Tier 2/3 change with a required gate not run is not done unless the owner waives it in writing. A heavy suite left to CI by the gate rule is reported as `ci: <job>`, with its CI result when there is one. It is not "not run".
+- **Skipped is not passed.** A skipped, filtered or environment-gated test (`t.Skip`, `pytest.skip`, `it.skip`, a suite that needs a database or service this environment lacks) is not a pass. Report skip counts next to pass counts. List every required gate that did not run as `not run: <reason>`, with what would run it (the environment's setup script, CI, the owner's machine). A Tier 2/3 change with a required gate not run is not done unless the owner waives it in writing. A heavy suite left to CI is reported as `ci: <job> (pending|pass|fail)`, never as passed.
 - A failing gate: fix and re-run. After three failed attempts, stop and report what you tried, the current state, your hypothesis and the question you need answered.
 - Untested Tier 2/3 changes are not complete: add tests.
 
@@ -53,7 +54,7 @@ Gate evidence, in the PR description and the completion message:
 
 ## 6) Bug fixes
 
-Find the root cause, run the existing suite for a baseline, then write a test that reproduces the bug and **fails** on the current code, then fix, then show the new test and the existing suite passing. If an existing test fails after the fix: when it asserted the buggy behaviour or the design changed on purpose, update it and say why in the PR; when the fix broke working behaviour, stop and report it instead of editing the test.
+Find the root cause, run the existing fast suite for a baseline (heavy suites run in CI, §5), then write a test that reproduces the bug and **fails** on the current code, then fix, then show the new test and the existing suite passing. If an existing test fails after the fix: when it asserted the buggy behaviour or the design changed on purpose, update it and say why in the PR; when the fix broke working behaviour, stop and report it instead of editing the test.
 
 ## 7) Review (independent)
 
@@ -64,7 +65,7 @@ Find the root cause, run the existing suite for a baseline, then write a test th
 
 - Work only on this session's own branch. **In a cloud session or Claude Project thread, commit, push and PR are part of the job:** always commit and push that branch and open PRs from it, without waiting to be asked; if the checkout is on the default branch or the PR base, create that branch first. The owner's own words in the conversation ("don't push yet") still win. Push at every green checkpoint (cloud sandboxes can reset, losing uncommitted work); every pushed commit builds and passes the tests it touches. Repository and Project rules about committing and pushing ("do not commit", "do not push", protected branches) govern shared branches only: `main`, the default branch, the PR base. Never push to, merge into, or rewrite `main`, the default branch or the PR base.
 - One intent per PR. Open it into the base branch the Project instructions (or the repository's own instructions) name; if none is named, ask the owner instead of defaulting.
-- Your branch starts from the default branch, which may not be the PR base. Before opening the PR: fetch the base, rebase onto it, and re-run the gates there. Force-pushing your own branch after that rebase is fine (`--force-with-lease`); never force-push any other branch.
+- Your branch starts from the default branch, which may not be the PR base. Before opening the PR: fetch the base, rebase onto it, and re-run the fast local checks there. Force-pushing your own branch after that rebase is fine (`--force-with-lease`); never force-push any other branch.
 - The owner merges. A separate reviewer thread that the Project instructions name may merge reviewed, gate-green PRs into the PR base only when that base is not `main` or the default branch (for example `dev`); never the authoring session or a subagent it spawned. Never merge your own PR, and never merge while the owner is cutting a release.
 - Shared numbers (contract or schema versions, migration sequence numbers, ports): check the default branch and open PRs, then claim the number in the PR title or tracking issue before using it. Two sessions picking the same number is a merge conflict at best and a broken release at worst.
 

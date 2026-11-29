@@ -422,9 +422,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-+E/eKGXqvcQ2W/T8AMit0FXLVuYndXvHINDVDgTxAYA=",
+      "integrity": "sha256-rUQDt3koeDSl0EUdha7jX4tSLPLxxVXnUWPcigDFrCU=",
       "files": {
-        "SKILL.md": "sha256-uij5b7tNFmwfgh8kiAt2MUTFGLw91knTdy0R8wqQiS4="
+        "SKILL.md": "sha256-yiPiWkWQVSi/XPXdtng0YT9cZRdaMjyOk7ZRvM4oNqk="
       }
     },
     "inventory/skills/role-end-user": {
@@ -604,9 +604,9 @@
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-be/jOplZ3029HWWPYCTSJsI1z6tbGT3qk/goSznXbcs=",
+      "integrity": "sha256-BO+S6YYu9m4dJE+2gMul/VPHsJbPH8nLm3r5T+kw4nM=",
       "files": {
-        "core.md": "sha256-zXXs8FcTuFJtmcV79+9kQTwarJbbEIjNsoJ/S2kAdqc="
+        "core.md": "sha256-TM+RCSpc9Pg9uBGdWOzL9GZ7xThYuRqC7bk2iEG88MU="
       },
       "sourceOnly": true
     },
@@ -753,9 +753,9 @@
       "name": "full",
       "version": "0.1.4",
       "type": "instructions",
-      "integrity": "sha256-TGU43eu+5JRcBagJ4kHja4o/sjmEASbWQEA0Ermw1ZI=",
+      "integrity": "sha256-EFcB1nztQKeJ+BLJ8Zas3clBwrqi+4zAxFpnAD/F6m4=",
       "files": {
-        "AGENTS.md": "sha256-X+CmsaqqOASIFVQKUNlOC/zhBFVwu1Eee0+SzwSYsZM=",
+        "AGENTS.md": "sha256-iCqTA/r7aDX5qf5/rq8ygWkTzbYnMTNs3V2wamX2mH0=",
         "CLAUDE.md": "sha256-kSbNXa6J3kiZ1heAdQE8WFNWO6HEkJlEmcV/JA2RQfI="
       }
     },
@@ -763,9 +763,9 @@
       "name": "cloud",
       "version": "0.1.2",
       "type": "instructions",
-      "integrity": "sha256-PANZM11M9GUSB0UslMoQL2wsTGiYBNAzRGnUmvdNB4c=",
+      "integrity": "sha256-lgOMK4re4vNtxJB45d+oeX0p8QSFLW6rSEvVF3Nh1GU=",
       "files": {
-        "AGENTS.md": "sha256-FQZ8sTe7v/+dU2xNK5sXXlgFui5pV2c8Xgks6uuuvTQ=",
+        "AGENTS.md": "sha256-AmQGh/c3cOabG2UrBoIixiI/hQxZeT4PGv5DLKUsH6Y=",
         "CLAUDE.md": "sha256-n+BCpqmGhu0T5tYS/UcnllCmAe1fzUaXgyF2EQvY3zc="
       }
     }

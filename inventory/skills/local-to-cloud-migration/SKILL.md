@@ -67,11 +67,16 @@ looks related.
 ## 1. Audit (read-only)
 
 Change no file, branch, ref or process. Run git with `GIT_OPTIONAL_LOCKS=0` so `status`
-does not rewrite the index. "Unpushed" is judged against remote-tracking refs, which can
-be stale, so with the owner's ok run `git fetch <remote>` (no `--prune`) for the project's
-own remote before the report; it updates remote-tracking refs and nothing else. Without
-that ok, compare each branch with `git ls-remote <remote>` instead. Print each remote's URL
-without credentials and have the owner confirm it is a repository they control.
+does not rewrite the index. Use absolute paths (`git -C <path>`) and never `cd` into a
+scoped folder: Claude Code refuses `rm -rf` on any folder the session has used as its
+working directory, and no permission rule can approve it, so a folder you entered can only
+be deleted by the owner in step 5. "Unpushed" is judged against remote-tracking refs, which can
+be stale. By default compare with `git ls-remote <remote>`, which needs no answer: a local
+head is pushed when it is an ancestor of some remote head (`git merge-base --is-ancestor
+<local> <remote-sha>`, after `git cat-file -e <remote-sha>` shows the object is here; a
+missing object counts as not pushed). Run `git fetch <remote>` (no `--prune`) only when the
+owner offers it. Print each remote's URL without credentials and have the owner confirm it
+is a repository they control.
 
 For each clone, and for **every path `git worktree list` prints**:
 
@@ -90,6 +95,10 @@ Then, still read-only:
   folders, local databases. Name each with its size; do not read secret values.
 - **Files outside any repo** in the scoped folders: umbrella docs, `tasks/` notes,
   `archive/` folders, design files, exports.
+- **Archive and backup copies**, in this first pass, not at the end: search the home
+  folder's workspace roots for the product's name under `archive/`, `*-backup`, `*-old` and
+  similar folders. An old clone there can hold commits that were never pushed; audit it like
+  any other clone and add it to the scope with the owner's ok.
 - **Links**: symlinks and junctions in the scoped folders that point outside them
   (`find <path> -type l`; PowerShell `Get-ChildItem <path> -Recurse -Force -Attributes ReparsePoint`).
 - **Claude session data**: `~/.claude/projects/` (on Windows `%USERPROFILE%\.claude\projects\`,
@@ -98,7 +107,11 @@ Then, still read-only:
   collide, so take a folder only when the `cwd` recorded in its `*.jsonl` lines is inside
   the scope. Each folder holds session transcripts and may hold `memory/`. Read them for
   branding, logos, images, design briefs, specs, and decisions or preferences the owner
-  stated, and note files the sessions saved elsewhere.
+  stated, and note files the sessions saved elsewhere. A folder whose recorded `cwd` no
+  longer exists (a removed worktree), or an empty one, is regenerable.
+- **Active sessions**: list them from the Claude app's session list (or its sessions tool,
+  where the session has one), not only from `lsof` or `ps`. Report each session's title and
+  state, and any Remote Control client attached to it.
 - **Machine-level setup the project relies on**: the parts of `~/.claude/CLAUDE.md`,
   skills, agents and hooks, and any `CLAUDE.md` above the clones, that this project uses.
   Never read values from `settings*.json`, `.mcp.json` or `env` blocks; name them only.
@@ -115,9 +128,23 @@ give the report to the owner.
 
 ## 2. Harvest plan (owner confirms)
 
-Post the plan as numbered lines: item, destination, how it moves, and who can see the
-destination (a public repo, a private repo, the Project's members). The owner confirms all
-lines, some, or changes them; unconfirmed lines do not move.
+Build the plan as numbered lines: item, where it is, what it holds (dates, size, contents
+in one line), destination, how it moves, who can see the destination (a public repo, a
+private repo, the Project's members), and your recommendation. Walk it **one line at a
+time**: give that line, settle it with the owner (move, drop or change), then the next. Offer
+the whole list for a single yes only when the owner asks for that. Unsettled lines do not
+move.
+
+**Default to drop** what is already held elsewhere, and say where: a stash or branch whose
+changes are already on the base branch (compare its files with the base), done or archived
+ledger entries (the commits and code are the record), local `memory/` notes and other
+notes the tools regenerate. Do not propose moving local `memory/` into Project memory by
+default; propose a single entry only when it holds an owner decision found nowhere else.
+
+**Open ledger items** (planned or in-progress entries in local task files): check each
+against the current code and the product's open tracker items. Propose filing only the ones
+still real and not already covered, one tracker item each, in the owning product's tracker.
+Report each as filed or skipped, with a one-line reason.
 
 | Item | Destination |
 |---|---|
@@ -127,7 +154,7 @@ lines, some, or changes them; unconfirmed lines do not move.
 | Decisions and owner preferences from transcripts or `memory/` | Project memory, or the repo's decision log; show each proposed entry's text in the plan, with its source |
 | Local rules, skills, agents or hooks the project relies on | `claude-project-steward`, which drafts the Project instructions and setup the owner pastes; a rule or skill for many projects becomes a Skill Forge item |
 | Doc updates for local paths and servers (see Afterwards) | One PR per repo |
-| Secrets (`.env`, keys, tokens) | Nowhere: the owner confirms each is stored elsewhere (step 3) |
+| Secrets (`.env`, keys, tokens) | Nowhere. A secret the owner's deploy or secrets store already holds needs no decision; its local copy goes with the delete. List only the ones the store lacks (step 3) |
 | Caches, build output, dependency folders, regenerable data | Nothing; deleted in step 5 |
 
 Run the secrets scan (step 3) on every proposed memory entry and quoted passage before
@@ -150,7 +177,9 @@ or config only adds to that baseline. Without a scanner,
 search `git log -p <remote>/<base>..<branch>`, deleted lines included. Scan every file
 headed for a PR, the Project files, memory or the steward the same way. Use the scanner's
 redacting mode (for example `gitleaks --redact`) and report only file, commit and kind of
-finding, never the value. Look in all file
+finding, never the value. Without a scanner, tell a hit from a test value by comparing it
+with what the base branch already tracks, printing only its length and whether it matches,
+never the value; and suggest installing `gitleaks` once, as a setup step. Look in all file
 types for private keys, cloud and API keys (`AKIA…`, `ghp_…`, `sk-…`), tokens and JWTs,
 passwords, connection strings, `Authorization` headers, private host names, and personal
 data such as emails and phone numbers. Check images and documents for metadata (location,
@@ -190,10 +219,13 @@ Then, for clean lines:
   Scan that branch, then push it as above.
 - **Docs, assets and memory**: open the PRs, copy into the Project files and write the
   memory entries as confirmed; hand the confirmed setup items to `claude-project-steward`.
-- **Cannot be rescued**: list each secret file and each item with no destination, by name
-  and size. The owner confirms each is stored elsewhere (a password manager, the cloud
-  environment's secrets, the host) or not needed. No secret value goes into chat, a PR,
-  Project files, memory or the steward.
+- **Cannot be rescued**: list each secret the deploy or secrets store does not hold, and
+  each item with no destination, by name and size. Compare by key name only. When a read of
+  that store is refused (auto mode can block it), take the key names from the product's ops
+  runbooks instead and say that you did. The owner confirms each is stored elsewhere (a
+  password manager, the cloud environment's secrets, the host) or not needed. Say once that
+  a secret which may have been exposed should be revoked; do not press it. No secret value
+  goes into chat, a PR, Project files, memory or the steward.
 
 ## 4. Check from the cloud
 
@@ -214,18 +246,33 @@ start and end). Anything missing or short goes back to step 3, and step 5 waits.
    elsewhere", "accepted loss"); every process to stop, by name and PID; and every
    container and volume to remove. Containers, volumes and processes not on the list
    are left alone. External databases and hosted services are never on it.
+   Transcripts of archived (inactive) sessions go on the list as one line ("archived
+   sessions, regenerable") with no question of their own; ask item by item only about active
+   sessions. Where the app lets the session archive sessions, it may archive the product's
+   sessions on the owner's word. Auto mode may refuse that call, and a session with a Remote
+   Control client attached will not archive: then ask the owner to archive it from the
+   sidebar.
 3. Wait for the owner's yes on that list.
 4. Stop the listed processes and containers.
 5. Delete exactly the list, with the command shown first. Remove links as links, never
    their targets. `~/.claude/projects/` entries go last; leave the folder of the session
    doing the delete to the owner. Deletes skip the trash, so secrets do not linger there.
+   A folder the session cannot delete (it was a working directory, see step 1) goes to the
+   owner: they move it to the Trash and empty it, so secrets do not linger there either.
 6. Report what was deleted and the space freed.
 
 ## Afterwards
 
 From a cloud session, make the confirmed doc updates: repo docs, Project instructions (as
 text the owner pastes), Project memory and umbrella notes that pointed at the local paths
-or servers now name the cloud location, or drop the pointer.
+or servers now name the cloud location, or drop the pointer. Run
+`node ~/.claude/skill-forge/skf-cloud.mjs doctor` there on each repo from the audit: it
+reports lines in a repo's instructions that only the old machine can follow. Fix those by PR
+from the cloud thread, not from the session on the machine.
+
+**Installing this skill on the machine**: when the machine's `skf` is linked to a local Skill
+Forge checkout (`npm link`), fast-forward that checkout first, or the install gets the old
+version.
 
 ## Related
 

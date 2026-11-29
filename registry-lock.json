@@ -604,9 +604,9 @@
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-gWGj8TM6nEXQEPtb4mY1JytWyRQoRdetshG+FyizBn4=",
+      "integrity": "sha256-7+e8jLtEw5gx0gVR74Qzd+532LODVrdIA/elrTcUlVQ=",
       "files": {
-        "core.md": "sha256-JRK1gMRCfEJuWR0ACkeiFlVpJsCm/RwYFLevjHhmz6s="
+        "core.md": "sha256-ZXjMYmEdKjT2yZBIjPljcv7yV3FAod8cSr30sTfShOI="
       },
       "sourceOnly": true
     },
@@ -751,11 +751,11 @@
     },
     "instructions:full": {
       "name": "full",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "type": "instructions",
-      "integrity": "sha256-KUUOYuYp0x87a9h5hHUQ/3VIH0stQpBYZ+2kA7k8r0k=",
+      "integrity": "sha256-AS955cW4rCY5h7hgwuG962YIDmCxB+5OG6BjYCPWSG4=",
       "files": {
-        "AGENTS.md": "sha256-/XPThpGZHrgc3TWv+T1cay81t9WC+FWd94MR65zo+iU=",
+        "AGENTS.md": "sha256-nCNS1n93mDcuZqXHPmp/tmCuHWoICwNgIGGEZ5kudpw=",
         "CLAUDE.md": "sha256-kSbNXa6J3kiZ1heAdQE8WFNWO6HEkJlEmcV/JA2RQfI="
       }
     },

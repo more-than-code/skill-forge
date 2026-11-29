@@ -744,7 +744,7 @@
   "instructionVariants": [
     {
       "name": "full",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "description": "Today's full process instructions (core.md) for AGENTS.md, plus the Claude Code overlay for CLAUDE.md; delivered per project by skf sync.",
       "core": "inventory/agents/core.md",
       "claude": "inventory/agents/claude-code/CLAUDE.md",

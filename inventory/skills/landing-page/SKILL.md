@@ -5,7 +5,8 @@ description: >
   product's business value, demonstrates rather than describes, stays true to the code
   that ships today, and belongs to the owner's family of sibling sites without copying
   them. Covers inputs, the section order, the claims ledger, colour and contrast, gated
-  wording, a separate site repo with previews, and visual checks before hand-off.
+  wording, Updated and Added dates from source history, a separate site repo with
+  previews, and visual checks before hand-off.
   Activate when building, redesigning or reviewing a landing or marketing page, or its
   comparison table.
 ---
@@ -120,6 +121,30 @@ the next round.
   skill (light/dark token values, theme switch, contrast checker); these rules still
   decide how the site uses them.
 
+### Dates
+
+Show visitors how fresh the site and its contents are:
+
+- **Site:** one "Updated <date>" line in the footer, the date of the last change to the
+  site's published content.
+- **Item pages** (a skill, doc, post or changelog entry): "Updated <date>" near the
+  title, plus "Added <date>" when that differs.
+- **Lists** (catalog, index or tag pages): "Added <date>" or "Updated <date>" on each
+  item where it helps choose, and, when new items matter, a "New" marker for items added
+  in the last 30 days.
+- **Source:** the content's own history at build time: Added is the first commit of the
+  item's source file, Updated the latest commit that changed it. Never the build time or
+  today's clock, which change on every rebuild and make every page look new. Where the
+  content comes from another repo (a snapshot of a registry, say), take the dates from
+  that repo's history and store them in the snapshot.
+- **Full history:** CI and the host build must check out full history (for example
+  `fetch-depth: 0`); a shallow clone gives every file the same date. The build fails
+  when it cannot read a date, rather than falling back to today.
+- **Format:** an absolute date in a `<time datetime="YYYY-MM-DD">` element, written out
+  for readers ("29 Nov 2026"), in UTC. No relative dates ("3 days ago"): a static page
+  goes stale and keeping them current needs client JavaScript.
+- Keep the sitemap's `lastmod` and any feed equal to the Updated date.
+
 ## 4. The comparison
 
 - Compare against what the buyer already uses, not against an invented rival.
@@ -139,6 +164,9 @@ the next round.
   customer, project, person or infrastructure name appears; a third-party URL appears
   that is not on an allowlist; client JavaScript appears where none is allowed; a legal
   claim the product cannot back appears.
+- A date guard fails the build when an item page lacks its Updated date, a date is in
+  the future, Added is later than Updated, or every item shares one date (a sign of a
+  shallow clone or build-time dates).
 - Mirror the page's claims in `llms.txt` (or the site's equivalent) and keep it under
   the same guards.
 
@@ -193,6 +221,7 @@ review.
 - [ ] One place per action; no unbacked legal claims
 - [ ] Palette with semantic status colours; WCAG AA in light and dark
 - [ ] Comparison rows are buyer questions, sourced and dated; full table behind an expander
+- [ ] Updated and Added dates from source history, not build time; date guard in the build
 - [ ] Guard tests for gated wording, names, URLs, JavaScript, legal claims
 - [ ] CI never deploys; previews only for agent branches; domain switch on the owner's yes
 - [ ] Gates run with counts; desktop light/dark and phone screenshots; no phone scroll

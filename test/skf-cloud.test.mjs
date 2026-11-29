@@ -1045,6 +1045,39 @@ test('doctor also checks nested CLAUDE.md files, their imports and the AGENTS.md
   assert.doesNotMatch(linked.evidence, /outside/);
 });
 
+test('the nested scan keeps its bounds: depth, folders, files, dot folders and folder links (DD 4n0w)', async () => {
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  const outside = await tempDir('skf-cloud-outside-');
+  await writeFiles(outside, { 'CLAUDE.md': 'Linked: /Users/shaw/linked/\n' });
+  const line = (name) => `Path: /Users/shaw/${name}/\n`;
+  await writeFiles(reposDir, {
+    'deep/.git/HEAD': 'x\n',
+    'deep/CLAUDE.md': '# deep\n',
+    'deep/skill-forge.json': manifest({}),
+    'deep/a/b/c/d/CLAUDE.md': line('depth4'),
+    'deep/a/b/c/d/e/CLAUDE.md': line('depth5'),
+    'deep/.hidden/CLAUDE.md': line('hidden')
+  });
+  await fs.symlink(outside, path.join(reposDir, 'deep/linked'));
+  const [hit] = byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific');
+  assert.match(hit.evidence, /a\/b\/c\/d\/CLAUDE\.md:1 /, 'depth 4 is scanned');
+  assert.doesNotMatch(hit.evidence, /depth5|hidden|linked/, 'depth 5, dot folders and folder links are not');
+
+  // 400 folders: a CLAUDE.md the walk reaches only after 410 sibling folders is not read.
+  const wide = {};
+  for (let i = 0; i < 410; i += 1) wide[`wide/f${String(i).padStart(3, '0')}/.keep`] = '';
+  await writeFiles(reposDir, { 'wide/.git/HEAD': 'x\n', 'wide/CLAUDE.md': '# wide\n', 'wide/skill-forge.json': manifest({}), ...wide, 'wide/f000/late/CLAUDE.md': line('late') });
+  assert.deepEqual(byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific').filter((entry) => /^wide /.test(entry.evidence)), []);
+
+  // 100 files in all: 120 nested CLAUDE.md files give at most 100 hits.
+  const many = {};
+  for (let i = 0; i < 120; i += 1) many[`many/m${i}/CLAUDE.md`] = line(`m${i}`);
+  await writeFiles(reposDir, { 'many/.git/HEAD': 'x\n', 'many/CLAUDE.md': '# many\n', 'many/skill-forge.json': manifest({}), ...many });
+  const [capped] = byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific').filter((entry) => /^many /.test(entry.evidence));
+  assert.equal(Number(/; (\d+) more$/.exec(capped.evidence)[1]) + 8, 100);
+});
+
 test('in a thread, doctor prompts for the Project instructions, the thread-limits check and connectors', async () => {
   const homeDir = await tempDir('skf-cloud-home-');
   const reposDir = await tempDir('skf-cloud-repos-');

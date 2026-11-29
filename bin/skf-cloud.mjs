@@ -1710,7 +1710,8 @@ function loadedRepoText(dir) {
   const claude = readText(path.join(dir, 'CLAUDE.md'));
   if (claude === null) return { claude: null, text: '', importsAgents: false, files: [] };
   const realDir = realPathOr(dir);
-  const files = claudeWithImports(path.join(dir, 'CLAUDE.md'), claude, realDir, new Set());
+  const files = claudeWithImports(path.join(dir, 'CLAUDE.md'), claude, realDir, new Set())
+    .map((file) => (file.own ? { ...file, rel: 'CLAUDE.md' } : file)); // the root keeps its name even when it links to AGENTS.md
   const importsAgents = [...claude.matchAll(IMPORT)].some((match) => match[1].replace(/^\.\//, '') === 'AGENTS.md');
   const imports = files.filter((file) => !file.own);
   return { claude, text: [claude, ...imports.map((file) => file.text)].join('\n'), importsAgents, files };
@@ -1743,7 +1744,7 @@ const quotedRel = (realDir, real, fallback) => {
  * { rel, text }. Lines are quoted into evidence only from files inside the repository; `seen`
  * holds real paths already listed, so a file shared by two CLAUDE.md files is listed once.
  */
-function claudeWithImports(file, text, realDir, seen) {
+function claudeWithImports(file, text, realDir, seen, maxImports = 20) {
   const inside = (real) => real.startsWith(realDir + path.sep);
   const files = [];
   const own = realPathOr(file);
@@ -1759,7 +1760,7 @@ function claudeWithImports(file, text, realDir, seen) {
     } catch {
       continue;
     }
-    if (!inside(real) || seen.has(real) || imports >= 20) continue;
+    if (!inside(real) || seen.has(real) || imports >= maxImports) continue;
     seen.add(real);
     imports += 1;
     files.push({ rel: quotedRel(realDir, real, '(imported file)'), text: isRegularFile(real) ? readText(real) ?? '' : '', real });
@@ -1770,19 +1771,34 @@ function claudeWithImports(file, text, realDir, seen) {
 // Folders the nested scan skips: dependencies, build output and dot folders (.git, .claude).
 const NESTED_SKIP = new Set(['node_modules', 'vendor', 'dist', 'build', 'out', 'target', 'coverage', '__pycache__', 'Pods']);
 
+// Bounds of the nested scan, so a hostile repo cannot make doctor slow or hold much text.
+const NESTED_MAX_DEPTH = 4;
+const NESTED_MAX_DIRS = 400;
+const NESTED_MAX_FILES = 100;
+const NESTED_MAX_BYTES = 4 * 1024 * 1024;
+
 /**
  * Instructions Claude Code loads when a session works in a subfolder: each nested CLAUDE.md, the
- * files inside the repo it imports, and the AGENTS.md beside it. Bounded: depth 4, 400 folders.
+ * files inside the repo it imports, and the AGENTS.md beside it (scanned even when not imported,
+ * since repos pair the two). Breadth-first, links to folders are not followed, and the walk stops
+ * at NESTED_MAX_DEPTH, NESTED_MAX_DIRS folders, NESTED_MAX_FILES files or NESTED_MAX_BYTES of text.
  */
 function nestedInstructionFiles(dir, loadedFiles) {
   const realDir = realPathOr(dir);
   const seen = new Set(loadedFiles.map((file) => file.real));
   const files = [];
+  let bytes = 0;
+  const full = () => files.length >= NESTED_MAX_FILES || bytes >= NESTED_MAX_BYTES;
+  const add = (found) => {
+    for (const file of found) {
+      if (full()) return;
+      files.push(file);
+      bytes += Buffer.byteLength(file.text);
+    }
+  };
   const queue = [[dir, 0]];
-  let visited = 0;
-  while (queue.length > 0 && visited < 400) {
-    const [current, depth] = queue.shift();
-    visited += 1;
+  for (let next = 0; next < queue.length && !full(); next += 1) {
+    const [current, depth] = queue[next];
     let entries;
     try {
       entries = fs.readdirSync(current, { withFileTypes: true });
@@ -1792,16 +1808,17 @@ function nestedInstructionFiles(dir, loadedFiles) {
     // A CLAUDE.md may be a link (often to AGENTS.md); claudeWithImports quotes it only when it resolves inside the repo.
     const claudeFile = path.join(current, 'CLAUDE.md');
     if (current !== dir && isRegularFile(claudeFile)) {
-      files.push(...claudeWithImports(claudeFile, readText(claudeFile) ?? '', realDir, seen));
+      add(claudeWithImports(claudeFile, readText(claudeFile) ?? '', realDir, seen, Math.min(20, NESTED_MAX_FILES - files.length - 1)));
       const agentsFile = path.join(current, 'AGENTS.md');
       const real = realPathOr(agentsFile);
-      if (isRegularFile(agentsFile) && real.startsWith(realDir + path.sep) && !seen.has(real)) {
+      if (!full() && isRegularFile(agentsFile) && real.startsWith(realDir + path.sep) && !seen.has(real)) {
         seen.add(real);
-        files.push({ rel: quotedRel(realDir, real, '(instructions file)'), text: readText(agentsFile) ?? '', real });
+        add([{ rel: quotedRel(realDir, real, '(instructions file)'), text: readText(agentsFile) ?? '', real }]);
       }
     }
-    if (depth >= 4) continue;
+    if (depth >= NESTED_MAX_DEPTH) continue;
     for (const entry of entries) {
+      if (queue.length >= NESTED_MAX_DIRS) break;
       if (entry.isDirectory() && !entry.name.startsWith('.') && !NESTED_SKIP.has(entry.name)) queue.push([path.join(current, entry.name), depth + 1]);
     }
   }

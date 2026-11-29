@@ -1008,6 +1008,76 @@ test('doctor flags another machine\'s setup in repo instructions, except under a
   assert.deepEqual(byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific'), []);
 });
 
+test('doctor also checks nested CLAUDE.md files, their imports and the AGENTS.md beside them (DD 4n0w)', async () => {
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, {
+    'cp/.git/HEAD': 'x\n',
+    'cp/CLAUDE.md': '@AGENTS.md\n',
+    'cp/AGENTS.md': '# cp\n\nRun the tests.\n',
+    'cp/skill-forge.json': manifest({}),
+    'cp/console/CLAUDE.md': '@AGENTS.md\n@docs/spec.md\n',
+    'cp/console/AGENTS.md': '# console\n\nThe plan is in /Users/shaw/work/tasks/todo.md.\n',
+    'cp/console/docs/spec.md': 'Spec lives at /Users/shaw/specs/console.md\n',
+    'cp/worker/CLAUDE.md': '# worker\n\n## Local sessions only (Shaw\'s Mac)\n\nData in /Users/shaw/data/.\n',
+    'cp/api/AGENTS.md': 'No CLAUDE.md here, so threads never load /Users/shaw/api/.\n',
+    'cp/node_modules/pkg/CLAUDE.md': 'Vendored: /Users/someone/pkg/\n'
+  });
+  const [hit, ...rest] = byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific');
+  assert.equal(rest.length, 0);
+  assert.match(hit.evidence, /console\/AGENTS\.md:3 .*\(names a personal home path\)/);
+  assert.match(hit.evidence, /console\/docs\/spec\.md:1 .*\(names a personal home path\)/);
+  assert.doesNotMatch(hit.evidence, /worker\/|api\/|node_modules/, 'a local-sessions heading, an AGENTS.md no CLAUDE.md loads, and dependencies are skipped');
+
+  // A linked nested CLAUDE.md is read; a link out of the repo is never quoted; a shared import is reported once.
+  const outside = await tempDir('skf-cloud-outside-');
+  await fs.writeFile(path.join(outside, 'notes.md'), 'Outside: /Users/shaw/outside/\n');
+  await writeFiles(reposDir, {
+    'cp/CLAUDE.md': '@AGENTS.md\n@shared.md\n',
+    'cp/shared.md': 'Shared: /Users/shaw/shared/\n',
+    'cp/web/AGENTS.md': '@../shared.md\n@notes.md\nWeb: /Users/shaw/web/\n'
+  });
+  await fs.symlink('AGENTS.md', path.join(reposDir, 'cp/web/CLAUDE.md'));
+  await fs.symlink(path.join(outside, 'notes.md'), path.join(reposDir, 'cp/web/notes.md'));
+  const [linked] = byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific');
+  assert.match(linked.evidence, /web\/AGENTS\.md:3 /);
+  assert.equal(linked.evidence.match(/shared\.md:1 /g).length, 1);
+  assert.doesNotMatch(linked.evidence, /outside/);
+});
+
+test('the nested scan keeps its bounds: depth, folders, files, dot folders and folder links (DD 4n0w)', async () => {
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  const outside = await tempDir('skf-cloud-outside-');
+  await writeFiles(outside, { 'CLAUDE.md': 'Linked: /Users/shaw/linked/\n' });
+  const line = (name) => `Path: /Users/shaw/${name}/\n`;
+  await writeFiles(reposDir, {
+    'deep/.git/HEAD': 'x\n',
+    'deep/CLAUDE.md': '# deep\n',
+    'deep/skill-forge.json': manifest({}),
+    'deep/a/b/c/d/CLAUDE.md': line('depth4'),
+    'deep/a/b/c/d/e/CLAUDE.md': line('depth5'),
+    'deep/.hidden/CLAUDE.md': line('hidden')
+  });
+  await fs.symlink(outside, path.join(reposDir, 'deep/linked'));
+  const [hit] = byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific');
+  assert.match(hit.evidence, /a\/b\/c\/d\/CLAUDE\.md:1 /, 'depth 4 is scanned');
+  assert.doesNotMatch(hit.evidence, /depth5|hidden|linked/, 'depth 5, dot folders and folder links are not');
+
+  // 400 folders: a CLAUDE.md the walk reaches only after 410 sibling folders is not read.
+  const wide = {};
+  for (let i = 0; i < 410; i += 1) wide[`wide/f${String(i).padStart(3, '0')}/.keep`] = '';
+  await writeFiles(reposDir, { 'wide/.git/HEAD': 'x\n', 'wide/CLAUDE.md': '# wide\n', 'wide/skill-forge.json': manifest({}), ...wide, 'wide/f000/late/CLAUDE.md': line('late') });
+  assert.deepEqual(byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific').filter((entry) => /^wide /.test(entry.evidence)), []);
+
+  // 100 files in all: 120 nested CLAUDE.md files give at most 100 hits.
+  const many = {};
+  for (let i = 0; i < 120; i += 1) many[`many/m${i}/CLAUDE.md`] = line(`m${i}`);
+  await writeFiles(reposDir, { 'many/.git/HEAD': 'x\n', 'many/CLAUDE.md': '# many\n', 'many/skill-forge.json': manifest({}), ...many });
+  const [capped] = byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific').filter((entry) => /^many /.test(entry.evidence));
+  assert.equal(Number(/; (\d+) more$/.exec(capped.evidence)[1]) + 8, 100);
+});
+
 test('in a thread, doctor prompts for the Project instructions, the thread-limits check and connectors', async () => {
   const homeDir = await tempDir('skf-cloud-home-');
   const reposDir = await tempDir('skf-cloud-repos-');

@@ -181,6 +181,10 @@ test('a copy inside the range but behind the pin says an update is available, wi
   assert.deepEqual([skills.alpha.status, skills.alpha.update], ['ok', '0.2.1']);
   assert.equal(skills.beta.update, undefined, 'current');
   assert.equal(skills.gamma.update, undefined, 'not the installer\'s copy');
+  // A pin outside the declared range offers nothing.
+  const narrow = await checkout({ alpha: '~0.2.0', gamma: '~0.3.0' });
+  await installedCopy(path.join(narrow.homeDir, '.claude'), 'gamma', '0.3.1');
+  assert.equal(JSON.parse((await ensure(narrow, base, ['--check', '--json', '--ref', REF])).stdout).skills.find((entry) => entry.name === 'gamma').update, undefined);
 
   const text = await ensure(fx, base, ['--check', '--ref', REF]);
   assert.equal(text.code, 0);
@@ -193,6 +197,11 @@ test('a copy inside the range but behind the pin says an update is available, wi
   const plain = await ensure(fx, base, ['--ref', REF]);
   assert.equal(plain.code, 0, 'said, not a warning');
   assert.match(plain.stdout, /0\.2\.1 is available/);
+
+  // A narrower range the shared copy also serves ($HOME's own manifest) means no offer --upgrade would refuse.
+  await writeFiles(fx.homeDir, { 'skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: { alpha: '0.2.0' } } }) });
+  assert.equal(JSON.parse((await ensure(fx, base, ['--check', '--json', '--ref', REF])).stdout).skills.find((entry) => entry.name === 'alpha').update, undefined);
+  await fs.rm(path.join(fx.homeDir, 'skill-forge.json'));
 
   const upgraded = await ensure(fx, base, ['--upgrade', 'alpha', '--ref', REF]);
   assert.equal(upgraded.code, 0, upgraded.stdout);

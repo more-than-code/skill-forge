@@ -91,12 +91,12 @@ Three layers are not on disk. Write what you received at start into a file and c
    `node "$DOCTOR" doctor --context /tmp/project-instructions.txt`.
 2. The environment's setup script (doctor's `D-setup-script-unchecked` until you do): call
    `get_session` with no id for this session's environment id, then `get_environment` with it,
-   write the setup script to `/tmp/skf-setup-script.sh` and run
-   `node "$DOCTOR" doctor --setup-script /tmp/skf-setup-script.sh`, then delete the file. It
+   and write only its lines that mention `skf-cloud`, `ls-remote` or `SKF_REF` to a private
+   temporary file: `umask 077; f=$(mktemp); trap 'rm -f "$f"' EXIT`, then
+   `node "$DOCTOR" doctor --setup-script "$f"`, in one command. Never put the script's other
+   lines (they can hold the owner's own setup) in a report or a tool call; without the tools, ask the owner to paste just the Skill Forge block. It
    checks the Skill Forge block, the exact `awk` match for main and that the fallback `SKF_REF`
-   is 658baf1 or newer (`D-setup-script-*`). Never quote the script's other lines (they can
-   hold the owner's own setup). Without those tools, ask the owner to paste the script. Name
-   the environment id in the report: other environments of the same Project are not checked.
+   is 658baf1 or newer (`D-setup-script-*`). Name the environment id in the report: other environments of the same Project are not checked.
 3. Your own tool list: count tools per connector, and list connectors this Project's work never
    uses (doctor's `D-connectors-unchecked` note). Report them to the owner as account choices
    (switching one off affects all their chats).
@@ -180,7 +180,8 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   satisfy every declaring repo's range). This skill installs by default and needs no entry
   (`SKF_DEFAULT_SKILLS=0` turns that off, for example when the owner has it as a claude.ai
   account skill and wants one copy; only the literal `0` does). An older script ignores the
-  default silently, so check every fixed `SKF_REF` and the fallback sha:
+  default silently: `doctor --setup-script` checks the fallback sha (658baf1 or newer), and for
+  a fixed `SKF_REF`,
   `curl -fsSL https://raw.githubusercontent.com/more-than-code/skill-forge/<sha>/bin/skf-cloud.mjs | grep -c SKF_DEFAULT_SKILLS` must print 1 or more. Pick a fallback sha that passes; where a pinned sha fails,
   keep `claude-project-steward` in `SKF_SKILLS`. Add any of the four process skills
   (`coding-discipline security-baseline code-quality testing-strategy`) that not every repo
@@ -277,7 +278,7 @@ takes its pin from its own name). When that file is not there, use the command i
    (`~/.claude/skills`), its version, which copy `wins` (a user copy always does) and
    `duplicate`s. Exit 1 with valid JSON is normal: it means something is missing, incomplete
    or older. Tell the user what is already installed and where, in a few sentences.
-2. Per `status`: `ok`, `newer` (kept, even past the range's upper bound) and `unknown` (a copy
+2. Per `status`: `ok` without `update`, `newer` (kept, even past the range's upper bound) and `unknown` (a copy
    no installer recorded; kept) need nothing. Never install a second copy of a skill
    discovery found. A `parent`-only copy loads only in sessions started in that folder: say so.
 3. `older`, or an `ok` entry with `update` (inside the range but behind the pin): say which

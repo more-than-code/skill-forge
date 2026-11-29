@@ -132,19 +132,32 @@ and passes it in. Doctor never prints lines from the file, only the fallback sha
   characters, or its `bin/skf-cloud.mjs` lacks `SKF_DEFAULT_SKILLS` or `async function
   runRefresh(`. Fix: use the current main commit as the fallback.
 - `D-setup-script-unchecked` (note, `thread`): in a thread run without `--setup-script`, or
-  when the fallback's script cannot be fetched (`--offline`, network). This makes the
-  unchecked state visible instead of silent.
+  when the fallback's script cannot be fetched (`--offline`, network), or when the
+  `--setup-script` file cannot be read. This makes the unchecked state visible instead of
+  silent.
+- The lookup checked is the `ls-remote` line naming `more-than-code/skill-forge` (an owner's
+  own `ls-remote` does not hide it); `D-setup-script-ref-match` fires when it lacks the exact
+  `$2=="refs/heads/main"` match. A fallback with no `|| SKF_REF=<sha>` line found (an `if`
+  block, a `${SKF_REF:-…}` default, or none) is a `D-setup-script-fallback` note, not an
+  issue; a quoted sha is read without its quotes. A script with a fixed `SKF_REF` and no `ls-remote` lookup (the owner's rollback pin) is
+  not checked here.
+- Every check reads the script by logical line: CRLF trimmed, backslash continuations joined,
+  no regex across lines.
 
 ### 5. `ensure`: update available inside the range (gap 4)
 
-When the pin is known, `ensure` reads `registry.json` at the pin once (same fetch and
-timeout as `upgradeFits`; a failure means nothing is reported). A winning copy that
-the installer wrote (`owned`), is in range, and is older than the pin's version:
+When the pin is known, `ensure` reads `registry.json` at the pin once (the same fetch as
+`upgradeFits`, capped at 5 s because the hook runs at session start; a failure or timeout
+means nothing is reported, so it is best-effort). A winning copy that
+the installer wrote (`owned`), is older than the pin's version, and whose every range (this
+repo's and the manifest in the copy's own folder, as `--upgrade` checks) the pin's version
+fits. The registry is read only when some entry could qualify:
 
 - keeps status `ok`, so exit codes are unchanged;
 - gains `update: "<pin version>"` in the `--check --json` entry;
-- `describe` adds `; <version> is available (the claude-project-steward skill offers the upgrade)`;
-- the hook prints it as a warning, like `older`.
+- `describe` adds `; <version> is available at the pinned commit (the claude-project-steward skill offers the upgrade)`;
+- the hook (and a plain `ensure`) says it in one line, like `older`, but not as a warning, so
+  the exit code stays unchanged (amended during the build: `older` is a warning and exits 1).
 
 The steward's section 5 treats `update` like `older`: offer `ensure --upgrade <name>` on the
 user's yes. `--upgrade` already accepts an in-range newer version.
@@ -155,15 +168,19 @@ When the compare call is not `ok`, the one-liner throws `could not check the pin
 on skill-forge main (HTTP <status>)` instead of "not on main". `verifyOnMain` already words it
 this way. No fallback to `git ls-remote`: it shows only main's tip and cannot prove that an
 older pin is in main's history. The new text changes the hook's sha256 pin only for hooks
-written from this release on. `localHookPin` recognises the hook by its shape, so older hooks
-are still recognised.
+written from this release on. `localHookPin` recognises the hook by its shape, and the exact
+check (`isExactHook`, used so a `settings.json` holding only our hook is not reported as
+ignored settings) accepts both this release's text and the previous one's, so existing repo
+hooks get no new doctor noise (found in review).
 
 ### 7. Steward (0.3.3 to 0.4.0)
 
 - Section 1: after doctor, read the environment's setup script. Call `get_session` (no id)
-  for the environment id, then `get_environment`. Write the script to a temporary file
-  outside the repos and rerun `doctor --setup-script <file>`. Delete the file afterwards.
-  If the tools are missing, ask the owner to paste the script. Name the environment id in
+  for the environment id, then `get_environment`. Write only the lines that mention
+  `skf-cloud`, `ls-remote` or `SKF_REF` to a private `mktemp` file (`umask 077`, removed by a
+  trap) and run `doctor --setup-script` on it in one command; the script's other lines never
+  go into a report or a tool call (security review). If the tools are missing, ask the owner
+  to paste just the Skill Forge block. Name the environment id in
   the report. The diagnose bootstrap line uses the exact `awk` match instead of `cut -f1`.
 - Every report, even a clean one, says it covers only this machine and environment, names
   the two hooks, and lists each repo's local-session hook as present (with pin) or missing
@@ -188,7 +205,12 @@ are still recognised.
 
 - Rollout: doctor and the steward reach a Project at its next thread start (the refresh hook
   runs main's script and installs the new steward). Repo hooks change only when a repo
-  re-runs `ensure --write-hook`.
+  re-runs `ensure --write-hook`. A consumer that declares the steward with a `^0.3.x` range
+  does not get 0.4.0 until it widens the range (below 1.0 a caret stops at the minor); none
+  does today, since the environment installs the steward by default.
+- With the snapshot behind and no refresh hook, doctor reports both `D-ref-behind` (owner
+  `owner-paste`) and `D-refresh-hook-missing`. `D-ref-behind` is unchanged here (DD ngr2
+  covers its fix text); the steward already tells the owner to re-save the script unchanged.
 - Rollback: revert on `dev` and `main`. Everything here is read-only or additive. A repo hook
   written with the new one-liner keeps working after a revert, because the script it pins is fetched by
   sha.

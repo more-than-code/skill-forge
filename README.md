@@ -431,8 +431,9 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   script that still lists it gets the same single copy. Only the literal `SKF_DEFAULT_SKILLS=0`
   turns the default off, for example in a Project that has the steward as a claude.ai account
   skill and does not want a second copy. A fixed `SKF_REF`, or the block's fallback sha, older
-  than this change runs the older script, which ignores the default and says nothing. Check
-  the sha: `curl -fsSL https://raw.githubusercontent.com/more-than-code/skill-forge/<sha>/bin/skf-cloud.mjs | grep -c SKF_DEFAULT_SKILLS` prints 1 or more when its script knows the default. Use a fallback sha
+  than this change runs the older script, which ignores the default and says nothing.
+  `doctor --setup-script <file>` checks the fallback sha (it must be 658baf1 or newer, which
+  knows both the default and the refresh); for a fixed pin, `curl -fsSL https://raw.githubusercontent.com/more-than-code/skill-forge/<sha>/bin/skf-cloud.mjs | grep -c SKF_DEFAULT_SKILLS` prints 1 or more when its script knows the default. Use a fallback sha
   that passes; where a pinned or fallback sha does not, keep `claude-project-steward` in
   `SKF_SKILLS`. Any other non-empty value of `SKF_DEFAULT_SKILLS` is ignored, and the setup log
   says so. `SKF_SKILLS` is only for other environment extras, such as process skills no
@@ -466,7 +467,10 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   Claude Code reads skills (`repo`, a `parent` folder above the repo, `user` =
   `~/.claude/skills`; a user copy always wins) and never adds a second one. A copy at or above
   the declared version is kept; an older one gets a warning (at most three lines) and is
-  upgraded in place only by `--upgrade <name>`, which the `claude-project-steward` skill runs
+  upgraded in place only by `--upgrade <name>`; one the installer wrote that is inside the
+  range but behind the pin stays `ok`, gains `update: "<version>"` in `--check --json` and is
+  said in one line (exit codes unchanged; a best-effort registry read of at most 5 s at the
+  pin), which the `claude-project-steward` skill runs
   on the user's yes. Missing or incomplete names land in the ignored `<repo>/.claude/skills/`
   (state in `<repo>/.claude/skill-forge/state.json`), listed in `.git/info/exclude`, so
   nothing tracked changes; the steward comes along unless `SKF_DEFAULT_SKILLS=0`. The pin is

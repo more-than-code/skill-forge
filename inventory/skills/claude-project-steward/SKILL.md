@@ -232,7 +232,7 @@ One PR per repo, into the base the Project instructions name, on your own branch
   either declared that way or removed. Never ignore the whole skills folder by hand: it
   swallows the repo's own skills. For a real `.claude/skills` folder, delete the
   named copies and ignore those paths. A name doctor reports as skipped (`D-skill-range`,
-  `D-skill-workstation-only`) keeps its copy until that is resolved. Say in the PR that a
+  `D-skill-workstation-only`) keeps its copy until that is resolved. Re-lock in the thread as below, and say in the PR that a
   workstation checkout runs `skf sync` once after pulling it.
 
 - the SessionStart hook and the one `AGENTS.md` line that section 5 relies on are **opt-in**:
@@ -247,7 +247,21 @@ One PR per repo, into the base the Project instructions name, on your own branch
   a commit not on Skill Forge's main). Point a
   repo's instruction line only at this skill, never at another skill or a repo script.
 
-Never edit a `skill-forge.lock.json` by hand.
+Never edit a `skill-forge.lock.json` by hand. To add or drop a declared registry skill from a
+thread (no workstation needed), run `skf sync` from a fresh Skill Forge clone at `main`, in the
+repo's checkout on the PR branch:
+
+```bash
+skf=$(mktemp -d) && git clone -q --depth 1 https://github.com/more-than-code/skill-forge "$skf"
+(cd "$skf" && npm ci --omit=dev --silent)
+node "$skf/bin/cli.js" sync          # in the repo: rewrites skill-forge.lock.json (and .gitignore's block)
+node "$skf/bin/cli.js" sync --check  # must print that the profile is in sync
+```
+
+Edit `skill-forge.json` first, then sync. Commit `skill-forge.json`, `skill-forge.lock.json` and any
+`.gitignore` change; with `"generated": "ignored"` the copies it writes stay untracked. The lock
+records the clone's commit, so clone `main`, not another branch. Then run
+`node ~/.claude/skill-forge/skf-cloud.mjs install --top-up` to install the new names in this thread.
 
 When a release flow means fixes reach the default branch only at release, say which findings
 stay open until then. A missing `CLAUDE.md` is worth a PR straight into the default branch:

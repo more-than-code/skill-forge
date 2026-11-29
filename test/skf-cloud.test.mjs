@@ -1008,6 +1008,28 @@ test('doctor flags another machine\'s setup in repo instructions, except under a
   assert.deepEqual(byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific'), []);
 });
 
+test('doctor also checks nested CLAUDE.md files, their imports and the AGENTS.md beside them (DD 4n0w)', async () => {
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, {
+    'cp/.git/HEAD': 'x\n',
+    'cp/CLAUDE.md': '@AGENTS.md\n',
+    'cp/AGENTS.md': '# cp\n\nRun the tests.\n',
+    'cp/skill-forge.json': manifest({}),
+    'cp/console/CLAUDE.md': '@AGENTS.md\n@docs/spec.md\n',
+    'cp/console/AGENTS.md': '# console\n\nThe plan is in /Users/shaw/work/tasks/todo.md.\n',
+    'cp/console/docs/spec.md': 'Spec lives at /Users/shaw/specs/console.md\n',
+    'cp/worker/CLAUDE.md': '# worker\n\n## Local sessions only (Shaw\'s Mac)\n\nData in /Users/shaw/data/.\n',
+    'cp/api/AGENTS.md': 'No CLAUDE.md here, so threads never load /Users/shaw/api/.\n',
+    'cp/node_modules/pkg/CLAUDE.md': 'Vendored: /Users/someone/pkg/\n'
+  });
+  const [hit, ...rest] = byId(await doctor(homeDir, reposDir), 'D-repo-machine-specific');
+  assert.equal(rest.length, 0);
+  assert.match(hit.evidence, /console\/AGENTS\.md:3 .*\(names a personal home path\)/);
+  assert.match(hit.evidence, /console\/docs\/spec\.md:1 .*\(names a personal home path\)/);
+  assert.doesNotMatch(hit.evidence, /worker\/|api\/|node_modules/, 'a local-sessions heading, an AGENTS.md no CLAUDE.md loads, and dependencies are skipped');
+});
+
 test('in a thread, doctor prompts for the Project instructions, the thread-limits check and connectors', async () => {
   const homeDir = await tempDir('skf-cloud-home-');
   const reposDir = await tempDir('skf-cloud-repos-');

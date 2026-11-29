@@ -20,6 +20,11 @@ Every line belongs in exactly one layer. Facts behind this table (tested 2026-11
 - Every repo's `CLAUDE.md` loads in every thread, whichever repo the task is in: repo text must name its repo and stay short.
 - Repos declare registry skills in `skill-forge.json` (with its lock) and commit no copies; the setup script installs each declared name once. A copy committed anyway is listed again as `<repo>:<name>` (the environment copy runs). Skills a repo writes itself (`skills.local`) stay committed.
 - A subagent in both: the repo copy wins.
+- Hooks (tested 2026-11-28): a repo's `.claude/settings.json` hooks **never run** in a thread. The
+  thread starts in the folder above the clones, not in a repo, and skips repo hooks. Hooks in the
+  user-level `~/.claude/settings.json` do run, and the setup script can write them. Anything a
+  thread must run goes in the setup script or a user-level hook, never a repo hook. A repo hook is
+  for local sessions only.
 - Path-scoped rules (`paths:` frontmatter) do not load in threads. Put area detail in `AGENTS.md`.
 - Threads start from each repo's default branch; the PR tool has no default base, so the Project instructions must name it. A Project with one repo may name it in that repo's `AGENTS.md` instead (doctor then asks you to confirm the line).
 - Nothing you change reaches the **current** thread, with one exception: `install --top-up` adds a missing skill that becomes usable in this thread after a moment. Pasted settings, a changed setup script and merged PRs reach **new** threads; the environment snapshot is rebuilt when the setup script changes or about weekly, so a skill a repo declares after that needs the top-up until then.
@@ -204,7 +209,8 @@ One PR per repo, into the base the Project instructions name, on your own branch
   workstation checkout runs `skf sync` once after pulling it.
 
 - a repo whose collaborators use local sessions (not threads) gets, in the same PR, the
-  SessionStart hook and the one `AGENTS.md` line that section 5 relies on: run
+  SessionStart hook and the one `AGENTS.md` line that section 5 relies on. Say in the PR that
+  the hook changes nothing for the Project's own threads (repo hooks do not run there): run
   `node ~/.claude/skill-forge/skf-cloud.mjs ensure --write-hook --repo <repo folder>`, commit the
   `.claude/settings.json` it writes, and paste the line it prints into `AGENTS.md` as is (it pins the environment's `SKF_REF`, and refuses
   a commit not on Skill Forge's main). Point a

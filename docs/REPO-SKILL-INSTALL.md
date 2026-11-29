@@ -420,8 +420,30 @@ Changes from the reviewer thread's pass (2026-11-28):
   `--write-hook`) and the bootstrap's download (a cold cache downloads and runs; an off-main
   pin, an HTTP error and a wrong hash never run or cache anything).
 - **Smaller fixes.** Doctor's `D-repo-local-hook-pin` matches only the exact command
-  `--write-hook` writes. `unsafeRoot` follows a symlinked home or checkout above the root, and
+  `--write-hook` writes (superseded on 2026-11-29: it reads the pin from the hook's shape; see
+  the follow-ups below). `unsafeRoot` follows a symlinked home or checkout above the root, and
   checks the root itself. `--check --json` error paths keep `repo` and `skills: []`. Names from a
   repo's manifest are quoted in log lines when not plain. `--write-hook` prints the command in
   a fenced block. `reloadSkills` was checked against the hooks reference: it is a documented
   SessionStart field.
+
+Follow-ups, 2026-11-29 (DD `DEF-20261129-skf-cloud-ensure-five-low-follow-ups-fro-jkrn`):
+
+- **The hook's shape is the contract, not its text.** Doctor and `--write-hook` recognise our hook
+  by its shape: one single-quoted `node -e` program with no quotes or `$` inside, naming
+  `skf-cloud-<sha>.mjs`, run with `-- --hook`. A later release may change the program inside,
+  and hooks written by older releases stay recognised and are re-pinned in place (`--write-hook`
+  names each hook it replaces). Commands of another shape that mention the file are left alone.
+  Doctor stays silent about a hook-only settings file, and names a hook as ours in
+  `D-repo-local-hook-pin`, only when the hook is exactly this release's text: the shape is easy to imitate around other code, so a look-alike, or an older
+  release's hook, is still reported as an ignored settings file.
+- The home folder is `os.homedir()` (which reads `$HOME` on POSIX); an empty or relative result
+  is an error, never a path under the working directory. `install --top-up` and `doctor` print
+  one line on stderr and exit 1 (`doctor --json` prints no JSON then). `ensure` and
+  `ensure --check` warn and exit 1 (`--check --json` keeps its JSON shape). `ensure --hook`
+  shows the warning and exits 0, and plain `install` logs it and exits 0, so neither blocks a
+  session or a setup script.
+- Discovery compares real paths, so a symlinked `$HOME` with the repo under the real home lists
+  the user copy once.
+- The install core's owned-file check uses the same case-aware `isUnder` as the rest, and the
+  tests import the script by file URL (Windows).

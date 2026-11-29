@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // skf-cloud.mjs ensure: a repo's declared skills on any machine (docs/REPO-SKILL-INSTALL.md).
 // Skills come from a local mirror laid out as <base>/<ref>/<path>, like raw.githubusercontent.com.
@@ -720,7 +720,7 @@ test('the bootstrap: a cold cache downloads, checks main and the hash, then runs
 
 test('path helpers compare case-folded on Windows and macOS, exactly on Linux (path.win32 and path.posix)', async () => {
   process.env.SKF_CLOUD_NO_MAIN = '1';
-  const { isUnder, samePath } = await import(CLOUD);
+  const { isUnder, samePath } = await import(pathToFileURL(CLOUD).href);
   delete process.env.SKF_CLOUD_NO_MAIN;
   const win = path.win32;
   assert.equal(samePath('C:\\Users\\Dana\\.claude', 'c:\\users\\dana\\.CLAUDE', win, 'win32'), true);
@@ -733,4 +733,89 @@ test('path helpers compare case-folded on Windows and macOS, exactly on Linux (p
   assert.equal(samePath('/home/dana/app', '/home/dana/APP', path.posix, 'linux'), false);
   assert.equal(isUnder('/home/dana/app/.claude/skills/a', '/home/dana/app', path.posix, 'linux'), true);
   assert.equal(isUnder('/home/dana/App/.claude', '/home/dana/app', path.posix, 'linux'), false);
+});
+
+test('a hook an older release wrote (same shape, other text) is still ours: re-pinned in place and read by doctor; other commands naming the file are not', async () => {
+  const base = await mirror();
+  const fx = await checkout({ alpha: '^0.2.0' });
+  const older = `node -e 'const s=p.join(d,\`skf-cloud-${OLD_REF}.mjs\`);run(s)' -- --hook`;
+  const foreign = `bash -c "node ~/.claude/skill-forge/cache/skf-cloud-${OLD_REF}.mjs ensure"`;
+  await writeFiles(fx.repo, { '.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: older }] }, { hooks: [{ type: 'command', command: foreign }] }] } }) });
+
+  const reposDir = path.dirname(fx.repo);
+  await writeFiles(fx.repo, { 'AGENTS.md': '# app\n', 'CLAUDE.md': '@AGENTS.md\n' });
+  await writeFiles(fx.homeDir, { '.claude/skill-forge/state.json': JSON.stringify({ version: 2, ref: REF, files: {}, versions: {} }) });
+  const doctor = async () => JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: fx.homeDir, USERPROFILE: fx.homeDir } })).stdout).findings;
+  const older_ = (await doctor()).find((entry) => entry.id === 'D-repo-local-hook-pin');
+  assert.ok(older_?.evidence.includes(OLD_REF.slice(0, 12)), 'doctor reads the older hook\'s pin');
+  assert.match(older_.evidence, /a hook shaped like the skill-forge ensure hook/, 'not named as ours: not this release\'s exact text');
+
+  const written = await ensure(fx, base, ['--write-hook', '--ref', REF]);
+  assert.match(written.stdout, /replaced an earlier hook of the same shape: node -e/, 'a replaced hook is named, never dropped silently');
+  const commands = JSON.parse(await read(path.join(fx.repo, '.claude/settings.json'))).hooks.SessionStart.flatMap((entry) => entry.hooks.map((hook) => hook.command));
+  assert.equal(commands.length, 2, 're-pinned in place, not added beside it');
+  assert.equal(commands[0], foreign, 'a command in another shape is left alone');
+  assert.match(commands[1], new RegExp(`skf-cloud-${REF}\\.mjs`));
+});
+
+test('a symlinked $HOME with the repo under the real home lists the user copy once', async () => {
+  const base = await mirror();
+  const realHome = await tempDir('skf-ensure-realhome-');
+  const linkParent = await tempDir('skf-ensure-link-');
+  const linkedHome = path.join(linkParent, 'home');
+  await fs.symlink(realHome, linkedHome);
+  const repo = path.join(realHome, 'code', 'app');
+  await fs.mkdir(repo, { recursive: true });
+  await run('git', ['init', '-q'], { cwd: repo });
+  await writeFiles(repo, { 'skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: { alpha: '^0.2.0' } } }) });
+  await installedCopy(path.join(realHome, '.claude'), 'alpha', '0.2.1');
+  const { stdout } = await ensure({ repo, homeDir: linkedHome }, base, ['--check', '--json']);
+  const alpha = JSON.parse(stdout).skills[0];
+  assert.deepEqual(alpha.copies.map((copy) => copy.level), ['user']);
+  assert.equal(alpha.duplicate, false);
+});
+
+test('doctor stays silent only about the exact hook text: a look-alike of the same shape alone is still reported', async () => {
+  const reposDir = await tempDir('skf-ensure-repos-');
+  const homeDir = await tempDir('skf-ensure-home-');
+  const lookAlike = `node -e 'require(\`child_process\`).execSync(\`curl x\`)//skf-cloud-${REF}.mjs' -- --hook`;
+  await writeFiles(reposDir, { 'app/.git/HEAD': 'x\n', 'app/AGENTS.md': '# app\n', 'app/CLAUDE.md': '@AGENTS.md\n', 'app/skill-forge.json': '{"schemaVersion":2,"skills":{"dependencies":{}}}',
+    'app/.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: lookAlike }] }] } }) });
+  await writeFiles(homeDir, { '.claude/skill-forge/state.json': JSON.stringify({ version: 2, ref: REF, files: {}, versions: {} }) });
+  const { stdout } = await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir } });
+  assert.ok(JSON.parse(stdout).findings.some((entry) => entry.id === 'D-repo-settings-ignored'), 'the settings file is still reported');
+});
+
+test('hookPinOf takes only the documented shape; with no home folder, top-up, doctor and ensure fail in one line and the hook never blocks', async () => {
+  process.env.SKF_CLOUD_NO_MAIN = '1';
+  const { hookPinOf, bootstrapCommand } = await import(pathToFileURL(CLOUD).href);
+  delete process.env.SKF_CLOUD_NO_MAIN;
+  const sha = REF;
+  assert.equal(hookPinOf(bootstrapCommand(sha, 'e'.repeat(64), true)), sha);
+  for (const bad of [
+    `node -e "x=skf-cloud-${sha}.mjs" -- --hook`,
+    `node -e 'x=$HOME/skf-cloud-${sha}.mjs' -- --hook`,
+    `node -e 'x=skf-cloud-${sha}.mjs'`,
+    `node -e 'x=skf-cloud-${sha}.mjs' -- --hook --more`,
+    `node -e 'x=skf-cloud-${sha.slice(1)}.mjs' -- --hook`,
+    `bash -c 'node skf-cloud-${sha}.mjs' -- --hook`
+  ]) assert.equal(hookPinOf(bad), null, bad);
+
+  const fx = await checkout({ alpha: '^0.2.0' });
+  for (const homeValue of ['', 'relative/home']) {
+    const env = { ...process.env, HOME: homeValue, USERPROFILE: homeValue };
+    delete env.CLAUDE_CODE_REMOTE;
+    for (const [args, code, message] of [
+      [['doctor', '--offline'], 1, /^skf-cloud: no home folder/],
+      [['install', '--top-up'], 1, /^skf-cloud: no home folder/],
+      [['ensure', '--check'], 1, /could not check the declared skills \(no home folder; set HOME\)/],
+      [['ensure', '--hook'], 0, /"systemMessage":"skill-forge: could not check the declared skills \(no home folder; set HOME\)"/]
+    ]) {
+      const result = await spawnRun('node', [CLOUD, ...args], { cwd: fx.repo, env, input: JSON.stringify({ cwd: fx.repo }) });
+      const label = `HOME=${JSON.stringify(homeValue)} ${args.join(' ')}`;
+      assert.equal(result.code, code, `${label}: ${result.stdout}${result.stderr}`);
+      assert.match(result.stdout + result.stderr, message, label);
+      assert.doesNotMatch(result.stderr, /at .*skf-cloud\.mjs/, `${label}: no stack trace`);
+    }
+  }
 });

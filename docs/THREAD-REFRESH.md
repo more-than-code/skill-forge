@@ -133,6 +133,9 @@ with `timeout: 30`.
   becomes `thread` (the thread can fix it) instead of `owner-paste`, and the fix text says
   the hook updates it at the next thread start, except packages kept because they were
   edited, or run `install --refresh` now.
+  Without the hook (owner `owner-paste`), the fix says to save the setup script once unchanged,
+  which rebuilds at main and adds the hook; only a Project pinned to a fixed sha on purpose
+  (`SKF_REFRESH=0`) moves that sha.
 - New note `D-refresh-failed` (owner `thread`). It appears when `state.refresh.result` is
   `failed`, and its evidence is the error.
 - No other findings change. The doctor JSON stays at `version: 1`, because this only adds

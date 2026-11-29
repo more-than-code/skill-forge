@@ -1836,7 +1836,7 @@ async function checkRefBehind(findings, state, offline) {
     findings.push(finding('D-ref-behind', 'note', hooked ? 'thread' : 'owner-paste', `the pinned SKF_REF is behind the registry: ${behind.join(', ')}`,
       hooked
         ? 'The refresh hook updates this at the next thread start, except packages kept because they were edited (see ~/.claude/skill-forge/state.json "refresh"); to update this thread now, run: node ~/.claude/skill-forge/skf-cloud.mjs install --refresh'
-        : 'Update SKF_REF in the setup script to the registry\'s current main commit (the steward drafts it), then start a new thread.'));
+        : 'Save the setup script once unchanged (Project settings > Environment), then start a new thread: the default block follows main, so the rebuild installs the current versions and adds the thread-start refresh hook. Only a Project that pins SKF_REF to a fixed sha on purpose (SKF_REFRESH=0) moves that sha instead (the steward drafts it).'));
   }
 }
 

@@ -209,8 +209,8 @@ hooks get no new doctor noise (found in review).
   does not get 0.4.0 until it widens the range (below 1.0 a caret stops at the minor); none
   does today, since the environment installs the steward by default.
 - With the snapshot behind and no refresh hook, doctor reports both `D-ref-behind` (owner
-  `owner-paste`) and `D-refresh-hook-missing`. `D-ref-behind` is unchanged here (DD ngr2
-  covers its fix text); the steward already tells the owner to re-save the script unchanged.
+  `owner-paste`) and `D-refresh-hook-missing`. Since DD ngr2, `D-ref-behind`'s fix text
+  there also says to re-save the script unchanged, as the steward does; only a deliberate pin moves a sha.
 - Rollback: revert on `dev` and `main`. Everything here is read-only or additive. A repo hook
   written with the new one-liner keeps working after a revert, because the script it pins is fetched by
   sha.

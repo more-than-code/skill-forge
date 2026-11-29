@@ -490,6 +490,10 @@ test('doctor: import checks, shared skills, notes-only --check, context size and
   const { stdout } = await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json'], { env: { ...env } });
   const behind = JSON.parse(stdout).findings.find((entry) => entry.id === 'D-ref-behind');
   assert.match(behind.evidence, /skill:alpha 0\.1\.0 -> 0\.2\.0/);
+  // No refresh hook: the owner re-saves the setup script; a sha is moved only for a deliberate pin (DD ngr2).
+  assert.equal(behind.owner, 'owner-paste');
+  assert.match(behind.fix, /^Save the setup script once unchanged/);
+  assert.doesNotMatch(behind.fix, /^Update SKF_REF/);
 
   // A pin ahead of main (main lags the integration branch) is not "behind".
   registry.skills[0].version = '0.0.9';

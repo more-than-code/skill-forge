@@ -208,8 +208,9 @@ One PR per repo, into the base the Project instructions name, on your own branch
   `D-skill-workstation-only`) keeps its copy until that is resolved. Say in the PR that a
   workstation checkout runs `skf sync` once after pulling it.
 
-- a repo whose collaborators use local sessions (not threads) gets, in the same PR, the
-  SessionStart hook and the one `AGENTS.md` line that section 5 relies on. Say in the PR that
+- the SessionStart hook and the one `AGENTS.md` line that section 5 relies on are **opt-in**:
+  offer them for a repo whose collaborators use local sessions (not threads), say what they do,
+  and add them only when the owner says yes; never as part of another fix. Say in the PR that
   the hook changes nothing for the Project's own threads (repo hooks do not run there): run
   `node ~/.claude/skill-forge/skf-cloud.mjs ensure --write-hook --repo <repo folder>`, commit the
   `.claude/settings.json` it writes, and paste the line it prints into `AGENTS.md` as is (it pins the environment's `SKF_REF`, and refuses

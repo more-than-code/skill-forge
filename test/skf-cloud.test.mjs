@@ -1455,3 +1455,508 @@ test('doctor: a settings file holding only the ensure hook is not reported; a ho
   assert.equal(pins[0].severity, 'note');
   assert.match(pins[0].fix, /ensure --write-hook/);
 });
+
+// --- install --refresh and its thread-start hook (docs/THREAD-REFRESH.md) ---
+
+/**
+ * main moves on: a second locked registry (beta and the rules changed, alpha bumped only in version) mirrored at
+ * the commit a local git repository's main points to. SKF_REGISTRY_GIT names that repository.
+ */
+async function movedMain(mirror) {
+  const root = await tempDir('skf-cloud-reg2-');
+  await fs.cp(mirror.root, root, { recursive: true });
+  await fs.rm(path.join(root, 'registry-lock.json'));
+  await writeFiles(root, {
+    'inventory/skills/beta/SKILL.md': `${SKILL_B}Beta two.\n`,
+    'inventory/skills/alpha/SKILL.md': `${SKILL_A}Alpha two.\n`,
+    'inventory/agents/variants/cloud/core.md': `${CORE}More rules.\n`,
+    'bin/skf-cloud.mjs': `${await read(CLOUD)}// main's copy\n`
+  });
+  const registry = JSON.parse(await read(path.join(root, 'registry.json')));
+  for (const skill of registry.skills) if (skill.name === 'alpha' || skill.name === 'beta') skill.version = '0.2.0';
+  registry.instructionVariants[0].version = '0.1.1';
+  registry.managedSubagents[0].version = '0.3.0';
+  await fs.appendFile(path.join(root, 'inventory/subagents/claude-code/validator.md'), 'Validate two.\n');
+  await fs.writeFile(path.join(root, 'registry.json'), `${JSON.stringify(registry, null, 2)}\n`);
+  await run('node', [CLI, 'lock'], { cwd: root, env: { ...process.env, SKILL_FORGE_ROOT: root } });
+  const git = await tempDir('skf-cloud-git-');
+  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  await run('git', ['init', '-q', '-b', 'main', git]);
+  await run('git', ['-C', git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'main'], { env: gitEnv });
+  const next = (await run('git', ['-C', git, 'rev-parse', 'HEAD'])).stdout.trim();
+  // A decoy branch whose name ends in refs/heads/main: ls-remote's pattern matches it too, and it sorts first.
+  await run('git', ['-C', git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'decoy'], { env: gitEnv });
+  await run('git', ['-C', git, 'branch', 'a/refs/heads/main']);
+  await run('git', ['-C', git, 'reset', '-q', '--hard', next]);
+  await fs.symlink(root, path.join(mirror.base, next));
+  return { root, git, next };
+}
+
+const refreshRun = (homeDir, env, args = []) => run('node', [CLOUD, 'install', '--refresh', ...args],
+  { env: { ...process.env, HOME: homeDir, SKF_REPOS_DIR: path.join(homeDir, 'no-repos'), ...env } });
+
+test('install --refresh updates untouched files to main, keeps edited packages whole and project rules, and records it', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const rulesFile = path.join(homeDir, 'project-rules.md');
+  await fs.writeFile(rulesFile, '# Project rules\n');
+  await install(mirror, homeDir, { ...DECL, SKF_PROJECT_RULES_FILE: rulesFile });
+  await fs.rm(rulesFile); // gone by thread start, like the setup script's environment
+  const claude = path.join(homeDir, '.claude');
+  await fs.appendFile(path.join(claude, 'skills/alpha/EXAMPLES.md'), 'my note\n');
+  await fs.appendFile(path.join(claude, 'agents/reviewer.md'), 'my reviewer note\n');
+  const main = await movedMain(mirror);
+
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git }, ['--hook']);
+  const notice = JSON.parse(stdout);
+  assert.equal(notice.hookSpecificOutput.reloadSkills, true);
+  assert.match(notice.systemMessage, /refreshed aaaaaaa -> /);
+  assert.match(notice.systemMessage, /beta 0\.1\.0 -> 0\.2\.0/);
+  assert.match(notice.systemMessage, /rules:cloud 0\.1\.0 -> 0\.1\.1/);
+  assert.match(notice.systemMessage, /kept as edited, not updated: alpha \(EXAMPLES\.md\), agents\/reviewer\.md/);
+  assert.match(notice.systemMessage, new RegExp(`refreshed aaaaaaa -> ${main.next.slice(0, 7)}`), 'main, not the decoy branch');
+  assert.doesNotMatch(notice.systemMessage, /alpha 0\.1\.0 -> /);
+
+  assert.equal(await read(path.join(claude, 'skills/beta/SKILL.md')), `${SKILL_B}Beta two.\n`, 'untouched skill updated');
+  assert.match(await read(path.join(claude, 'rules/skill-forge.md')), /More rules\./, 'untouched rules updated');
+  assert.equal(await read(path.join(claude, 'skills/alpha/SKILL.md')), SKILL_A, 'an edited skill is kept whole');
+  assert.match(await read(path.join(claude, 'agents/reviewer.md')), /my reviewer note/);
+  assert.equal(await read(path.join(claude, 'rules/project.md')), '# Project rules\n', 'project rules kept');
+
+  const state = await readStateFile(homeDir);
+  assert.equal(state.ref, main.next);
+  assert.equal(state.versions['skill:beta'], '0.2.0');
+  assert.equal(state.versions['skill:alpha'], '0.1.0', 'a kept skill keeps its version');
+  assert.equal(state.versions['agents:claude-code'], '0.2.0', 'an edited subagent keeps its set at the recorded version');
+  assert.equal(await read(path.join(claude, 'agents/validator.md')), `${VALIDATOR}Validate two.\n`, 'its untouched sibling is updated');
+  assert.equal(state.projectRules, true);
+  assert.ok(path.join(claude, 'rules/project.md') in state.files);
+  assert.deepEqual({ ...state.refresh, at: undefined }, { at: undefined, from: REF, to: main.next, result: 'updated', kept: ['alpha (EXAMPLES.md)', 'agents/reviewer.md'] });
+  assert.match(await read(path.join(claude, 'skill-forge/skf-cloud.mjs')), /\/\/ main's copy\n$/, 'the doctor copy is main\'s script');
+
+  // Already on main: no notice, no fetch (the registry is gone), nothing written but the refresh record.
+  await fs.rm(path.join(mirror.base, main.next));
+  const before = await treeHashes(claude);
+  assert.equal((await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git }, ['--hook'])).stdout, '');
+  const after = await treeHashes(claude);
+  for (const [rel, hash] of Object.entries(before)) if (rel !== 'skill-forge/state.json') assert.equal(after[rel], hash, rel);
+  assert.equal((await readStateFile(homeDir)).refresh.result, 'current');
+  assert.match(await read(path.join(homeDir, 'skf-setup.log')), /already current/);
+});
+
+test('a failed refresh changes no file, exits 0 with one notice, and doctor notes it', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const claude = path.join(homeDir, '.claude');
+  const before = await treeHashes(claude);
+  const unchanged = async () => {
+    const after = await treeHashes(claude);
+    for (const [rel, hash] of Object.entries(before)) if (rel !== 'skill-forge/state.json') assert.equal(after[rel], hash, rel);
+  };
+
+  // main cannot be read.
+  const unreadable = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: path.join(homeDir, 'no-such-repo') }, ['--hook']);
+  assert.match(JSON.parse(unreadable.stdout).systemMessage, /could not refresh, so this thread runs on the setup snapshot/);
+  await unchanged();
+  const state = await readStateFile(homeDir);
+  assert.equal(state.refresh.result, 'failed');
+  assert.equal(state.ref, REF);
+  const failed = (await doctor(homeDir, await tempDir('skf-cloud-norepos-'))).findings.find((entry) => entry.id === 'D-refresh-failed');
+  assert.equal(failed.owner, 'thread');
+  assert.match(failed.fix, /install --refresh/);
+
+  // main moved to a commit the registry does not serve.
+  const main = await movedMain(mirror);
+  await fs.rm(path.join(mirror.base, main.next));
+  const missing = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git });
+  assert.match(missing.stdout, /FAILED refresh/);
+  await unchanged();
+  assert.equal((await readStateFile(homeDir)).ref, REF);
+
+  // No setup at all.
+  const bare = await tempDir('skf-cloud-home-');
+  const none = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: { ...process.env, HOME: bare } });
+  assert.match(JSON.parse(none.stdout).systemMessage, /no setup install recorded/);
+});
+
+test('install writes the refresh hook into ~/.claude/settings.json, keeps other settings, and SKF_REFRESH=0 removes only it', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const settingsFile = path.join(homeDir, '.claude/settings.json');
+  const settings = async () => JSON.parse(await read(settingsFile));
+
+  // A local mirror cannot be refreshed from a thread: no hook.
+  assert.match(await install(mirror, homeDir, DECL), /refresh hook not written/);
+  assert.equal(await exists(settingsFile), false);
+
+  const other = { type: 'command', command: 'echo mine' };
+  await fs.writeFile(settingsFile, JSON.stringify({ model: 'x', hooks: { SessionStart: [{ matcher: 'startup', hooks: [other] }], Stop: [] } }));
+  // An https base (unreachable here: install records the failure and still writes the hook).
+  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9' };
+  await install(mirror, homeDir, https);
+  const written = await settings();
+  assert.equal(written.model, 'x');
+  assert.deepEqual(written.hooks.Stop, []);
+  assert.deepEqual(written.hooks.SessionStart[0], { matcher: 'startup', hooks: [other] });
+  const ours = written.hooks.SessionStart[1];
+  assert.equal(ours.matcher, 'startup');
+  assert.equal(ours.hooks[0].timeout, 30);
+  assert.match(ours.hooks[0].command, /^node -e '[^'"$]*'$/);
+  assert.match(ours.hooks[0].command, /https:\/\/127\.0\.0\.1:9\/`\+r\+`\/bin\/skf-cloud\.mjs/);
+  assert.match(ours.hooks[0].command, /https:\/\/github\.com\/more-than-code\/skill-forge/);
+
+  await install(mirror, homeDir, https);
+  assert.equal((await settings()).hooks.SessionStart.length, 2, 'a second install does not add a second hook');
+
+  // doctor: with the hook present, ref-behind is the thread's (the hook fixes it).
+  const registry = JSON.parse(await read(path.join(mirror.root, 'registry.json')));
+  registry.skills[0].version = '0.2.0';
+  await fs.mkdir(path.join(mirror.base, 'main'));
+  await fs.writeFile(path.join(mirror.base, 'main/registry.json'), JSON.stringify(registry));
+  await install(mirror, homeDir, DECL); // back to the local mirror, so doctor reads its main; the hook stays
+  const { stdout } = await run('node', [CLOUD, 'doctor', '--repos-dir', await tempDir('skf-cloud-norepos-'), '--json'], { env: { ...process.env, HOME: homeDir } });
+  const behind = JSON.parse(stdout).findings.find((entry) => entry.id === 'D-ref-behind');
+  assert.equal(behind.owner, 'thread');
+  assert.match(behind.fix, /refresh hook updates this/);
+
+  await install(mirror, homeDir, { ...https, SKF_REFRESH: '0' });
+  assert.deepEqual(await settings(), { model: 'x', hooks: { SessionStart: [{ matcher: 'startup', hooks: [other] }], Stop: [] } });
+
+  // A settings file that is not an object is left alone.
+  await fs.writeFile(settingsFile, '[1]');
+  assert.match(await install(mirror, homeDir, https), /FAILED refresh hook/);
+  assert.equal(await read(settingsFile), '[1]');
+});
+
+test('a failed package keeps its old copy whole and its version; everything else still updates', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const claude = path.join(homeDir, '.claude');
+  const main = await movedMain(mirror);
+  await fs.rm(path.join(main.root, 'inventory/skills/beta/SKILL.md'));
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git }, ['--hook']);
+  const notice = JSON.parse(stdout).systemMessage;
+  assert.match(notice, /not updated \(old copy kept\): inventory\/skills\/beta\/SKILL\.md/);
+  assert.match(notice, /rules:cloud 0\.1\.0 -> 0\.1\.1/);
+  assert.doesNotMatch(notice, /beta 0\.1\.0 ->/);
+  assert.equal(await read(path.join(claude, 'skills/beta/SKILL.md')), SKILL_B, 'old copy kept');
+  assert.match(await read(path.join(claude, 'rules/skill-forge.md')), /More rules\./, 'the rest updated');
+  const state = await readStateFile(homeDir);
+  assert.equal(state.versions['skill:beta'], '0.1.0');
+  assert.equal(state.ref, main.next);
+  assert.match(state.refresh.error, /not updated/);
+  assert.equal(state.pending, undefined, 'no pending record left behind');
+});
+
+test('only an unreadable registry stops a refresh, and then no file changes', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const claude = path.join(homeDir, '.claude');
+  const before = await treeHashes(claude);
+  const main = await movedMain(mirror);
+  await fs.rm(path.join(main.root, 'registry-lock.json'));
+  await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git });
+  const after = await treeHashes(claude);
+  for (const [rel, hash] of Object.entries(before)) if (rel !== 'skill-forge/state.json') assert.equal(after[rel], hash, rel);
+  assert.equal((await readStateFile(homeDir)).refresh.result, 'failed');
+});
+
+test('a commit to main that changes no package refreshes silently', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const git = await tempDir('skf-cloud-git-');
+  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  await run('git', ['init', '-q', '-b', 'main', git]);
+  await run('git', ['-C', git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'docs'], { env: gitEnv });
+  const next = (await run('git', ['-C', git, 'rev-parse', 'HEAD'])).stdout.trim();
+  await fs.symlink(mirror.root, path.join(mirror.base, next)); // same registry, new commit
+  await fs.mkdir(path.join(mirror.root, 'bin'), { recursive: true });
+  await fs.writeFile(path.join(mirror.root, 'bin/skf-cloud.mjs'), await read(CLOUD));
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: git }, ['--hook']);
+  assert.equal(stdout, '');
+  assert.equal((await readStateFile(homeDir)).ref, next);
+});
+
+test('a refresh killed after its writes does not mistake its own files for edits', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const claude = path.join(homeDir, '.claude');
+  const main = await movedMain(mirror);
+  // Simulate the kill: main's beta is on disk and recorded as pending, but state.files still has the old hash.
+  const beta = path.join(claude, 'skills/beta/SKILL.md');
+  await fs.writeFile(beta, `${SKILL_B}Beta two.\n`);
+  const statePath = path.join(claude, 'skill-forge/state.json');
+  const state = JSON.parse(await read(statePath));
+  await fs.writeFile(statePath, JSON.stringify({ ...state, pending: { [beta]: sha(`${SKILL_B}Beta two.\n`) } }));
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git }, ['--hook']);
+  assert.doesNotMatch(JSON.parse(stdout).systemMessage, /kept as edited/);
+  const after = await readStateFile(homeDir);
+  assert.equal(after.versions['skill:beta'], '0.2.0');
+  assert.equal(after.files[beta], sha(`${SKILL_B}Beta two.\n`));
+  assert.equal(after.pending, undefined);
+});
+
+test('a refresh from a version 1 state (no sources) updates the explicit list', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: 'beta' });
+  const statePath = path.join(homeDir, '.claude/skill-forge/state.json');
+  const v2 = JSON.parse(await read(statePath));
+  await fs.writeFile(statePath, JSON.stringify({ version: 1, ref: v2.ref, base: v2.base, rules: v2.rules, agents: v2.agents, skills: v2.skills, projectRules: false, versions: v2.versions, failed: [], files: v2.files }));
+  const main = await movedMain(mirror);
+  await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git });
+  assert.equal(await read(path.join(homeDir, '.claude/skills/beta/SKILL.md')), `${SKILL_B}Beta two.\n`);
+  const state = await readStateFile(homeDir);
+  assert.equal(state.version, 2);
+  assert.equal(state.skillSources.beta, 'env');
+});
+
+test('hostile SKF_BASE or SKF_REGISTRY_GIT values never reach settings.json or git', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const settingsFile = path.join(homeDir, '.claude/settings.json');
+  const marker = path.join(homeDir, 'pwned');
+  const bad = ["https://x/'", 'https://x/"', 'https://x/$(touch x)', 'https://x/`id`', 'https://x/a b', 'https://x/;id', 'https://x/\nid', '--upload-pack=touch', `-c core.sshCommand=touch ${marker}`, 'http://plain.example', 'ext::sh -c touch'];
+  for (const value of bad) {
+    for (const name of ['SKF_BASE', 'SKF_REGISTRY_GIT']) {
+      const decl = { ...DECL, SKF_BASE: 'https://127.0.0.1:9', [name]: value };
+      assert.match(await install(mirror, homeDir, decl), /refresh hook not written/, `${name}=${JSON.stringify(value)}`);
+      assert.equal(await exists(settingsFile), false, `${name}=${JSON.stringify(value)}`);
+    }
+    const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: value }, ['--hook']);
+    assert.match(JSON.parse(stdout).systemMessage, /must be a plain https URL or an absolute path/, JSON.stringify(value));
+  }
+  assert.equal(await exists(marker), false);
+});
+
+test('settings.json and ~/.claude through a symlink are left alone; our hook in a user group keeps the user hook', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9' };
+  await install(mirror, homeDir, DECL);
+  const settingsFile = path.join(homeDir, '.claude/settings.json');
+  const elsewhere = path.join(homeDir, 'elsewhere.json');
+  await fs.writeFile(elsewhere, '{}');
+  await fs.symlink(elsewhere, settingsFile);
+  assert.match(await install(mirror, homeDir, https), /FAILED refresh hook: .*symlink/);
+  assert.equal(await read(elsewhere), '{}');
+  await fs.rm(settingsFile);
+
+  // Our hook placed inside a group with a user's hook: re-running keeps the user's hook in place, ours once.
+  await install(mirror, homeDir, https);
+  const ours = JSON.parse(await read(settingsFile)).hooks.SessionStart[0].hooks[0];
+  const mine = { type: 'command', command: 'echo mine' };
+  await fs.writeFile(settingsFile, JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [mine, ours] }] } }));
+  await install(mirror, homeDir, https);
+  const groups = JSON.parse(await read(settingsFile)).hooks.SessionStart;
+  assert.deepEqual(groups[0], { matcher: 'startup', hooks: [mine] });
+  assert.equal(groups.length, 2);
+  await install(mirror, homeDir, { ...https, SKF_REFRESH: '0' });
+  assert.deepEqual(JSON.parse(await read(settingsFile)), { hooks: { SessionStart: [{ matcher: 'startup', hooks: [mine] }] } });
+
+  // A symlinked ~/.claude: no hook written through it.
+  const home2 = await tempDir('skf-cloud-home-');
+  const real = await tempDir('skf-cloud-realclaude-');
+  await fs.symlink(real, path.join(home2, '.claude'));
+  await install(mirror, home2, https);
+  assert.equal(await exists(path.join(real, 'settings.json')), false);
+});
+
+test('a refresh keeps repo skills when no repo is cloned yet, and updates them when the repos are there', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({ beta: '^0.1.0' }) });
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: '', SKF_REPOS_DIR: reposDir });
+  const main = await movedMain(mirror);
+  const beta = path.join(homeDir, '.claude/skills/beta/SKILL.md');
+
+  await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: path.join(homeDir, 'not-cloned') });
+  assert.equal(await read(beta), SKILL_B, 'kept, not removed');
+  let state = await readStateFile(homeDir);
+  assert.deepEqual(state.skillSources.beta, ['one']);
+  assert.equal(state.versions['skill:beta'], '0.1.0');
+
+  // Main moves again; now the repos are cloned.
+  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  await run('git', ['-C', main.git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'again'], { env: gitEnv });
+  const again = (await run('git', ['-C', main.git, 'rev-parse', 'HEAD'])).stdout.trim();
+  await fs.symlink(main.root, path.join(mirror.base, again));
+  await fs.writeFile(path.join(reposDir, 'one/skill-forge.json'), manifest({ beta: '^0.2.0' }));
+  await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: reposDir });
+  assert.equal(await read(beta), `${SKILL_B}Beta two.\n`);
+  state = await readStateFile(homeDir);
+  assert.equal(state.versions['skill:beta'], '0.2.0');
+});
+
+test('a refresh keeps an installed repo skill whose range the new main no longer satisfies', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({ beta: '^0.1.0' }) });
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: '', SKF_REPOS_DIR: reposDir });
+  const main = await movedMain(mirror); // beta is 0.2.0 there, outside ^0.1.0
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: reposDir });
+  assert.match(stdout, /done: refreshed/);
+  assert.equal(await read(path.join(homeDir, '.claude/skills/beta/SKILL.md')), SKILL_B);
+  const state = await readStateFile(homeDir);
+  assert.equal(state.versions['skill:beta'], '0.1.0');
+  assert.deepEqual(state.skillSources.beta, ['one']);
+  assert.equal(state.skipped.beta.reason, 'range', 'doctor still reports the range');
+});
+
+test('an edited rules file is kept and the rules keep their recorded version', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const rules = path.join(homeDir, '.claude/rules/skill-forge.md');
+  await fs.appendFile(rules, 'my rule\n');
+  const main = await movedMain(mirror);
+  await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git });
+  assert.match(await read(rules), /my rule\n$/);
+  const state = await readStateFile(homeDir);
+  assert.equal(state.versions['rules:cloud'], '0.1.0');
+  assert.deepEqual(state.refresh.kept, ['rules/skill-forge.md']);
+});
+
+test('settings.json edge cases: an unparsable file is left alone, an empty one is {}, and SKF_REFRESH=0 never rewrites a file without our hook', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const settingsFile = path.join(homeDir, '.claude/settings.json');
+  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9' };
+  await install(mirror, homeDir, DECL); // records a state
+  await fs.writeFile(settingsFile, '{not json');
+  assert.match(await install(mirror, homeDir, https), /FAILED refresh hook/);
+  assert.equal(await read(settingsFile), '{not json');
+  await fs.writeFile(settingsFile, '');
+  await install(mirror, homeDir, https);
+  assert.equal(JSON.parse(await read(settingsFile)).hooks.SessionStart.length, 1, 'an empty file is an empty settings object');
+  await fs.rm(settingsFile);
+  const mine = '{"hooks":{"SessionStart":[]},"model":"x"}';
+  await fs.writeFile(settingsFile, mine);
+  const out = await install(mirror, homeDir, { ...https, SKF_REFRESH: '0' });
+  assert.doesNotMatch(out, /refresh hook removed/);
+  assert.equal(await read(settingsFile), mine, 'byte for byte');
+
+  // A stricter mode on an existing file is kept.
+  await fs.writeFile(settingsFile, '{}');
+  await fs.chmod(settingsFile, 0o600);
+  await install(mirror, homeDir, https);
+  assert.equal((await fs.stat(settingsFile)).mode & 0o777, 0o600);
+
+  // Ours the only hook in a file we created: removal restores an empty object.
+  await fs.rm(settingsFile);
+  await install(mirror, homeDir, https);
+  const ours = await read(settingsFile);
+  await install(mirror, homeDir, https);
+  assert.equal(await read(settingsFile), ours, 'a second install leaves the file byte-identical');
+  await install(mirror, homeDir, { ...https, SKF_REFRESH: '0' });
+  assert.deepEqual(JSON.parse(await read(settingsFile)), {});
+});
+
+test('the git URL never carries credentials: SKF_REGISTRY_GIT with userinfo writes no hook and fails a refresh', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const out = await install(mirror, homeDir, { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_REGISTRY_GIT: 'https://user:secret@example.invalid/r' });
+  assert.match(out, /refresh hook not written/);
+  assert.equal(await exists(path.join(homeDir, '.claude/settings.json')), false);
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: 'https://user:secret@example.invalid/r' }, ['--hook']);
+  assert.doesNotMatch(stdout, /secret/);
+  assert.doesNotMatch(await read(path.join(homeDir, '.claude/skill-forge/state.json')), /secret/);
+});
+
+const hasOpenssl = await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', '/dev/null', '-out', '/dev/null', '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1']).then(() => true, () => false);
+
+test('the refresh hook command, run as Claude Code runs it: downloads skf-cloud at main, refreshes, and fails open', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
+  const tlsDir = await tempDir('skf-cloud-tls-');
+  const [key, cert] = [path.join(tlsDir, 'key.pem'), path.join(tlsDir, 'cert.pem')];
+  await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1']);
+  const mirror = await registryMirror();
+  const main = await movedMain(mirror);
+  let serve = true;
+  const https = await import('node:https');
+  const server = https.createServer({ key: await fs.readFile(key), cert: await fs.readFile(cert) }, async (req, res) => {
+    const body = serve ? await fs.readFile(path.join(mirror.base, decodeURIComponent(req.url))).catch(() => null) : null;
+    res.writeHead(body === null ? 404 : 200);
+    res.end(body ?? '');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `https://127.0.0.1:${server.address().port}`;
+  try {
+    const homeDir = await tempDir('skf-cloud-home-');
+    const env = { ...process.env, HOME: homeDir, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', SKF_REPOS_DIR: path.join(homeDir, 'no-repos') };
+    for (const name of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy']) delete env[name];
+    await install(mirror, homeDir, { ...DECL, SKF_BASE: url, SKF_REGISTRY_GIT: main.git, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', HTTPS_PROXY: undefined, https_proxy: undefined });
+    assert.equal((await readStateFile(homeDir)).ref, REF);
+    const command = JSON.parse(await read(path.join(homeDir, '.claude/settings.json'))).hooks.SessionStart[0].hooks[0].command;
+    const hook = () => run('bash', ['-c', command], { env, cwd: homeDir });
+
+    const first = JSON.parse((await hook()).stdout);
+    assert.match(first.systemMessage, /refreshed aaaaaaa -> /);
+    assert.equal(first.hookSpecificOutput.reloadSkills, true);
+    assert.ok(await exists(path.join(homeDir, `.claude/skill-forge/cache/skf-cloud-${main.next}.mjs`)), 'the script at main is cached');
+    assert.equal((await readStateFile(homeDir)).ref, main.next);
+    assert.match(await read(path.join(homeDir, '.claude/skill-forge/skf-cloud.mjs')), /\/\/ main's copy\n$/);
+    assert.equal((await hook()).stdout, '', 'already current: silent');
+
+    // Main moves to a commit the server does not have: one notice, exit 0, nothing changed.
+    serve = false;
+    const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+    await run('git', ['-C', main.git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'again'], { env: gitEnv });
+    const failed = JSON.parse((await hook()).stdout);
+    // A bootstrap failure (before the script runs) is the notice alone; the state keeps the last refresh.
+    assert.equal((await readStateFile(homeDir)).refresh.result, 'current');
+    assert.match(failed.systemMessage, /could not refresh, so this thread runs on the setup snapshot \(HTTP 404\)/);
+    assert.equal((await readStateFile(homeDir)).ref, main.next);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('a silent server: the refresh gives up within its deadline and the hook refuses a script without the refresh mode', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
+  const tlsDir = await tempDir('skf-cloud-tls-');
+  const [key, cert] = [path.join(tlsDir, 'key.pem'), path.join(tlsDir, 'cert.pem')];
+  await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1']);
+  const mirror = await registryMirror();
+  const main = await movedMain(mirror);
+  let mode = 'silent';
+  const https = await import('node:https');
+  const server = https.createServer({ key: await fs.readFile(key), cert: await fs.readFile(cert) }, async (req, res) => {
+    if (mode === 'silent') return; // never answers
+    if (req.url.endsWith('/bin/skf-cloud.mjs')) return res.end('console.log("not json, and no refresh mode")\n');
+    const body = await fs.readFile(path.join(mirror.base, decodeURIComponent(req.url))).catch(() => null);
+    res.writeHead(body === null ? 404 : 200);
+    res.end(body ?? '');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `https://127.0.0.1:${server.address().port}`;
+  try {
+    const homeDir = await tempDir('skf-cloud-home-');
+    const env = { ...process.env, HOME: homeDir, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', SKF_REPOS_DIR: path.join(homeDir, 'no-repos') };
+    for (const name of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy']) delete env[name];
+    await install(mirror, homeDir, DECL);
+    const started = Date.now();
+    const { stdout } = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: { ...env, SKF_BASE: url, SKF_REGISTRY_GIT: main.git, SKF_DEADLINE_MS: '500' } });
+    assert.ok(Date.now() - started < 5000, 'gives up within the deadline');
+    assert.match(JSON.parse(stdout).systemMessage, /could not refresh/);
+    assert.equal((await readStateFile(homeDir)).ref, REF);
+
+    // The hook: main's script lacks the refresh mode, so it is never run, and its output never reaches the thread.
+    mode = 'serve';
+    await install(mirror, homeDir, { ...DECL, SKF_BASE: url, SKF_REGISTRY_GIT: main.git, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', HTTPS_PROXY: undefined, https_proxy: undefined });
+    const command = JSON.parse(await read(path.join(homeDir, '.claude/settings.json'))).hooks.SessionStart[0].hooks[0].command;
+    const hooked = await run('bash', ['-c', command], { env, cwd: homeDir });
+    assert.deepEqual(JSON.parse(hooked.stdout), { systemMessage: 'skill-forge: could not refresh, so this thread runs on the setup snapshot (main has no refresh mode)' });
+    assert.equal(await exists(path.join(homeDir, `.claude/skill-forge/cache/skf-cloud-${main.next}.mjs`)), false);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

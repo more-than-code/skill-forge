@@ -363,7 +363,7 @@ cat > /tmp/skf-project-rules.md <<'SKF_EOF'
 <Project rules threads need; optional, drop these lines and SKF_PROJECT_RULES_FILE if empty>
 SKF_EOF
 # Follow Skill Forge's main: resolved to a commit each time the environment is built.
-SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | cut -f1)
+SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | awk '$2=="refs/heads/main"{print $1}')
 [ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha>   # fallback if GitHub is unreachable
 export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
 export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
@@ -375,9 +375,12 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
 - `SKF_REF` follows `main` by default: the `ls-remote` line resolves it to a full commit sha
   at every environment build, and `skf-cloud.mjs` receives and records that sha. A change
   merged to `main` reaches every Project at its next environment rebuild (a setup-script save,
-  or about every 7 days); running threads keep the commit they were built with. To roll one
-  Project back, replace the `ls-remote` and fallback lines with a fixed known-good
-  `SKF_REF=<40-char commit sha>` and save the script. Never set `SKF_REF` to a branch name.
+  or about every 7 days), and, once that rebuild has the refresh hook (below), every new
+  thread at its start. The `awk` keeps only the exact `refs/heads/main` line: `ls-remote`
+  also matches branches named `<x>/refs/heads/main`. To roll one Project back, replace the
+  `ls-remote` and fallback lines with a fixed known-good `SKF_REF=<40-char commit sha>`, add
+  `export SKF_REFRESH=0` (without it the refresh hook moves every thread back to `main`),
+  and save the script. Never set `SKF_REF` to a branch name.
 - `install` reads `registry.json` and `registry-lock.json` at `SKF_REF`, downloads the declared
   variant (rendered into `~/.claude/rules/skill-forge.md`), subagent set (`~/.claude/agents/`)
   and skills (`~/.claude/skills/<name>/`), checks every file against the lock, and writes only
@@ -414,6 +417,22 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   `SKF_SKILLS`. Any other non-empty value of `SKF_DEFAULT_SKILLS` is ignored, and the setup log
   says so. `SKF_SKILLS` is only for other environment extras, such as process skills no
   repository declares; leave it out when there are none.
+- Thread-start refresh (`docs/THREAD-REFRESH.md`): a thread starts from the environment's
+  cached snapshot, which can be days behind `main`. After a recorded install, `install`
+  writes a user-level SessionStart hook into `~/.claude/settings.json` (merged with any other
+  settings) that resolves `main` with `git ls-remote`, fetches `skf-cloud.mjs` at that commit
+  and runs `install --refresh --hook`: the recorded declaration again at `main`, per package
+  (a package that fails to fetch keeps its old copy; an unreadable registry changes nothing),
+  replacing only files nobody edited (an edited skill is kept whole), keeping repo skills
+  while no repo declaring them is cloned, with a short notice and a skill reload when a
+  version changed and silence otherwise. It
+  always lets the thread start. A failure inside the refresh is recorded in `state.json`
+  `refresh` and `~/skf-setup.log` (doctor: `D-refresh-failed`); a failure before the script
+  runs (main unreadable, the download) shows only the thread-start notice. Run it by hand
+  with `node ~/.claude/skill-forge/skf-cloud.mjs install --refresh`. `SKF_REFRESH=0` leaves
+  the hook out and removes one an earlier setup wrote; a local-path `SKF_BASE` gets no hook.
+  `SKF_REGISTRY_GIT` (default the public repository) is the registry's git URL; it must be a
+  plain https URL or absolute path without credentials.
 - `install --top-up [--repos-dir <dir>]` (default `SKF_REPOS_DIR`, then `/home/user`, like
   `doctor`) runs inside a thread when a repository declared a skill
   after the environment snapshot was built (it is rebuilt when the setup script changes or
@@ -469,7 +488,7 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   session's failing or unused connectors to the owner in one note. Unpinned remote code,
   machine-specific lines, tracked personal files, a missing PR base branch and missing Project instructions are issues, so they fail `--check`; with exactly one repo, missing Project instructions or a missing PR base in them are a note asking the agent to confirm the repo's own instructions name the base. It also reports when the
   environment's `SKF_REF` is behind the registry's
-  `main` (`--offline` skips that; with the default block, re-saving the setup script fixes it), and
+  `main` (`--offline` skips that; with the refresh hook the next thread start fixes it, otherwise with the default block re-saving the setup script does), and
   lists the registry skills at `SKF_REF` that nothing installs and no repo declares, keeps
   locally or commits, as a prompt for the thread's agent to match against the repos' stacks
   and propose in a PR (`D-skill-suggest`; `--offline` skips it, a failed registry read is a
@@ -485,7 +504,8 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   new thread. Upload it once as a claude.ai account skill so new Projects have it before any
   setup exists.
 - Changes reach new threads only: a changed setup script rebuilds the environment's snapshot
-  (picking up the current `main`), and repository files load from each repo's default branch.
+  (picking up the current `main`), the refresh hook moves each new thread to the current
+  `main`, and repository files load from each repo's default branch.
 
 Run the test suite:
 

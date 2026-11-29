@@ -124,8 +124,8 @@ The steward's facts section gets one line: threads refresh at start via the home
 
 - **Extend `ensure --hook` with a home mode.** One hook command would cover both. But
   `ensure` writes into a repository's `.claude/skills` and is built for local machines,
-  whereas `install` already owns `~/.claude` and its file hashes. (Pending Joe's pick on
-  the decision card.)
+  whereas `install` already owns `~/.claude` and its file hashes. Joe picked `install --refresh`
+  on 2026-11-29.
 - **Ask before updating.** A SessionStart hook cannot ask a question; it can only print a
   notice or add context for the agent. Updating only untouched files, and keeping edited
   ones with a notice, gives the same safety without asking.

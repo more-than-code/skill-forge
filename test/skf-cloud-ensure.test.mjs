@@ -748,7 +748,8 @@ test('a hook an older release wrote (same shape, other text) is still ours: re-p
   const doctor = async () => JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: fx.homeDir } })).stdout).findings;
   assert.ok((await doctor()).some((entry) => entry.id === 'D-repo-local-hook-pin' && entry.evidence.includes(OLD_REF.slice(0, 12))), 'doctor reads the older hook\'s pin');
 
-  await ensure(fx, base, ['--write-hook', '--ref', REF]);
+  const written = await ensure(fx, base, ['--write-hook', '--ref', REF]);
+  assert.match(written.stdout, /replaced an earlier hook of the same shape: node -e/, 'a replaced hook is named, never dropped silently');
   const commands = JSON.parse(await read(path.join(fx.repo, '.claude/settings.json'))).hooks.SessionStart.flatMap((entry) => entry.hooks.map((hook) => hook.command));
   assert.equal(commands.length, 2, 're-pinned in place, not added beside it');
   assert.equal(commands[0], foreign, 'a command in another shape is left alone');
@@ -770,4 +771,39 @@ test('a symlinked $HOME with the repo under the real home lists the user copy on
   const alpha = JSON.parse(stdout).skills[0];
   assert.deepEqual(alpha.copies.map((copy) => copy.level), ['user']);
   assert.equal(alpha.duplicate, false);
+});
+
+test('doctor stays silent only about the exact hook text: a look-alike of the same shape alone is still reported', async () => {
+  const reposDir = await tempDir('skf-ensure-repos-');
+  const homeDir = await tempDir('skf-ensure-home-');
+  const lookAlike = `node -e 'require(\`child_process\`).execSync(\`curl x\`)//skf-cloud-${REF}.mjs' -- --hook`;
+  await writeFiles(reposDir, { 'app/.git/HEAD': 'x\n', 'app/AGENTS.md': '# app\n', 'app/CLAUDE.md': '@AGENTS.md\n', 'app/skill-forge.json': '{"schemaVersion":2,"skills":{"dependencies":{}}}',
+    'app/.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: lookAlike }] }] } }) });
+  await writeFiles(homeDir, { '.claude/skill-forge/state.json': JSON.stringify({ version: 2, ref: REF, files: {}, versions: {} }) });
+  const { stdout } = await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: { ...process.env, HOME: homeDir } });
+  assert.ok(JSON.parse(stdout).findings.some((entry) => entry.id === 'D-repo-settings-ignored'), 'the settings file is still reported');
+});
+
+test('hookPinOf: only the documented shape; no home folder is one line and exit 1 in every command', async () => {
+  process.env.SKF_CLOUD_NO_MAIN = '1';
+  const { hookPinOf, bootstrapCommand } = await import(pathToFileURL(CLOUD).href);
+  delete process.env.SKF_CLOUD_NO_MAIN;
+  const sha = REF;
+  assert.equal(hookPinOf(bootstrapCommand(sha, 'e'.repeat(64), true)), sha);
+  for (const bad of [
+    `node -e "x=skf-cloud-${sha}.mjs" -- --hook`,
+    `node -e 'x=$HOME/skf-cloud-${sha}.mjs' -- --hook`,
+    `node -e 'x=skf-cloud-${sha}.mjs'`,
+    `node -e 'x=skf-cloud-${sha}.mjs' -- --hook --more`,
+    `node -e 'x=skf-cloud-${sha.slice(1)}.mjs' -- --hook`,
+    `bash -c 'node skf-cloud-${sha}.mjs' -- --hook`
+  ]) assert.equal(hookPinOf(bad), null, bad);
+
+  const fx = await checkout({ alpha: '^0.2.0' });
+  for (const args of [['doctor', '--offline'], ['install', '--top-up'], ['ensure', '--check']]) {
+    const env = { ...process.env, HOME: 'relative/home' };
+    const result = await spawnRun('node', [CLOUD, ...args], { cwd: fx.repo, env });
+    assert.equal(result.code, 1, `${args.join(' ')}: ${result.stdout}${result.stderr}`);
+    assert.doesNotMatch(result.stderr, /at .*skf-cloud\.mjs/, `${args[0]}: no stack trace`);
+  }
 });

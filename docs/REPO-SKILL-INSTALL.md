@@ -431,10 +431,13 @@ Follow-ups, 2026-11-29 (DD `DEF-20261129-skf-cloud-ensure-five-low-follow-ups-fr
 - **The hook's shape is the contract, not its text.** Doctor and `--write-hook` recognise our hook
   by its shape: one single-quoted `node -e` program with no quotes or `$` inside, naming
   `skf-cloud-<sha>.mjs`, run with `-- --hook`. A later release may change the program inside,
-  and hooks written by older releases stay recognised and are re-pinned in place. Commands of
-  another shape that mention the file are left alone.
+  and hooks written by older releases stay recognised and are re-pinned in place (`--write-hook`
+  names each hook it replaces). Commands of another shape that mention the file are left alone.
+  Doctor stays silent about a hook-only settings file only when the hook is exactly this
+  release's text: the shape is easy to imitate around other code, so a look-alike, or an older
+  release's hook, is still reported as an ignored settings file.
 - The home folder falls back to `$HOME` when `os.homedir()` is empty, and an empty or relative
-  result is an error, never a path under the working directory.
+  result is an error (one line, exit 1, in every command), never a path under the working directory.
 - Discovery compares real paths, so a symlinked `$HOME` with the repo under the real home lists
   the user copy once.
 - The install core's owned-file check uses the same case-aware `isUnder` as the rest, and the

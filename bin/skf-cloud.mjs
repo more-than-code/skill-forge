@@ -80,9 +80,15 @@ const hashBytes = (bytes) => `sha256-${crypto.createHash('sha256').update(bytes)
 const withoutManagedBlocks = (text) => text.replace(MANAGED_BLOCK, '');
 // Claude Code and the bootstrap one-liner both use os.homedir() ($HOME on POSIX, the profile folder on Windows).
 const home = () => {
-  const dir = os.homedir() || process.env.HOME;
+  let dir = '';
+  try {
+    dir = os.homedir();
+  } catch {
+    // No HOME and no passwd entry: fall through to the check below.
+  }
+  dir ||= process.env.HOME;
   // Never a relative path: an empty home would put .claude under the working directory.
-  if (!dir || !path.isAbsolute(dir)) throw new Error('no home folder (os.homedir() and HOME are empty)');
+  if (!dir || !path.isAbsolute(dir)) throw Object.assign(new Error('skf-cloud: no home folder (os.homedir() and HOME give no absolute path)'), { code: 'SKF_NO_HOME' });
   return dir;
 };
 // Windows and macOS file systems are case-insensitive by default, so paths compare case-folded there.
@@ -689,8 +695,17 @@ const HOOK_PIN = /skf-cloud-([0-9a-f]{40})\.mjs/;
 // inside, naming the cached script, run with `-- --hook`. Matching the shape, not today's exact text, keeps
 // hooks written by an older release recognised after the bootstrap text changes.
 const HOOK_SHAPE = /^node -e '([^'"$]*)' -- --hook$/;
-/** The pinned sha of a hook command --write-hook wrote (by any release), or null. */
+/** The pinned sha of a hook command with that shape (written by any release), or null. */
 const hookPinOf = (command) => HOOK_PIN.exec(HOOK_SHAPE.exec(String(command ?? ''))?.[1] ?? '')?.[1] ?? null;
+/**
+ * Whether a command is exactly what this release's --write-hook writes. The shape alone is easy to imitate
+ * around other code, so only an exact match is trusted enough for doctor to stay silent about a settings file.
+ */
+const isExactHook = (command) => {
+  const ref = hookPinOf(command);
+  const hash = /===`([0-9a-f]{64})`/.exec(String(command))?.[1];
+  return Boolean(ref && hash && command === bootstrapCommand(ref, hash, true));
+};
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
 /** The version a range starts at ("^0.2.0" -> "0.2.0"); null for a malformed range. */
@@ -778,7 +793,7 @@ function findCopies(name, startDir, repoRoot) {
   const realUser = realPath(user);
   for (let dir = path.resolve(startDir); ; dir = path.dirname(dir)) {
     const root = path.join(dir, '.claude');
-    if (!samePath(realPath(root), realUser) && isFile(path.join(root, 'skills', name, 'SKILL.md'))) {
+    if (isFile(path.join(root, 'skills', name, 'SKILL.md')) && !samePath(realPath(root), realUser)) {
       const inside = samePath(dir, repoRoot) || isUnder(dir, repoRoot);
       copies.push({ level: inside ? 'repo' : 'parent', dir, root });
     }
@@ -970,13 +985,14 @@ function writeHook(repoRoot, ref, hash) {
   const hooks = current.hooks ?? {};
   if (hooks.SessionStart !== undefined && !Array.isArray(hooks.SessionStart)) throw new Error(`${file} has a "hooks.SessionStart" value that is not a list`);
   const ours = (hook) => hookPinOf(hook?.command) !== null;
+  const replaced = (hooks.SessionStart ?? []).flatMap((entry) => (Array.isArray(entry?.hooks) ? entry.hooks : [])).filter(ours).map((hook) => String(hook.command));
   // Only our hook leaves an entry; an entry left empty goes.
   const kept = (hooks.SessionStart ?? []).map((entry) => (Array.isArray(entry?.hooks) ? { ...entry, hooks: entry.hooks.filter((hook) => !ours(hook)) } : entry))
     .filter((entry) => !Array.isArray(entry?.hooks) || entry.hooks.length > 0);
   const entry = { matcher: 'startup|resume', hooks: [{ type: 'command', command: bootstrapCommand(ref, hash, true), timeout: 120 }] };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   writeAtomic(file, `${JSON.stringify({ ...current, hooks: { ...hooks, SessionStart: [...kept, entry] } }, null, 2)}\n`);
-  return file;
+  return { file, replaced };
 }
 
 /** The sha this script was cached at, from its own file name (skf-cloud-<sha>.mjs), or null. */
@@ -1064,7 +1080,9 @@ async function runEnsure(args) {
       }
       const script = await fetchBytes(process.env.SKF_BASE || DEFAULT_BASE, ref, 'bin/skf-cloud.mjs', AbortSignal.timeout(INSTALL_DEADLINE_MS));
       const hash = crypto.createHash('sha256').update(script).digest('hex');
-      const file = writeHook(repoRoot, ref, hash);
+      const { file, replaced } = writeHook(repoRoot, ref, hash);
+      // Say what was taken out, so a look-alike hook is never dropped silently.
+      for (const command of replaced) if (command !== bootstrapCommand(ref, hash, true)) out.push(`replaced an earlier hook of the same shape: ${quote(command)}`);
       out.push(`wrote the SessionStart hook to ${file}, pinned to ${ref}`,
         'For the repo\'s AGENTS.md, these lines (paste them as they are):',
         `Skills: this repo declares skills in \`${MANIFEST_NAME}\`. In a local session, use the \`${STEWARD}\` skill to check they are installed; if that skill is missing, first run this from the repo root:`,
@@ -1766,7 +1784,7 @@ function ignoredSettings(dir) {
 
 /**
  * The sha the repo's ensure hook is pinned to, or null. With `only`, null unless the settings
- * hold nothing else (no other key, no other hook).
+ * hold nothing else (no other key, no other hook) and the hook is exactly this release's text.
  */
 function localHookPin(settings, only = false) {
   const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -1775,7 +1793,7 @@ function localHookPin(settings, only = false) {
   const commands = entries.flatMap((entry) => (Array.isArray(entry?.hooks) ? entry.hooks : [])).map((hook) => String(hook?.command ?? ''));
   const pins = commands.map(hookPinOf).filter(Boolean);
   if (pins.length === 0) return null;
-  if (only && (Object.keys(settings).length !== 1 || Object.keys(settings.hooks).length !== 1 || pins.length !== commands.length)) return null;
+  if (only && (Object.keys(settings).length !== 1 || Object.keys(settings.hooks).length !== 1 || !commands.every(isExactHook))) return null;
   return pins[0];
 }
 
@@ -2143,19 +2161,26 @@ async function runDoctor(args) {
 
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { bootstrapCommand, isUnder, samePath };
+export { bootstrapCommand, hookPinOf, isUnder, samePath };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
-if (command === '--imported') {
-  // Imported by a test: run nothing.
-} else if (command === 'install' && rest.includes('--top-up')) {
-  await runTopUp(rest);
-} else if (command === 'install') {
-  await runInstall();
-} else if (command === 'ensure') {
-  await runEnsure(rest);
-} else if (command === 'doctor') {
-  await runDoctor(rest);
-} else {
-  process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--offline] [--json] [--check]\n');
-  process.exitCode = 2;
+try {
+  if (command === '--imported') {
+    // Imported by a test: run nothing.
+  } else if (command === 'install' && rest.includes('--top-up')) {
+    await runTopUp(rest);
+  } else if (command === 'install') {
+    await runInstall();
+  } else if (command === 'ensure') {
+    await runEnsure(rest);
+  } else if (command === 'doctor') {
+    await runDoctor(rest);
+  } else {
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--offline] [--json] [--check]\n');
+    process.exitCode = 2;
+  }
+} catch (error) {
+  // One line, no stack trace, for the one error every command can hit before its own handling.
+  if (error?.code !== 'SKF_NO_HOME') throw error;
+  process.stderr.write(`${error.message}\n`);
+  process.exitCode = 1;
 }

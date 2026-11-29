@@ -418,13 +418,13 @@
     },
     "inventory/skills/review-checklist": {
       "name": "review-checklist",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-rUQDt3koeDSl0EUdha7jX4tSLPLxxVXnUWPcigDFrCU=",
+      "integrity": "sha256-vTSnFSR5dk/lzateRe24c7qBmlaerzjeR5NwX5NUO8A=",
       "files": {
-        "SKILL.md": "sha256-yiPiWkWQVSi/XPXdtng0YT9cZRdaMjyOk7ZRvM4oNqk="
+        "SKILL.md": "sha256-+VqAkyC6am88n3SQNRTZhtcNvucL2Dk1N3E6czFltuM="
       }
     },
     "inventory/skills/role-end-user": {
@@ -604,9 +604,9 @@
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-BO+S6YYu9m4dJE+2gMul/VPHsJbPH8nLm3r5T+kw4nM=",
+      "integrity": "sha256-gWGj8TM6nEXQEPtb4mY1JytWyRQoRdetshG+FyizBn4=",
       "files": {
-        "core.md": "sha256-TM+RCSpc9Pg9uBGdWOzL9GZ7xThYuRqC7bk2iEG88MU="
+        "core.md": "sha256-JRK1gMRCfEJuWR0ACkeiFlVpJsCm/RwYFLevjHhmz6s="
       },
       "sourceOnly": true
     },
@@ -751,21 +751,21 @@
     },
     "instructions:full": {
       "name": "full",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "type": "instructions",
-      "integrity": "sha256-EFcB1nztQKeJ+BLJ8Zas3clBwrqi+4zAxFpnAD/F6m4=",
+      "integrity": "sha256-KUUOYuYp0x87a9h5hHUQ/3VIH0stQpBYZ+2kA7k8r0k=",
       "files": {
-        "AGENTS.md": "sha256-iCqTA/r7aDX5qf5/rq8ygWkTzbYnMTNs3V2wamX2mH0=",
+        "AGENTS.md": "sha256-/XPThpGZHrgc3TWv+T1cay81t9WC+FWd94MR65zo+iU=",
         "CLAUDE.md": "sha256-kSbNXa6J3kiZ1heAdQE8WFNWO6HEkJlEmcV/JA2RQfI="
       }
     },
     "instructions:cloud": {
       "name": "cloud",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "type": "instructions",
-      "integrity": "sha256-lgOMK4re4vNtxJB45d+oeX0p8QSFLW6rSEvVF3Nh1GU=",
+      "integrity": "sha256-StQR2U8X1UPkFBtfmQnmBmRgSPoFdHKFOoEoH3FYQCc=",
       "files": {
-        "AGENTS.md": "sha256-AmQGh/c3cOabG2UrBoIixiI/hQxZeT4PGv5DLKUsH6Y=",
+        "AGENTS.md": "sha256-TYMM1uctjD4jyzfrhG/+OUQpQ4RXzbRh+XmWDnRiuD0=",
         "CLAUDE.md": "sha256-n+BCpqmGhu0T5tYS/UcnllCmAe1fzUaXgyF2EQvY3zc="
       }
     }

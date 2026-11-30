@@ -691,14 +691,14 @@
     },
     "inventory/skills/research-synthesis": {
       "name": "research-synthesis",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-FdxkGzqBKA0wF7lOqjyC5s+FCvQiG1eAv8W7HBSnzjg=",
+      "integrity": "sha256-9HenLVQ5YzzXHy3kact9IDW+hPx5aJoPgSIYT37iipw=",
       "files": {
         "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
-        "SKILL.md": "sha256-QEZ5Yt/dyxidHV9HBlzjP3qUk+v5IKH8P2SbnWHUQA0="
+        "SKILL.md": "sha256-6YlhCOoXukNV9VOPSx0c+oEHkfy0qmCEGIOecrQoDfk="
       }
     },
     "inventory/skills/review-checklist": {

@@ -913,7 +913,7 @@
     {
       "type": "skill",
       "name": "research-synthesis",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/research-synthesis",
       "installable": true,

@@ -30,8 +30,9 @@ note which files were changed, and list it here.
   statistical-analysis, validate-data. Each folder under inventory/skills/
   keeps the upstream LICENSE. Files changed by Skill Forge carry a
   "Modified by Skill Forge" note (the pointer to the plugin's CONNECTORS.md,
-  which is not copied, is replaced by a one-line note); registry.json marks
-  them "modified": true.
+  which is not copied, is replaced by a one-line note; research-synthesis
+  also drops its pointer to user-research, which is not carried); registry.json
+  marks them "modified": true.
 
 - Anthropic claude-plugins-official
   (https://github.com/anthropics/claude-plugins-official, first imported at

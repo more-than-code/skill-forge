@@ -3,13 +3,13 @@ name: research-synthesis
 description: Synthesize user research into themes, insights, and recommendations. Use when you have interview transcripts, survey results, usability test notes, support tickets, or NPS responses that need to be distilled into patterns, user segments, and prioritized next steps.
 argument-hint: "<research data, transcripts, or survey results>"
 ---
-<!-- Modified by Skill Forge from anthropics/knowledge-work-plugins@5e504ae (design/skills/research-synthesis): the CONNECTORS.md pointer, which is not copied, is replaced by a one-line note on ~~category placeholders. See NOTICE. -->
+<!-- Modified by Skill Forge from anthropics/knowledge-work-plugins@5e504ae (design/skills/research-synthesis): the CONNECTORS.md pointer, which is not copied, is replaced by a one-line note on ~~category placeholders, and the pointer to the user-research skill, which Skill Forge does not carry, is removed. See NOTICE. -->
 
 # /research-synthesis
 
 > `~~category` stands for whatever tool the user has connected in that category (for example `~~CRM` for any CRM with an MCP server). With none connected, ask the user or work from what they paste.
 
-Synthesize user research data into actionable insights. See the **user-research** skill for research methods, interview guides, and analysis frameworks.
+Synthesize user research data into actionable insights.
 
 ## Usage
 

@@ -25,7 +25,7 @@ note which files were changed, and list it here.
   from marketing/skills: brand-review, campaign-plan, competitive-brief,
   content-creation, email-sequence, performance-report, seo-audit; from
   design/skills: accessibility-review, design-critique, design-handoff,
-  design-system, research-synthesis, user-research, ux-copy; from data/skills:
+  design-system, research-synthesis, ux-copy; from data/skills:
   analyze, build-dashboard, data-visualization, explore-data, sql-queries,
   statistical-analysis, validate-data. Each folder under inventory/skills/
   keeps the upstream LICENSE. Files changed by Skill Forge carry a

@@ -45,7 +45,7 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      they are not installed in threads by design.
    - A closing instruction to the agent: "Tell the user these lines in your first reply only
      when a line other than Skills in use is present; otherwise mention them only if asked."
-     The wording follows Joe's choice on how often the line shows.
+     (Joe chose this on 2026-11-30: "Only when something's wrong or new".)
 2. Print it as `hookSpecificOutput.additionalContext` (with `hookEventName: "SessionStart"`,
    and `reloadSkills: true` as today when something changed). Keep `systemMessage` too, so
    CLI sessions still show the notice.

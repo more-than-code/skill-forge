@@ -510,13 +510,13 @@
     },
     "inventory/skills/landing-page": {
       "name": "landing-page",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-A63QSRMUZDqPHOKLUc3pE4vIMeMQTPBiaLzba2ViU20=",
+      "integrity": "sha256-zIuRz8WnZ4NnZZnRIrnrkVznlXqitX0BHAaq/b5BtU0=",
       "files": {
-        "SKILL.md": "sha256-HlAz2uXUZnOWryNGcZY8CzYaQf6gXQvij1tXYkRfgs0="
+        "SKILL.md": "sha256-VZOFzcTrl+WuY8YGr8Sav9WAw0v07zf+5IXHkyirYdk="
       }
     },
     "inventory/skills/llm-integration": {
@@ -896,15 +896,15 @@
     },
     "inventory/skills/ui-design-tokens": {
       "name": "ui-design-tokens",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-FHxaOxJdeTnwUVs+ByzDTclO2wD83TxA5FntfV6utmE=",
+      "integrity": "sha256-mxPKLTl80vZxKp40fl6XjT7yE62z2r2N8Vvs/Crb+q0=",
       "files": {
         "scripts/color.mjs": "sha256-L9tyIizFSsh5uURRXHRReqAtt7G+swjUP45g3uOhwag=",
         "scripts/tokens.mjs": "sha256-u7xi6wju81qR8TnI1sxFaksOBfp5jaQFd9lN7Fm+Fhk=",
-        "SKILL.md": "sha256-wnOTf2eiAZQj8qU6973wANVYxuj7ywI1chueh2euygQ=",
+        "SKILL.md": "sha256-IdaiEClBQbvAoLWL+11zvP7ifX7NYoYMC8r0luWxrjg=",
         "tokens.css": "sha256-ltie7yhlB6pqqYk16Q7dCqQBoOCHghnboRoiR5MHbQc=",
         "tokens.json": "sha256-UXtsAhzuBqdhcA6qzvWNkoIcstaVvhZ9tUExQmECpKk="
       }

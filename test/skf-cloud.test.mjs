@@ -1215,6 +1215,10 @@ test('doctor lists the installable registry skills nothing installs or declares 
   assert.ok(found[0].fix.endsWith(`Skills (name, range, description): beta ^0.1.0 ${mirror.base}/${REF}/inventory/skills/beta/SKILL.md; gamma ^0.2.0 ${mirror.base}/${REF}/inventory/skills/gamma/SKILL.md`));
   assert.match(found[0].fix, /skill-forge\.json skills\.dependencies/);
   assert.match(found[0].fix, /install --top-up/);
+  // Propose first: a declaration PR only for the skills the owner says yes to.
+  assert.match(found[0].fix, /evidence and a confidence \(high, medium or low\)/);
+  assert.match(found[0].fix, /Only for the skills the owner says yes to, open a PR/);
+  assert.doesNotMatch(found[0].fix, /Where it clearly applies, open a PR/);
 });
 
 test('a skill a repo declares, keeps locally or commits is not suggested; no candidates, no finding', async () => {

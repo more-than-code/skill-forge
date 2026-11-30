@@ -920,4 +920,9 @@ session ID.
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+Apache License 2.0 — see [LICENSE](./LICENSE) and [NOTICE](./NOTICE).
+Versions released before the switch on 2026-11-30 remain under the MIT License
+they were released with. Contributions are made under Apache 2.0 and signed off
+with the DCO; see [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+Skill Forge and its logo are not licensed under Apache 2.0.

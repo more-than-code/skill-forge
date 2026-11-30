@@ -93,7 +93,7 @@ Work the owner asks for in a thread gets a DD item before you start, so the cons
 1. Push the branch (or open the PR). Name the DD item id in the PR body.
 2. `submit_fix` with one item per repo changed: `{repo, branch}` or `{repo, pr_url}`, and a
    `summary` that can stand as the resolution. End the summary with a **Skills used** line
-   (see below).
+   (below).
 3. `partial: true` only when this PR is part of the fix and someone else does the rest; the
    defect then stays open after merge.
 4. DD pins the commit, runs the project's checks and its reviewer on a worker, and on a pass
@@ -106,7 +106,7 @@ place. Set it in the same call that resolves the item, never as a separate note 
 end that call's resolution text with one line.
 
 ```text
-Skills used: defect-drainer-workflow, coding-discipline, security-baseline
+Skills used: defect-drainer-workflow@0.2.0, coding-discipline@0.3.1, security-baseline@0.1.0
 ```
 
 | The item ends with | Put the line in |
@@ -116,9 +116,12 @@ Skills used: defect-drainer-workflow, coding-discipline, security-baseline
 | `update_defect` with `status: wontfix` | `reason` |
 
 - Name only the skills you actually loaded while working this item: each Skill tool call you
-  made (or, where the harness has no Skill tool, each SKILL.md you read), by its listed name,
-  without versions. Skills that were only listed as available, or loaded for other work before
-  this item, do not count. None: `Skills used: none`.
+  made (or, where the harness has no Skill tool, each SKILL.md you read), as `name@version`.
+  Skills that were only listed as available, or loaded for other work before this item, do
+  not count. None: `Skills used: none`.
+- Take the version from the session's installed-skills list (Skill Forge's thread-start
+  context, `skf-cloud doctor`, or the repo's `skill-forge.lock.json`). SKILL.md carries none.
+  Version unknown: give the bare name rather than guess.
 - If the resolving call has a skills-used field, fill it as well; the line stays for readers.
 
 ### Parked: Submitted, unverified

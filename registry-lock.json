@@ -295,9 +295,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-6VgQBxNWpDkZZ60HcKHEbrYMoxRGnBKlNCs/Q/iMavs=",
+      "integrity": "sha256-LWwf6KEDMUSJGDALQ1gbR1ibizZ/eLAGoSEWY67BleE=",
       "files": {
-        "SKILL.md": "sha256-atkz2jzSINb7ypXM8IMM/pd+KNb5b7PbHZLzgB7r5WA="
+        "SKILL.md": "sha256-LY8zeXypS4BhdO7kL8i23qYOdVgSxWMqZCXysYBgcD8="
       }
     },
     "inventory/skills/deployment-strategy": {

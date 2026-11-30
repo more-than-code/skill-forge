@@ -133,6 +133,9 @@ for every thread. If it exits non-zero, report the `FAILED` lines from `~/skf-se
 `D-skill-suggest` lists registry skills that nothing installs or declares; the diagnose.md checklist matches
 them to each repo's stack (`SD-skill-fit`). Open a PR adding only clear fits to that repo's
 `skill-forge.json` (in another Project's repo, tell the owner).
+When the project needs a skill the registry does not have, use skill-forge-import's discovery
+(its step 5). It searches the registry's trusted sources only, never the open web, and the owner
+picks what to import.
 
 `D-skill-range` has two causes. A repo wants a version the pinned `SKF_REF` does not have: the
 owner's fix, so draft a newer `SKF_REF`, or a PR that changes the repo's range. A name that is

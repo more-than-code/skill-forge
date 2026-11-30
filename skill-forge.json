@@ -12,7 +12,8 @@
       "skill-forge-project": "^0.6.0",
       "api-contracts": "^0.1.0",
       "migration-deprecation": "^0.1.0",
-      "review-checklist": "^0.1.0"
+      "review-checklist": "^0.1.0",
+      "skill-forge-import": "^0.1.0"
     },
     "shims": [
       "claude-code"

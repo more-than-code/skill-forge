@@ -35,6 +35,9 @@ Always pass **`--json`** and parse **stdout** even when the exit code is non-zer
 
 **Do not use this skill for:** managed agents, subagents, hooks, or top-level
 `registry.version` — those are still manual + `lock` + `validate`.
+For copying someone else's skill into the inventory (a plugin's skills, a public skills repo),
+use skill-forge-import: it adds the source, licence and NOTICE steps and then writes through this
+CLI.
 
 ## Hard rules
 

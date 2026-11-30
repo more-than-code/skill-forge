@@ -12,6 +12,11 @@
       "source": "github:anthropics/claude-plugins-official",
       "license": "Apache-2.0",
       "added": "2026-11-30"
+    },
+    {
+      "source": "github:aws/agent-toolkit-for-aws",
+      "license": "Apache-2.0",
+      "added": "2026-12-01"
     }
   ],
   "skills": [
@@ -440,7 +445,7 @@
     {
       "type": "skill",
       "name": "aws-toolkit-skills",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/aws-toolkit-skills",
       "installable": true,
@@ -448,7 +453,8 @@
         "aws",
         "skills",
         "skill-forge",
-        "workstation-only"
+        "workstation-only",
+        "retired"
       ]
     },
     {
@@ -1210,7 +1216,7 @@
     {
       "type": "skill",
       "name": "skill-forge-import",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/skill-forge-import",
       "installable": true,

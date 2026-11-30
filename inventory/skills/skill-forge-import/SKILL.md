@@ -112,8 +112,10 @@ The steward reads the project, talks with the owner and names the skills the pro
 each need:
 
 1. Search the inventory (step 1). A match only needs declaring.
-2. Then search the `trustedSources` repositories: list their `skills/*/SKILL.md` and match on
-   descriptions.
+2. Then search the `trustedSources` repositories: list every `SKILL.md` under their `skills/`
+   folder, at any depth (the AWS Agent Toolkit nests them, e.g.
+   `skills/specialized-skills/<group>/<name>/SKILL.md`), and match on descriptions. AWS skills
+   come from here; the retired `aws-toolkit-skills` skill is no longer the way.
 3. Propose a short list: each skill's source, licence, why it fits and any overlap. The owner
    ticks what to import, and steps 2–4 run on those.
 

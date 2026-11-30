@@ -97,9 +97,11 @@ Three layers are not on disk. Write what you received at start into a file and c
    lines (they can hold the owner's own setup) in a report or a tool call; without the tools, ask the owner to paste just the Skill Forge block. It
    checks the Skill Forge block, the exact `awk` match for main and that the fallback `SKF_REF`
    is 658baf1 or newer (`D-setup-script-*`). Name the environment id in the report: other environments of the same Project are not checked.
-3. Your own tool list: count tools per connector, and list connectors this Project's work never
-   uses (doctor's `D-connectors-unchecked` note). Report them to the owner as account choices
-   (switching one off affects all their chats).
+3. Your own tool and skill lists: count tools per connector, and list connectors and account
+   or plugin skills this Project's work never uses, each with a rough per-session cost in tokens
+   (doctor's `D-connectors-unchecked` note). Report them to the owner as account choices
+   (switching one off affects all their chats), or as skills to declare per project in
+   `skill-forge.json` instead.
 
 Then read [diagnose.md](diagnose.md) in this skill and work its checklist on doctor's report
 (`doctor --context <file> --json`, with `$DOCTOR` from above). It judges what doctor cannot:

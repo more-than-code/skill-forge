@@ -1105,6 +1105,7 @@ test('in a thread, doctor prompts for the Project instructions, the thread-limit
     assert.equal(byId(report, id).length, 1, `${id} once`);
   }
   assert.equal(byId(report, 'D-connectors-unchecked')[0].owner, 'owner-account');
+  assert.match(byId(report, 'D-connectors-unchecked')[0].fix, /plugin skills[\s\S]*about N tokens[\s\S]*skill-forge\.json/);
   assert.match(byId(report, 'D-context-unchecked')[0].fix, /mktemp.*--context <that file>/);
   assert.match(byId(report, 'D-repo-thread-limits')[0].evidence, /^one loads instructions/);
   assert.ok(report.findings.filter((entry) => /unchecked|thread-limits/.test(entry.id)).every((entry) => entry.severity === 'note'), 'prompts never fail --check');

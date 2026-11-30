@@ -3,15 +3,10 @@
   "registry": {
     "name": "skill-forge",
     "version": "1.4.0",
-    "commit": "61dc754cb94c47a572bd741a8939b06c44c2a944",
-    "lockIntegrity": "sha256-c2jXKuQM8d8+BZNS7pymPlsgEITltyjEwcWW5vw3Od8="
+    "commit": "a0338bf040c21be62c43b45c9a8d4416353e3be4",
+    "lockIntegrity": "sha256-aoo79vwk0IT81eLNeuW0v5X4kEy5e4FSRGt9qfk94t4="
   },
   "skills": {
-    "api-contracts": {
-      "version": "0.1.0",
-      "integrity": "sha256-49RjFOkIjO4LhrwrHrXWJbjZXGYh/zdk/Gi2Hpo4TqY=",
-      "source": "registry"
-    },
     "code-quality": {
       "version": "0.1.1",
       "integrity": "sha256-URPCJOroQR0mJlQPoOkRpTe0xtF/qps48iLkoTwKAEo=",
@@ -22,14 +17,14 @@
       "integrity": "sha256-gdKQGZZBFpIpUKb2PEOI1k7N/AK25K3XCZjOUzRdD7Q=",
       "source": "registry"
     },
+    "contract-change": {
+      "version": "0.1.0",
+      "integrity": "sha256-mcaa06exEtWbIMEXcy6wWgHNMCmffHPkvZfxHOgzP3Y=",
+      "source": "registry"
+    },
     "defect-drainer-workflow": {
       "version": "0.3.0",
       "integrity": "sha256-kgTsVs3SZVfbk5wrswVY5HAByQvkaQvyKwstcgxAPLg=",
-      "source": "registry"
-    },
-    "migration-deprecation": {
-      "version": "0.1.0",
-      "integrity": "sha256-Dp9FsMz9+8dqDt+F5ZKOJZ2T3uF9vzxYm7vSvcSfulk=",
       "source": "registry"
     },
     "podman-utilization": {

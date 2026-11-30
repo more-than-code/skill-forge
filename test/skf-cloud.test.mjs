@@ -2691,3 +2691,25 @@ test('install --top-up records a retired skill a repo declares after setup', asy
   assert.match(stdout, /\nadded: beta\n/);
   assert.deepEqual((await readStateFile(homeDir)).retired, ['beta']);
 });
+
+test('install with SKF_USAGE=1 records the choice and writes the usage hook; SKF_USAGE=0 removes only it; unset writes none', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const settingsFile = path.join(homeDir, '.claude/settings.json');
+  const usageGroups = async () => (JSON.parse(await read(settingsFile).catch(() => '{}')).hooks?.PreToolUse ?? [])
+    .filter((group) => group.hooks.some((hook) => hook.command.endsWith(' usage --hook')));
+
+  await install(mirror, homeDir, { ...DECL, SKF_USAGE: undefined });
+  assert.equal((await usageGroups()).length, 0);
+  assert.equal(JSON.parse(await read(path.join(homeDir, '.claude/skill-forge/state.json'))).usage, undefined);
+
+  assert.match(await install(mirror, homeDir, { ...DECL, SKF_USAGE: '1' }), /usage hook -> /);
+  assert.equal(JSON.parse(await read(path.join(homeDir, '.claude/skill-forge/state.json'))).usage, true);
+  assert.equal((await usageGroups()).length, 1);
+  await install(mirror, homeDir, { ...DECL, SKF_USAGE: '1' });
+  assert.equal((await usageGroups()).length, 1, 'a second install adds no second hook');
+
+  assert.match(await install(mirror, homeDir, { ...DECL, SKF_USAGE: '0' }), /usage hook removed from .* \(SKF_USAGE is off\)/);
+  assert.equal(JSON.parse(await read(path.join(homeDir, '.claude/skill-forge/state.json'))).usage, false);
+  assert.equal((await usageGroups()).length, 0);
+});

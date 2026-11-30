@@ -365,8 +365,9 @@ It writes nothing.
 
 Claude Project threads, and cloud sessions on the same environment, have no `skf`, no
 umbrella and no `~/.claude` of yours. They get Skill Forge from the Project's cloud
-environment instead: its setup script runs before every new thread starts, and whatever it
-writes to `~/.claude` loads in that thread. `bin/skf-cloud.mjs` is the one file that does
+environment instead: its setup script runs when the environment's snapshot is built, every
+new thread starts from that snapshot, and whatever the script wrote to `~/.claude` loads in
+that thread. `bin/skf-cloud.mjs` is the one file that does
 this. It uses Node built-ins only and is fetched from this public repository at a commit
 resolved from `main` when the environment is built, so a Project that only ever existed in
 claude.ai needs nothing else.
@@ -459,7 +460,9 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   after the environment snapshot was built (it is rebuilt when the setup script changes or
   about weekly): it adds the missing skills at the recorded `SKF_REF` and replaces or removes
   nothing. A skill added this way is usable in the same thread after a moment. It checks the disk, not only `state.json`: a repo-declared skill whose folder
-  was deleted counts as missing and is added again.
+  was deleted counts as missing and is added again. A folder of that name that Skill Forge
+  did not install is left as it is: the skill is not counted as added, the run exits 1 and
+  the failure is recorded until the folder is gone.
 - `ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook]`
   installs a repo's declared skills on **any machine** (a local Claude Code session on Windows,
   macOS or Linux, no `skf`, no symlinks), only when missing

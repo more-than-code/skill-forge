@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // skf-cloud.mjs: the dependency-free installer and doctor for Claude Project threads
-// (tasks/spec-project-thread-setup.md). Install reads a fixture registry through SKF_BASE, a
+// (README.md, "Claude Project threads"). Install reads a fixture registry through SKF_BASE, a
 // local mirror laid out as <base>/<ref>/<path>, exactly like raw.githubusercontent.com.
 
 const run = promisify(execFile);
@@ -566,7 +566,7 @@ test('doctor flags a repo line that forbids committing or pushing, which the clo
   assert.doesNotMatch((await report('No external workers.')).fix, /pointer/, 'the pointer hint only for a commit ban');
 });
 
-// --- Repo manifests drive skill installs (tasks/spec-manifest-skill-install.md) ---
+// --- Repo manifests drive skill installs (README.md, "Repositories declare skills") ---
 
 const manifest = (dependencies, extra = {}) => JSON.stringify({ schemaVersion: 2, skills: { dependencies, ...extra } });
 const readStateFile = async (homeDir) => JSON.parse(await read(path.join(homeDir, '.claude/skill-forge/state.json')));
@@ -2234,4 +2234,100 @@ test('a silent server: the refresh gives up within its deadline and the hook ref
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+// --- fixes from the 2026-11-30 installer and doctor review (DD 3e3b) ---
+
+test('the skills line names an SKF_SKILLS name that could not be installed, instead of the all-clear', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, { SKF_SKILLS: 'no-such-skill alpha' });
+  const git = path.join(homeDir, 'reg');
+  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  await run('git', ['init', '-q', '-b', 'main', git]);
+  await run('git', ['-C', git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'main'], { env: gitEnv });
+  const head = (await run('git', ['-C', git, 'rev-parse', 'HEAD'])).stdout.trim();
+  await fs.writeFile(path.join(homeDir, '.claude/skill-forge/state.json'), JSON.stringify({ ...(await readStateFile(homeDir)), ref: head }));
+  const context = async () => JSON.parse((await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: git }, ['--hook'])).stdout).hookSpecificOutput.additionalContext;
+  const first = await context();
+  assert.match(first, /\nSkills in use: environment: alpha 0\.1\.0, claude-project-steward 0\.1\.0\n/);
+  assert.match(first, /\nDeclared but not installed: no-such-skill \(skill no-such-skill \(unknown or not installable\)\)\n/);
+  assert.match(first, /tell the user in one or two sentences/);
+  assert.doesNotMatch(first, /Every declared skill is installed/);
+
+  // A SKILL.md that is a folder is not an installed skill.
+  const skillFile = path.join(homeDir, '.claude/skills/alpha/SKILL.md');
+  await fs.rm(skillFile);
+  await fs.mkdir(skillFile);
+  const second = await context();
+  assert.doesNotMatch(second, /Skills in use: [^\n]*alpha/);
+  assert.match(second, /\nDeclared but not installed: [^\n]*alpha \(not installed\)/);
+});
+
+test('doctor reports a recorded file that became a folder instead of crashing, one finding per package', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const noRepos = await tempDir('skf-cloud-repos-');
+  const claude = path.join(homeDir, '.claude');
+  await fs.rm(path.join(claude, 'skills/beta/SKILL.md'));
+  await fs.mkdir(path.join(claude, 'skills/beta/SKILL.md'));
+  await fs.appendFile(path.join(claude, 'skills/alpha/SKILL.md'), 'edited\n');
+  await fs.rm(path.join(claude, 'skills/alpha/EXAMPLES.md'));
+  await fs.appendFile(path.join(claude, 'agents/reviewer.md'), 'edited\n');
+  const report = await doctor(homeDir, noRepos);
+  const tampered = report.findings.filter((entry) => entry.id === 'D-setup-tampered').map((entry) => entry.evidence).sort();
+  assert.equal(tampered.length, 3, 'one finding per package, not per file');
+  assert.match(tampered[0], /^skill alpha: 2 file\(s\) changed or missing since install: .*EXAMPLES\.md \(missing\), .*SKILL\.md \(changed\)$/);
+  assert.match(tampered[1], /^skill beta: 1 file\(s\) changed or missing since install: .*SKILL\.md \(unreadable\)$/);
+  assert.match(tampered[2], /^subagents: 1 file\(s\) changed or missing since install: .*reviewer\.md \(changed\)$/);
+});
+
+test('install --top-up does not count a skill as added when a folder of that name is not ours', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({}) });
+  await install(mirror, homeDir, { SKF_REPOS_DIR: reposDir });
+  const mine = path.join(homeDir, '.claude/skills/alpha/SKILL.md');
+  await writeFiles(homeDir, { '.claude/skills/alpha/SKILL.md': 'my own alpha\n' });
+  await fs.writeFile(path.join(reposDir, 'one/skill-forge.json'), manifest({ alpha: '^0.1.0', beta: '^0.1.0' }));
+  const env = { ...process.env, HOME: homeDir, SKF_BASE: mirror.base, SKF_REPOS_DIR: reposDir };
+  const result = await run('node', [CLOUD, 'install', '--top-up'], { env }).catch((error) => error);
+  assert.equal(result.code, 1, 'something could not be added');
+  assert.match(result.stdout, /\nadded: beta\n/);
+  assert.equal(await read(mine), 'my own alpha\n');
+  const state = await readStateFile(homeDir);
+  assert.equal(state.skillSources.alpha, undefined);
+  assert.equal(state.versions['skill:alpha'], undefined);
+  assert.deepEqual(state.skillSources.beta, ['one']);
+  assert.ok(state.failed.some((entry) => /skills\/alpha\/SKILL\.md \(kept: not installed by skill-forge\)/.test(entry)));
+
+  // Once the folder is out of the way, the next top-up adds it and clears the failure.
+  await fs.rm(path.join(homeDir, '.claude/skills/alpha'), { recursive: true });
+  const again = await run('node', [CLOUD, 'install', '--top-up'], { env });
+  assert.match(again.stdout, /\nadded: alpha\n/);
+  assert.equal(await read(mine), SKILL_A);
+  assert.deepEqual((await readStateFile(homeDir)).failed, []);
+});
+
+test('a refresh ignores system clutter in a skill folder, and keeps a skill whose SKILL.md is gone and another file edited', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  await install(mirror, homeDir, DECL);
+  const claude = path.join(homeDir, '.claude');
+  // beta: clutter an operating system or an interpreter leaves behind, not an edit.
+  await writeFiles(claude, { 'skills/beta/.DS_Store': 'x', 'skills/beta/scripts/__pycache__/probe.cpython-312.pyc': 'x' });
+  // alpha: SKILL.md deleted and EXAMPLES.md edited.
+  await fs.rm(path.join(claude, 'skills/alpha/SKILL.md'));
+  await fs.appendFile(path.join(claude, 'skills/alpha/EXAMPLES.md'), 'my note\n');
+  const main = await movedMain(mirror);
+  await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git }, ['--hook']);
+  const state = await readStateFile(homeDir);
+  assert.equal(await read(path.join(claude, 'skills/beta/SKILL.md')), `${SKILL_B}Beta two.\n`, 'clutter does not freeze the skill');
+  assert.equal(state.versions['skill:beta'], '0.2.0');
+  assert.ok(await exists(path.join(claude, 'skills/beta/.DS_Store')), 'the clutter is left alone');
+  assert.equal(await exists(path.join(claude, 'skills/alpha/SKILL.md')), false, 'an edited skill is kept whole, not half updated');
+  assert.equal(state.versions['skill:alpha'], '0.1.0');
+  assert.deepEqual(state.refresh.kept, ['alpha (EXAMPLES.md)']);
 });

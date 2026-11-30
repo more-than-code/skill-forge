@@ -56,19 +56,7 @@ Run this **before** `git add` / `git commit`. Do **not** treat “no doc files i
 5. [ ] **Stage docs with code** in the same per-intent commit (when docs apply)
 6. [ ] Commit message covers behavior **and** doc surface when both changed
 7. [ ] No "code commit now, docs later" split for the same intent
-8. [ ] **Emit the Docs commit report** (below) in the reply that performs or summarizes the commit
-
-#### Docs commit report (mandatory in the commit reply)
-
-```text
-Owning docs: <path>[, <path>…] | N/A because <one-line reason>
-Completeness: re-read final behavior → each owner still true (Y/N)
-Umbrella glossary: updated | N/A | unversioned path only (<path>)
-```
-
-- If **Completeness = N** → **do not** `git commit`. Fix docs first, then one intent commit.
-- If required owners were never opened this turn → Completeness cannot be Y.
-- Partial mid-session doc edits do **not** satisfy Completeness; re-check against **final** behavior.
+8. [ ] **Name the owning docs** you updated (or why they are N/A) in the reply that reports the commit. If any owner no longer matches the final behavior, or was never opened this turn, do not commit: fix the docs first, then make one intent commit.
 
 ## Documentation co-delivery (HARD)
 
@@ -94,14 +82,13 @@ Owning documentation is part of the implementation unit whenever behavior is loa
 2. **Same commit as code** when the user asks to commit that intent. Do not land code-only commits and a later docs-only commit for the same feature/fix unless the user explicitly asks to split.
 3. **Identify owners first.** Prefer the repo's documented SSOT:
    - **`docs/docs-owners.md`** (domain → paths) when the project maintains one
-   - else the API contract, the `docs/README.md` index, the docs that describe the changed flow, and the umbrella glossary when the workspace has one
+   - else the API contract, the `docs/README.md` index, and the docs that describe the changed flow
    - Touch only docs that must stay true
 4. **Completeness, not presence.** Editing *some* related prose earlier is insufficient. Before commit, each owning surface must still match the **final** behavior (search rules, field shapes, UI affordances).
 5. **Status-driven staging is not enough.** `git status` only lists files already modified. If docs were never edited, open owners, update, then stage — do not skip because status is empty of docs.
 6. **No ceremony dumps.** Short, surgical doc edits that match the code delta. No unsolicited README novels.
 7. **Multi-repo:** each child repo that changes contracts/UX updates its own docs in **that** repo's intent commit.
-8. **Umbrella / unversioned glossary:** when shared naming changes, update the umbrella glossary path used by the workspace (e.g. `docs/naming-glossary.md` at umbrella root). If that path is **not** inside a git repo, still update it on disk and state in the Docs commit report: `Umbrella glossary: unversioned path only (…)`. Do **not** pretend child-repo commits version it. Prefer a child-repo pointer or copy only when the project already has one as SSOT.
-9. **Commit gate:** if docs were required and are missing from the staged set **or** Completeness is N → **stop**, fix docs, then commit once. Never answer "I'll document next" after a code commit for the same intent.
+8. **Commit gate:** if docs were required and are missing from the staged set **or** an owning doc no longer matches the final behavior → **stop**, fix docs, then commit once. Never answer "I'll document next" after a code commit for the same intent.
 
 ## Patterns
 
@@ -168,7 +155,7 @@ Observed 2026-09-02: four successive rounds of source reading produced four conf
 1. Implement behavior + tests
 2. Resolve owning docs (owner map) and update them against final behavior
 3. Only then claim complete / accept "commit" for that intent
-4. On commit: Docs commit report → stage code + docs → one intent commit
+4. On commit: name the owning docs → stage code + docs → one intent commit
 ```
 
 ### Commit-time owner open (contract / UX / tools)
@@ -179,7 +166,7 @@ Agent:
   1. Classify intent (contract/UX/tool vs pure internal)
   2. Load docs/docs-owners.md or fallback owners for that domain
   3. Read each owner; patch if stale vs final tree
-  4. Docs commit report (Completeness Y)
+  4. Name the owning docs in the reply
   5. git add code + docs; commit once
 ```
 
@@ -191,7 +178,7 @@ Agent:
 - [ ] Orphan check: only YOUR orphans cleaned up, pre-existing dead code untouched
 - [ ] Doc co-delivery: required docs present with code (or N/A stated)
 - [ ] Doc completeness: final behavior reflected in every owning surface
-- [ ] Commit reply includes Docs commit report when a commit was made
+- [ ] Commit reply names the owning docs (or why N/A) when a commit was made
 - [ ] Runtime claims rest on something observed - a log, a run, a report - not on source reading
 
 ## Anti-Patterns
@@ -216,7 +203,7 @@ Explaining a runtime failure from source, repeatedly, without observing it. Ever
 
 ### Post-Commit Documentation
 **Wrong:** Ship code + tests, commit when asked, then update docs only after the user asks "did you update the docs?"
-**Right:** Treat owning docs as part of the implementation unit; stage them with the code in the same intent commit; emit Docs commit report.
+**Right:** Treat owning docs as part of the implementation unit; stage them with the code in the same intent commit; name them in the commit reply.
 
 ### Status-Only Doc Gate
 **Wrong:** `git status` shows no `docs/` changes → assume docs N/A and commit code-only for a contract/UX change.

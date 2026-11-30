@@ -181,14 +181,14 @@
     },
     "inventory/skills/coding-discipline": {
       "name": "coding-discipline",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-gdKQGZZBFpIpUKb2PEOI1k7N/AK25K3XCZjOUzRdD7Q=",
+      "integrity": "sha256-Bxz9mIokn4iY/Qur5VlKmimAqmFVf4CV/+6n69gxkQw=",
       "files": {
-        "EXAMPLES.md": "sha256-RZIjX7DwxRRvx4CLMIWR9fyBoVJFIOZwtdbe8vC8kRk=",
-        "SKILL.md": "sha256-8bMX8+e2pgMqTFEieepMLYn5HRLyWKFglE/cgvv7COc="
+        "EXAMPLES.md": "sha256-yN7F/GMFwWl7Fmhvk7u3nBSwEwLviygveEcjBImiYho=",
+        "SKILL.md": "sha256-dBFWGmAYT0fZT8LlV1Az7kgwUnQ+s351khgXHM2WPwI="
       }
     },
     "inventory/skills/competitive-brief": {
@@ -1007,9 +1007,9 @@
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-urL1XXE0TGaLZMLpPHbwJ9Z0l89Vc88Y9M+CamPpBH8=",
+      "integrity": "sha256-GDnXFy4HU871cgwHjEa7bmMVfPpj8fatiMSpnvib3sc=",
       "files": {
-        "core.md": "sha256-xgXdK2cMclsR2EZN3oKc+OaMS/uDg8tqlvBY1kb0+Yo="
+        "core.md": "sha256-gE1FEF/5qBsGvbAr0EEH8ibt8fZIivKTPpZY0m5Ml/U="
       },
       "sourceOnly": true
     },
@@ -1154,11 +1154,11 @@
     },
     "instructions:full": {
       "name": "full",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "type": "instructions",
-      "integrity": "sha256-f9rBu22Fh0j0dNX1fC385UEJQxd7N/uEo4qZkAsftm4=",
+      "integrity": "sha256-nXjsx0gggFnd0su4PTDiICGX5hgRwCQi2vP8NK0RcZE=",
       "files": {
-        "AGENTS.md": "sha256-EVQfmJ8KTKmQupVF3s2LItVTphMEveFfrR7FvlPL0xc=",
+        "AGENTS.md": "sha256-MMx8dw+5lFuH5L+Ts4cIEq0a5N5s5BIYCOWKZ0Qcqtg=",
         "CLAUDE.md": "sha256-kSbNXa6J3kiZ1heAdQE8WFNWO6HEkJlEmcV/JA2RQfI="
       }
     },

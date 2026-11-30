@@ -1219,6 +1219,19 @@
         "skill-forge",
         "registry"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "social-posts",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/social-posts",
+      "installable": true,
+      "tags": [
+        "marketing",
+        "social",
+        "writing"
+      ]
     }
   ],
   "managedAgents": [

@@ -837,6 +837,17 @@
         "SKILL.md": "sha256-ZF34C1NxS6yZlcNwZdvnHzFzhBbmdU72pd8vgvCbVA0="
       }
     },
+    "inventory/skills/social-posts": {
+      "name": "social-posts",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-HUAOP7jrdP6EBi84lD1WUgOGBJHferCGTUOcMFTyOk0=",
+      "files": {
+        "SKILL.md": "sha256-Ut7OUqyXf8QobYWWrorkHoPdqxLW8dwCQ1T1ho13Qlw="
+      }
+    },
     "inventory/skills/sql-queries": {
       "name": "sql-queries",
       "version": "0.1.0",

@@ -67,13 +67,13 @@
     },
     "inventory/skills/aws-toolkit-skills": {
       "name": "aws-toolkit-skills",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-yeT4tPSfq8rRI75srnPHYNerSxTgdnYwPQpZUkRQRa0=",
+      "integrity": "sha256-FYXEwojQAbfvsrFF7Mr1wyPgrlXMsUtwKQDghbbUj0M=",
       "files": {
-        "SKILL.md": "sha256-1Gtuhm5xLMfpfNJtvRtzQTvNmPmS7RuZAKgVk7mF56g="
+        "SKILL.md": "sha256-y+CMS+0ajn6zHfWjtpGvGdZnKnNKciLfeM4BaHF0xg8="
       }
     },
     "inventory/skills/behavior-diagnosis": {
@@ -702,14 +702,14 @@
     },
     "inventory/skills/research-synthesis": {
       "name": "research-synthesis",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-FdxkGzqBKA0wF7lOqjyC5s+FCvQiG1eAv8W7HBSnzjg=",
+      "integrity": "sha256-9HenLVQ5YzzXHy3kact9IDW+hPx5aJoPgSIYT37iipw=",
       "files": {
         "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
-        "SKILL.md": "sha256-QEZ5Yt/dyxidHV9HBlzjP3qUk+v5IKH8P2SbnWHUQA0="
+        "SKILL.md": "sha256-6YlhCOoXukNV9VOPSx0c+oEHkfy0qmCEGIOecrQoDfk="
       }
     },
     "inventory/skills/review-checklist": {
@@ -838,14 +838,14 @@
     },
     "inventory/skills/skill-forge-import": {
       "name": "skill-forge-import",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-u/TeDmplCfPFVlbc0jg1lUxw7AfT1GWp6hSzLg1MxKI=",
+      "integrity": "sha256-2876bgPX+K69LXjroTeDvxRaR3XbKoh1idTj3wA9gsk=",
       "files": {
         "scripts/upstream-check.mjs": "sha256-hr9pSsneqkfUyK39IYIJVBLEaLm/iEXSnzKYLyomJ8c=",
-        "SKILL.md": "sha256-hiJHtbjPAuh+0SU00veUCY7ItkgPIVmzM6IYj8NdugE="
+        "SKILL.md": "sha256-OXvhEz9gBMwvdG6GmkjyrDE1ma1p3Eznv/IhuaTCz7k="
       }
     },
     "inventory/skills/skill-forge-project": {
@@ -952,18 +952,6 @@
       "files": {
         "PARALLEL-WORKTREES.md": "sha256-eDXUODOG6g9SOc2LjKn0WlMAZvmRFJO9PSu1QgJEIqI=",
         "SKILL.md": "sha256-wYqKb9pjHYYRsA+FYAdORBv8N3d0s8YVzOHNewv3W9s="
-      }
-    },
-    "inventory/skills/user-research": {
-      "name": "user-research",
-      "version": "0.1.0",
-      "type": "skill",
-      "scope": "custom",
-      "installable": true,
-      "integrity": "sha256-2CGrEg/Hm1QoZsce/w+mF6B6xW/y13vamQ66sfqI7aQ=",
-      "files": {
-        "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
-        "SKILL.md": "sha256-+hj8E9D0SqhpECli75RmQXrecm1llGUZWkD7zwjO4VY="
       }
     },
     "inventory/skills/ux-copy": {

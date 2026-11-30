@@ -322,13 +322,14 @@
     },
     "inventory/skills/local-to-cloud-migration": {
       "name": "local-to-cloud-migration",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-8WzcwQXoDTD4BPRqI/UUmvhVUErWG0HI8spvFC6w9i4=",
+      "integrity": "sha256-M92AyH82ggAlVCbE8hf7vaYRx7cVuGRK/M9mr0A4/VI=",
       "files": {
-        "SKILL.md": "sha256-zzYCzrWb9fTft342Un59Fg/KDVFyTj0824ZW9nwPNDY="
+        "scripts/secret-scan.mjs": "sha256-jGc0oPx0pcdphdY8VbFbML6SxA3Op8/jfGngtcy7KE0=",
+        "SKILL.md": "sha256-h5A51B3UyetRPD/cYtpKvOwB8eGe36c0a3ahrhnXW2M="
       }
     },
     "inventory/skills/migration-deprecation": {

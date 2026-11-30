@@ -26,6 +26,10 @@
 //   ensure [--repo <dir>] [--check] [--upgrade <name>] [--hook] [--write-hook]
 //            Any machine: install the repo's declared skills that no copy provides into
 //            <repo>/.claude/skills (docs/REPO-SKILL-INSTALL.md). Writes nothing tracked.
+//   usage --hook | --item <defect id> [--transcript <file>] [--json]
+//            The PreToolUse hook install writes when SKF_USAGE is on: adds the round's token usage, read from
+//            the session transcript, to the Defect Drainer call that resolves an item, in interactive sessions
+//            only (docs/THREAD-USAGE.md). --item prints what it would send now. Never blocks a call.
 //   doctor   Read-only. Checks the setup, the cloned repositories and (optionally) the
 //            Project-instructions text and the setup script (--setup-script <file>), and prints
 //            findings with who fixes them and how, each repo's local-session hook, and what the
@@ -41,7 +45,7 @@
 // their interpreter (`node x.mjs`, `python3 x.py`).
 //
 // Specs: README.md ("Claude Project threads") and docs/ in the skill-forge repository
-// (THREAD-REFRESH.md, THREAD-SKILLS-LINE.md, REPO-SKILL-INSTALL.md, INSTALL-COVERAGE.md).
+// (THREAD-REFRESH.md, THREAD-SKILLS-LINE.md, THREAD-USAGE.md, REPO-SKILL-INSTALL.md, INSTALL-COVERAGE.md).
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -186,6 +190,8 @@ function readState(root = claudeDir()) {
     reposDir: typeof raw.reposDir === 'string' && path.isAbsolute(raw.reposDir) ? raw.reposDir : null,
     defaults: typeof raw.defaults === 'boolean' ? raw.defaults : null,
     retired: strings(raw.retired).filter(isSafeName),
+    // The setup script's SKF_USAGE (null: not set, the release default applies).
+    usage: typeof raw.usage === 'boolean' ? raw.usage : null,
     files
   };
 }
@@ -610,6 +616,8 @@ async function runInstall() {
       skillSources: plan.skillSources,
       skipped: plan.skipped,
       retired: plan.retired,
+      // Recorded only when the setup script chose: otherwise the release's default applies at each refresh.
+      ...(process.env.SKF_USAGE === '1' || process.env.SKF_USAGE === '0' ? { usage: process.env.SKF_USAGE === '1' } : {}),
       projectRules: Boolean(decl.projectRulesFile),
       versions: plan.versions,
       failed,
@@ -629,6 +637,8 @@ async function runInstall() {
   } catch (error) {
     log(`FAILED keeping a copy for doctor: ${error.code || error.message}`);
   }
+  // After the copy: the hook runs it.
+  if (readState() || process.env.SKF_USAGE === '0') syncUsageHook(readState(), log);
   try {
     fs.writeFileSync(logPath(), `${lines.join('\n')}\n`);
   } catch {
@@ -796,13 +806,23 @@ function refreshHookCommand(base, git) {
  * key and hook. Never throws: a settings file it cannot read safely is left alone and logged.
  */
 function syncRefreshHook(decl, log) {
-  const file = path.join(claudeDir(), 'settings.json');
   const off = process.env.SKF_REFRESH === '0';
   const git = registryGit();
   if (!off && (!decl.base.startsWith('https://') || !BAKEABLE.test(decl.base) || !BAKEABLE.test(git))) {
     log('refresh hook not written: SKF_BASE is not a plain https URL (a local mirror cannot be refreshed from a thread)');
     return;
   }
+  const entry = { matcher: 'startup', hooks: [{ type: 'command', command: refreshHookCommand(decl.base, git), timeout: REFRESH_HOOK_TIMEOUT_S }] };
+  syncHook('SessionStart', isRefreshHook, off ? null : entry, 'refresh hook', off ? 'SKF_REFRESH=0' : '', log);
+}
+
+/**
+ * Adds (entry) or removes (null) one of our hooks under hooks[event] in ~/.claude/settings.json, keeping every other
+ * key and hook. Never throws: a settings file it cannot read safely is left alone and logged.
+ */
+function syncHook(event, isOursHook, entry, label, why, log) {
+  const file = path.join(claudeDir(), 'settings.json');
+  const off = entry === null;
   try {
     if (isLink(claudeDir()) || isLink(file)) throw new Error(`${file} is a symlink`);
     const exists = fs.existsSync(file);
@@ -810,29 +830,28 @@ function syncRefreshHook(decl, log) {
     const current = exists && lstatOf(file)?.size !== 0 ? readJsonFile(file) : {};
     const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
     if (!isObject(current) || (current.hooks !== undefined && !isObject(current.hooks))
-      || (current.hooks?.SessionStart !== undefined && !Array.isArray(current.hooks.SessionStart))) {
+      || (current.hooks?.[event] !== undefined && !Array.isArray(current.hooks[event]))) {
       throw new Error(`${file} is not a settings object this can edit`);
     }
     const hooks = current.hooks ?? {};
-    const groups = hooks.SessionStart ?? [];
-    const isOurs = (entry) => Array.isArray(entry?.hooks) && entry.hooks.some((hook) => isRefreshHook(hook?.command));
+    const groups = hooks[event] ?? [];
+    const isOurs = (group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => isOursHook(hook?.command));
     // Only an entry we emptied by taking our hook out goes; everything the user wrote stays as written.
     const kept = groups
-      .map((entry) => (isOurs(entry) ? { ...entry, hooks: entry.hooks.filter((hook) => !isRefreshHook(hook?.command)) } : entry))
-      .filter((entry, index) => !(isOurs(groups[index]) && entry.hooks.length === 0));
-    const entry = { matcher: 'startup', hooks: [{ type: 'command', command: refreshHookCommand(decl.base, git), timeout: REFRESH_HOOK_TIMEOUT_S }] };
-    const next = { ...current, hooks: { ...hooks, SessionStart: off ? kept : [...kept, entry] } };
+      .map((group) => (isOurs(group) ? { ...group, hooks: group.hooks.filter((hook) => !isOursHook(hook?.command)) } : group))
+      .filter((group, index) => !(isOurs(groups[index]) && group.hooks.length === 0));
+    const next = { ...current, hooks: { ...hooks, [event]: off ? kept : [...kept, entry] } };
     // A container left empty only because our hook came out goes too; one the user left empty stays.
-    const emptiedByUs = groups.some(isOurs) && next.hooks.SessionStart.length === 0;
-    if (emptiedByUs || (next.hooks.SessionStart.length === 0 && hooks.SessionStart === undefined)) delete next.hooks.SessionStart;
+    const emptiedByUs = groups.some(isOurs) && next.hooks[event].length === 0;
+    if (emptiedByUs || (next.hooks[event].length === 0 && hooks[event] === undefined)) delete next.hooks[event];
     if (Object.keys(next.hooks).length === 0 && (emptiedByUs || current.hooks === undefined)) delete next.hooks;
     if (JSON.stringify(next) === JSON.stringify(current)) return;
     if (!exists && off) return;
     // Keep a stricter mode the user gave the file (it can hold env tokens).
     writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`, exists ? fs.statSync(file).mode & 0o777 : undefined);
-    log(off ? `refresh hook removed from ${file} (SKF_REFRESH=0)` : `refresh hook -> ${file}`);
+    log(off ? `${label} removed from ${file}${why ? ` (${why})` : ''}` : `${label} -> ${file}`);
   } catch (error) {
-    log(`FAILED refresh hook: ${error.code || error.message}`);
+    log(`FAILED ${label}: ${error.code || error.message}`);
   }
 }
 
@@ -948,6 +967,8 @@ async function runRefresh(args) {
     } catch {
       // A lock left behind goes stale with its process.
     }
+    // Existing Projects get (or lose) the usage hook from main's script, with no rebuild.
+    syncUsageHook(readState() ?? previous, log);
   }
   try {
     fs.appendFileSync(logPath(), `${lines.join('\n')}\n`);
@@ -2940,6 +2961,7 @@ async function runDoctor(args) {
     findings.push(finding('D-refresh-hook-missing', 'note', 'owner-paste', '~/.claude/settings.json has no Skill Forge refresh hook, so new threads keep this snapshot\'s versions until the environment is rebuilt',
       'Unless the setup script sets SKF_REFRESH=0 on purpose (a pinned Project), save the setup script once unchanged: the rebuild runs install, which adds the hook. If it is still missing after that, the script\'s fallback SKF_REF is likely older than 658baf1 (the first commit with the refresh) and ls-remote failed: check it with doctor --setup-script.'));
   }
+  checkUsage(findings, state);
   const setupScript = option('--setup-script');
   if (setupScript) await checkSetupScript(findings, setupScript, state, offline, base);
   else if (inThread()) {
@@ -2982,9 +3004,355 @@ async function runDoctor(args) {
   if (args.includes('--check') && findings.some((entry) => entry.severity === 'issue')) process.exitCode = 1;
 }
 
+// --- usage ---
+//
+// A thread's token usage for the Defect Drainer item it resolves (docs/THREAD-USAGE.md, spec issue #79). A
+// PreToolUse hook on DD's resolving calls reads the session transcript and adds a `usage` field to that call:
+// per-turn model, effort and tokens by type, the stage each turn belongs to, and the skills loaded. Metadata only:
+// no prompt, response or tool-input text. Interactive sessions only; it never blocks or changes the call otherwise.
+
+const USAGE_VERSION = 1;
+// Off until Defect Drainer's resolving tools accept the field: their schemas reject unknown fields.
+const USAGE_DEFAULT = false;
+const USAGE_MAX_BYTES = 64 * 1024;
+const USAGE_HOOK_TIMEOUT_S = 5;
+const USAGE_TRANSCRIPT_MAX_BYTES = 256 * 1024 * 1024;
+// Sessions a person drives. A headless run (`claude -p`, the SDK) is collected by the program that started it.
+// Each value joins only after a live check: so far a Claude Project thread.
+const INTERACTIVE_ENTRYPOINTS = new Set(['remote_projects']);
+const STAGES = ['diagnose', 'fix', 'test', 'verify', 'review'];
+const DD_TOOL = /^mcp__[Dd]efect[_-]?[Dd]rainer__([a-z_]+)$/;
+const RESOLVING_TOOLS = ['submit_fix', 'resolve_defect', 'update_defect'];
+const USAGE_HOOK_MATCHER = `^mcp__[Dd]efect[_-]?[Dd]rainer__(${RESOLVING_TOOLS.join('|')})$`;
+const USAGE_HOOK_COMMAND = 'node "$HOME/.claude/skill-forge/skf-cloud.mjs" usage --hook';
+const isUsageHook = (command) => typeof command === 'string' && command.includes('skf-cloud.mjs') && command.endsWith(' usage --hook');
+// A dated stage entry of the defect-drainer-workflow Skills used timeline: "- <at> r<round> <stage> ...".
+const STAGE_ENTRY = /^\s*-\s*(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)\s+r\d+\s+(diagnose|fix|test|verify|review)\b/gm;
+const usageLogPath = () => path.join(claudeDir(), 'skill-forge', 'usage.log');
+
+/** Whether the usage hook belongs in settings: SKF_USAGE now, else what install recorded, else the default. */
+function usageEnabled(state) {
+  if (process.env.SKF_USAGE === '1') return true;
+  if (process.env.SKF_USAGE === '0') return false;
+  return typeof state?.usage === 'boolean' ? state.usage : USAGE_DEFAULT;
+}
+
+/**
+ * Adds or removes the usage hook to match usageEnabled. The hook runs the kept copy of this script, so it is written
+ * only while that copy has the usage mode: an older copy (a refresh that failed) would answer `usage --hook` with
+ * exit 2, which blocks the DD call. Without it, an existing hook is removed.
+ */
+function syncUsageHook(state, log) {
+  const copy = readText(path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs')) ?? '';
+  const ready = copy.includes('async function runUsageHook(');
+  if (usageEnabled(state) && !ready) log('usage hook not written: ~/.claude/skill-forge/skf-cloud.mjs has no usage mode yet');
+  const entry = { matcher: USAGE_HOOK_MATCHER, hooks: [{ type: 'command', command: USAGE_HOOK_COMMAND, timeout: USAGE_HOOK_TIMEOUT_S }] };
+  syncHook('PreToolUse', isUsageHook, usageEnabled(state) && ready ? entry : null, 'usage hook', ready ? 'SKF_USAGE is off' : 'the kept script has no usage mode', log);
+}
+
+/** Whether ~/.claude/settings.json holds the usage hook. */
+function hasUsageHook() {
+  const groups = readJsonFile(path.join(claudeDir(), 'settings.json'))?.hooks?.PreToolUse;
+  return Array.isArray(groups) && groups.some((group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => isUsageHook(hook?.command)));
+}
+
+/** A JSONL transcript's records; unreadable lines are skipped. */
+function readTranscript(file) {
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile()) throw new Error('no transcript');
+  if (stat.size > USAGE_TRANSCRIPT_MAX_BYTES) throw new Error('transcript too large');
+  const records = [];
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const record = JSON.parse(line);
+      if (record && typeof record === 'object') records.push(record);
+    } catch {
+      // A line cut short while it was being written.
+    }
+  }
+  return records;
+}
+
+/** Subagent transcripts of a session: <dir>/<session>/subagents/*.jsonl, where Claude Code writes them. */
+function sidechainFiles(transcript) {
+  const dir = path.join(path.dirname(transcript), path.basename(transcript, '.jsonl'), 'subagents');
+  try {
+    return fs.readdirSync(dir).filter((name) => name.endsWith('.jsonl')).sort().map((name) => path.join(dir, name));
+  } catch {
+    return [];
+  }
+}
+
+const timeOf = (record) => {
+  const at = Date.parse(record?.timestamp);
+  return Number.isFinite(at) ? at : null;
+};
+const count = (value) => (Number.isFinite(value) && value >= 0 ? value : 0);
+
+/** One row per model call (a call is written as several lines repeating its usage): de-duplicated by message id. */
+function turnsOf(records, sidechain) {
+  const turns = new Map();
+  for (const record of records) {
+    const message = record.message;
+    if (record.type !== 'assistant' || !message?.usage || typeof message.id !== 'string' || turns.has(message.id)) continue;
+    if (typeof message.model !== 'string' || message.model.startsWith('<')) continue;
+    const at = timeOf(record);
+    if (at === null) continue;
+    const usage = message.usage;
+    const split = usage.cache_creation && typeof usage.cache_creation === 'object';
+    const effort = [record.perTurnEffort, record.effort].find((value) => typeof value === 'string' && /^[a-z]+$/.test(value));
+    turns.set(message.id, {
+      at,
+      model: message.model.slice(0, 100),
+      ...(effort ? { effort } : {}),
+      sidechain: sidechain || record.isSidechain === true,
+      in: count(usage.input_tokens),
+      out: count(usage.output_tokens),
+      // Without the 5m/1h split, all cache writes count as 5m (the API's default lifetime).
+      cache_w_5m: split ? count(usage.cache_creation.ephemeral_5m_input_tokens) : count(usage.cache_creation_input_tokens),
+      cache_w_1h: split ? count(usage.cache_creation.ephemeral_1h_input_tokens) : 0,
+      cache_r: count(usage.cache_read_input_tokens)
+    });
+  }
+  return [...turns.values()];
+}
+
+/** Tool calls in order: { at, name, input, id, failed }; failed when its result came back as an error. */
+function toolCallsOf(records) {
+  const failed = new Set();
+  for (const record of records) {
+    if (record.type !== 'user' || !Array.isArray(record.message?.content)) continue;
+    for (const block of record.message.content) if (block?.type === 'tool_result' && block.is_error === true) failed.add(block.tool_use_id);
+  }
+  const calls = [];
+  const seen = new Set();
+  for (const record of records) {
+    if (record.type !== 'assistant' || !Array.isArray(record.message?.content)) continue;
+    const at = timeOf(record);
+    for (const block of record.message.content) {
+      if (block?.type !== 'tool_use' || typeof block.name !== 'string' || seen.has(block.id) || at === null) continue;
+      seen.add(block.id);
+      calls.push({ at, name: block.name, input: block.input && typeof block.input === 'object' ? block.input : {}, id: block.id, failed: failed.has(block.id) });
+    }
+  }
+  return calls;
+}
+
+const ddTool = (call) => DD_TOOL.exec(call.name)?.[1] ?? null;
+const isResolving = (tool, input) => tool === 'submit_fix' || tool === 'resolve_defect' || (tool === 'update_defect' && input?.status === 'wontfix');
+
+/** Stage marks (time, stage) from a DD call's input: an explicit stage, and the dated stage entries in its text. */
+function stageMarks(input, at) {
+  const marks = [];
+  for (const value of Object.values(input ?? {})) {
+    if (typeof value !== 'string') continue;
+    for (const match of value.matchAll(STAGE_ENTRY)) {
+      const when = Date.parse(match[1].replace(' ', 'T') + (match[1].endsWith('Z') ? '' : 'Z'));
+      if (Number.isFinite(when)) marks.push({ at: when, stage: match[2] });
+    }
+  }
+  if (STAGES.includes(input?.stage)) marks.push({ at, stage: input.stage });
+  return marks;
+}
+
+/**
+ * The usage record of one item's round, or { skip: reason }. `call` is the resolving call about to run (its input
+ * and time); the window is that item's latest claim in this session (the session's first turn when no other item was
+ * claimed before it) up to now. Turns inside another item's claim are left out, so items never share turns.
+ */
+function buildUsage({ transcript, defectId, input = {}, now = Date.now(), versions = {}, harness = null }) {
+  const records = readTranscript(transcript);
+  const calls = toolCallsOf(records);
+  const dd = calls.map((call) => ({ ...call, tool: ddTool(call) })).filter((call) => call.tool && !call.failed);
+  const claims = dd.filter((call) => call.tool === 'claim_defect' && typeof call.input.defect_id === 'string');
+  const own = claims.filter((call) => call.input.defect_id === defectId).at(-1);
+  // Resolving an item claimed elsewhere (after a merge, in another thread): nothing of its round is here.
+  if (!own) return { skip: 'no claim of this item in this session', quiet: true };
+  // A resolving call of the same item that already failed in this window (refused, denied): send it as it is.
+  if (calls.some((call) => call.at >= own.at && call.failed && ddTool(call) && isResolving(ddTool(call), call.input) && call.input.defect_id === defectId)) {
+    return { skip: 'an earlier resolving call of this item failed; sent without usage' };
+  }
+  const firstOther = claims.find((call) => call.input.defect_id !== defectId);
+  const firstTurn = records.map(timeOf).find((at) => at !== null);
+  const sessionStart = (!firstOther || firstOther.at >= own.at) && claims.find((call) => call.input.defect_id === defectId) === own;
+  const start = sessionStart && firstTurn !== undefined ? firstTurn : own.at;
+  // Other items' claims: from their claim to their own resolving call (or now).
+  const others = claims.filter((call) => call.input.defect_id !== defectId).map((claim) => {
+    const end = dd.find((call) => call.at >= claim.at && call.input.defect_id === claim.input.defect_id && isResolving(call.tool, call.input));
+    return [claim.at, end ? end.at : now];
+  });
+  const inWindow = (at) => at >= start && at <= now && !others.some(([from, to]) => at >= from && at <= to);
+  const marks = [
+    ...dd.filter((call) => call.input.defect_id === defectId && inWindow(call.at)).flatMap((call) => stageMarks(call.input, call.at)),
+    ...stageMarks(input, now)
+  ].filter((mark) => mark.at >= start).sort((a, b) => a.at - b.at);
+  const stageAt = (at) => (marks.length === 0 ? null : (marks.filter((mark) => mark.at <= at).at(-1)?.stage ?? 'diagnose'));
+  const sidechains = sidechainFiles(transcript).map((file) => {
+    try {
+      return readTranscript(file);
+    } catch {
+      return [];
+    }
+  });
+  const turns = [...turnsOf(records, false), ...sidechains.flatMap((side) => turnsOf(side, true))]
+    .filter((turn) => inWindow(turn.at)).sort((a, b) => a.at - b.at)
+    .map((turn) => ({ ...turn, at: new Date(turn.at).toISOString(), stage: stageAt(turn.at) }));
+  const skills = [...calls, ...sidechains.flatMap(toolCallsOf)]
+    .filter((call) => call.name === 'Skill' && typeof call.input.skill === 'string' && isSafeName(call.input.skill.split(':').at(-1)) && inWindow(call.at))
+    .sort((a, b) => a.at - b.at)
+    .map((call) => {
+      const name = call.input.skill.split(':').at(-1);
+      const version = versions[`skill:${name}`];
+      return { at: new Date(call.at).toISOString(), stage: stageAt(call.at), skill: typeof version === 'string' ? `${name}@${version}` : name };
+    });
+  const sessionId = path.basename(transcript, '.jsonl');
+  const usage = {
+    v: USAGE_VERSION,
+    source: 'transcript',
+    ...(harness ? { harness } : {}),
+    session: isSafeName(sessionId) ? sessionId : null,
+    window: { start: new Date(start).toISOString(), end: new Date(now).toISOString(), start_rule: start === own.at ? 'claim' : 'session_start' },
+    turns,
+    skills
+  };
+  return { usage: fitUsage(usage) };
+}
+
+/** Over the size cap, per-turn rows become sums per stage, model, effort and sidechain (summarized: true). */
+function fitUsage(usage) {
+  if (Buffer.byteLength(JSON.stringify(usage)) <= USAGE_MAX_BYTES) return usage;
+  const sums = new Map();
+  for (const turn of usage.turns) {
+    const key = JSON.stringify([turn.stage, turn.model, turn.effort ?? null, turn.sidechain]);
+    const sum = sums.get(key) ?? { stage: turn.stage, model: turn.model, ...(turn.effort ? { effort: turn.effort } : {}), sidechain: turn.sidechain, turns: 0, in: 0, out: 0, cache_w_5m: 0, cache_w_1h: 0, cache_r: 0 };
+    sum.turns += 1;
+    for (const field of ['in', 'out', 'cache_w_5m', 'cache_w_1h', 'cache_r']) sum[field] += turn[field];
+    sums.set(key, sum);
+  }
+  return { ...usage, summarized: true, turns: [...sums.values()] };
+}
+
+/** One line in usage.log: time, item and reason, never content. */
+function logUsage(item, reason) {
+  try {
+    fs.mkdirSync(path.dirname(usageLogPath()), { recursive: true });
+    fs.appendFileSync(usageLogPath(), `${JSON.stringify({ at: new Date().toISOString(), item: typeof item === 'string' ? item.slice(0, 120) : null, reason: String(reason).slice(0, 200) })}\n`);
+  } catch {
+    // Nothing else can report it, and the call must go ahead.
+  }
+}
+
+/** Doctor: the usage hook missing while on, and failures the hook logged. */
+function checkUsage(findings, state) {
+  if (inThread() && state?.ref && usageEnabled(state) && !hasUsageHook()) {
+    findings.push(finding('D-usage-hook-missing', 'note', 'thread', 'token usage reporting is on (SKF_USAGE) but ~/.claude/settings.json has no Skill Forge usage hook, so resolved DD items get no usage from this thread',
+      'Run: node ~/.claude/skill-forge/skf-cloud.mjs install --refresh, which adds it; read ~/skf-setup.log if it is still missing.'));
+  }
+  const lines = readText(usageLogPath())?.split('\n').filter(Boolean) ?? [];
+  if (lines.length > 0) {
+    let last = {};
+    try {
+      last = JSON.parse(lines.at(-1));
+    } catch {
+      // Shown as unknown below.
+    }
+    findings.push(finding('D-usage-failed', 'note', 'thread', `the usage hook sent ${lines.length} resolving call(s) without usage; last at ${quote(String(last.at ?? 'unknown'))}: ${quote(String(last.reason ?? 'unknown'))}`,
+      'Those DD items have no token usage for that round; the calls themselves went through. Read ~/.claude/skill-forge/usage.log, then delete it.'));
+  }
+}
+
+/** The PreToolUse hook: prints updatedInput with `usage` added, or nothing. Always exits 0. */
+async function runUsageHook() {
+  let input = '';
+  for await (const chunk of process.stdin) {
+    input += chunk;
+    if (input.length > 4 * 1024 * 1024) return;
+  }
+  let event;
+  try {
+    event = JSON.parse(input);
+  } catch {
+    return;
+  }
+  if (process.env.SKF_USAGE === '0' || !INTERACTIVE_ENTRYPOINTS.has(process.env.CLAUDE_CODE_ENTRYPOINT ?? '')) return;
+  if (event?.hook_event_name !== 'PreToolUse' || typeof event.tool_name !== 'string') return;
+  const tool = new RegExp(USAGE_HOOK_MATCHER).test(event.tool_name) ? ddTool({ name: event.tool_name }) : null;
+  const toolInput = event.tool_input;
+  if (!tool || !toolInput || typeof toolInput !== 'object' || Array.isArray(toolInput) || !isResolving(tool, toolInput)) return;
+  if (toolInput.usage !== undefined || typeof toolInput.defect_id !== 'string') return;
+  try {
+    if (typeof event.transcript_path !== 'string' || !path.isAbsolute(event.transcript_path)) throw new Error('no transcript path');
+    const state = readState();
+    const built = buildUsage({
+      transcript: event.transcript_path, defectId: toolInput.defect_id, input: toolInput,
+      versions: state?.versions ?? {}, harness: /^[0-9a-f]{40}$/.test(state?.ref ?? '') ? `skf@${state.ref}` : null
+    });
+    if (built.skip) {
+      if (!built.quiet) logUsage(toolInput.defect_id, built.skip);
+      return;
+    }
+    // updatedInput replaces the whole input, so every field the agent wrote goes along unchanged.
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...toolInput, usage: built.usage } } })}\n`);
+  } catch (error) {
+    logUsage(toolInput.defect_id, error.message || String(error));
+  }
+}
+
+/** The newest transcript under ~/.claude/projects: this session's, when run from it. */
+function newestTranscript() {
+  const root = path.join(claudeDir(), 'projects');
+  let best = null;
+  for (const dir of listDir(root)) {
+    for (const name of listDir(path.join(root, dir))) {
+      if (!name.endsWith('.jsonl')) continue;
+      const file = path.join(root, dir, name);
+      const mtime = fs.lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+      if (!best || mtime > best.mtime) best = { file, mtime };
+    }
+  }
+  return best?.file ?? null;
+}
+
+/** `usage --item <id> [--transcript <file>] [--json]`: what the hook would send for that item now. Read-only. */
+async function runUsage(args) {
+  if (args.includes('--hook')) {
+    await runUsageHook();
+    return;
+  }
+  const option = (name) => {
+    const index = args.indexOf(name);
+    return index >= 0 ? args[index + 1] : undefined;
+  };
+  const item = option('--item');
+  const transcript = option('--transcript') ?? newestTranscript();
+  if (!item || !transcript) {
+    process.stderr.write(`skf-cloud usage: ${item ? 'no transcript found under ~/.claude/projects' : '--item <defect id> is required'}\n`);
+    process.exitCode = 2;
+    return;
+  }
+  const state = readState();
+  const built = buildUsage({ transcript: path.resolve(transcript), defectId: item, versions: state?.versions ?? {}, harness: state?.ref ? `skf@${state.ref}` : null });
+  if (args.includes('--json')) {
+    process.stdout.write(`${JSON.stringify(built, null, 2)}\n`);
+    return;
+  }
+  if (built.skip) {
+    process.stdout.write(`skf-cloud usage ${item}: nothing to send (${built.skip})\n`);
+    return;
+  }
+  const { usage } = built;
+  const total = (field) => usage.turns.reduce((sum, turn) => sum + turn[field], 0);
+  const out = [`skf-cloud usage ${item}: ${usage.window.start} -> ${usage.window.end} (${usage.window.start_rule})`,
+    `tokens: in=${total('in')} out=${total('out')} cache_w_5m=${total('cache_w_5m')} cache_w_1h=${total('cache_w_1h')} cache_r=${total('cache_r')}`,
+    `models: ${[...new Set(usage.turns.map((turn) => `${turn.model}${turn.effort ? `/${turn.effort}` : ''}`))].join(', ') || 'none'}`,
+    `skills: ${[...new Set(usage.skills.map((entry) => entry.skill))].join(', ') || 'none'}`];
+  process.stdout.write(`${out.join('\n')}\n`);
+}
+
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { bootstrapCommand, hookPinOf, isUnder, samePath };
+export { bootstrapCommand, buildUsage, hookPinOf, isUnder, samePath };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {
@@ -2999,8 +3367,10 @@ try {
     await runEnsure(rest);
   } else if (command === 'doctor') {
     await runDoctor(rest);
+  } else if (command === 'usage') {
+    await runUsage(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check]\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook\n');
     process.exitCode = 2;
   }
 } catch (error) {

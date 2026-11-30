@@ -458,6 +458,10 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   the hook out and removes one an earlier setup wrote; a local-path `SKF_BASE` gets no hook.
   `SKF_REGISTRY_GIT` (default the public repository) is the registry's git URL; it must be a
   plain https URL or absolute path without credentials.
+- `SKF_USAGE=1` (off by default until Defect Drainer accepts the field) adds a `PreToolUse` hook
+  that attaches a thread's token usage, read from its transcript, to the Defect Drainer call
+  that resolves an item; interactive sessions only. `skf-cloud.mjs usage --item <id>` shows
+  what it would send. See [docs/THREAD-USAGE.md](docs/THREAD-USAGE.md).
 - `install --top-up [--repos-dir <dir>]` (default `SKF_REPOS_DIR`, then `/home/user`, like
   `doctor`) runs inside a thread when a repository declared a skill
   after the environment snapshot was built (it is rebuilt when the setup script changes or

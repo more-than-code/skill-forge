@@ -162,7 +162,8 @@
       "tags": [
         "containers",
         "operations",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -225,7 +226,8 @@
         "codex",
         "config",
         "toml",
-        "gotchas"
+        "gotchas",
+        "legacy"
       ]
     },
     {
@@ -240,7 +242,8 @@
         "cooperation",
         "handoff",
         "worktree",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -321,7 +324,8 @@
         "delegation",
         "cli",
         "harness",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -380,7 +384,8 @@
         "delegation",
         "process",
         "cost",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -409,7 +414,8 @@
         "android",
         "ios",
         "containers",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -423,7 +429,8 @@
         "llm",
         "gateway",
         "ica",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -495,7 +502,8 @@
         "sessions",
         "handoff",
         "approvals",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -509,7 +517,8 @@
         "roles",
         "development",
         "implementation",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -523,7 +532,8 @@
         "roles",
         "operations",
         "deployment",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -538,7 +548,8 @@
         "marketing",
         "ux",
         "research",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -553,7 +564,8 @@
         "acceptance",
         "testing",
         "user",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -567,7 +579,8 @@
         "roles",
         "development",
         "worktree",
-        "workstation-only"
+        "workstation-only",
+        "legacy"
       ]
     },
     {
@@ -906,7 +919,7 @@
     {
       "type": "skill",
       "name": "research-synthesis",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/research-synthesis",
       "installable": true,
@@ -920,25 +933,6 @@
         "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
         "license": "Apache-2.0",
         "modified": true
-      }
-    },
-    {
-      "type": "skill",
-      "name": "user-research",
-      "version": "0.1.0",
-      "scope": "custom",
-      "path": "inventory/skills/user-research",
-      "installable": true,
-      "tags": [
-        "third-party",
-        "design"
-      ],
-      "upstream": {
-        "source": "github:anthropics/knowledge-work-plugins",
-        "path": "design/skills/user-research",
-        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
-        "license": "Apache-2.0",
-        "modified": false
       }
     },
     {

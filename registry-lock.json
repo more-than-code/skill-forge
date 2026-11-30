@@ -506,14 +506,15 @@
     },
     "inventory/skills/skill-forge-authoring": {
       "name": "skill-forge-authoring",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-iq36oZPSH6bYQLPIOLP5RYO5r9gj5stMmdxVpBb3m0I=",
+      "integrity": "sha256-7z+eM5PbD6GSXebLbiXU1rPBObSHms9++S53YMMn9Ow=",
       "files": {
         "EXAMPLES.md": "sha256-3z2V7oYWi5lSa7dOZ3PYH1RQGifoEVkbQvx/somkhXY=",
-        "SKILL.md": "sha256-IXXGzvCAhpiv0E0M2eCOM9FNpALeXw9ZNf7+/ZljsB8="
+        "SKILL.md": "sha256-6S3uMvBklEx8aHTvnZNHFFtPBkjDEkAXCUKUxpEQdQc=",
+        "WRITING.md": "sha256-yJ/Al4tGBgetr6OGnOPCN9Jij0+42ganHPVbxIa0oYA="
       }
     },
     "inventory/skills/skill-forge-project": {

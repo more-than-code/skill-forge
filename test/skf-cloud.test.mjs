@@ -1631,6 +1631,14 @@ test('every default skill is an installable cloud skill in this repository\'s re
   }
 });
 
+test('skill-forge-authoring installs in cloud threads, where skill editing happens', async () => {
+  const registry = JSON.parse(await read(path.join(REPO, 'registry.json')));
+  const skill = registry.skills.find((entry) => entry.name === 'skill-forge-authoring');
+  assert.ok(skill, 'skill-forge-authoring is in registry.json');
+  assert.notEqual(skill.installable, false, 'skill-forge-authoring is installable');
+  assert.ok(!skill.workstationOnly && !(skill.tags || []).includes('workstation-only'), 'skill-forge-authoring is not workstation-only');
+});
+
 test('install --top-up checks the disk: a repo skill whose folder was deleted is added again', async () => {
   const mirror = await registryMirror();
   const homeDir = await tempDir('skf-cloud-home-');

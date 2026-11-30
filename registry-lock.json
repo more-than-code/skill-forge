@@ -147,14 +147,14 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-eIitBEWdMWGsuaRDEzpK9dUaG17qTyHMLI/1Qh5BjF4=",
+      "integrity": "sha256-c7uIb69Ci2tL3P0d5QI9B1F1K0D2OyqQaKg4TIa4T64=",
       "files": {
         "diagnose.md": "sha256-9SfUZAbPUYOrBStMm4/QicwGyBD/Ar1bHq2YIV5rl+E=",
-        "SKILL.md": "sha256-HeorvG/0pfo1rZlGWwIVRfSc4m18B5K/tTJl+oCZOl0="
+        "SKILL.md": "sha256-Qs0TPuJ0YmdRmHvtWCJNyszXdEucLofgPAx51UByT2A="
       }
     },
     "inventory/skills/code-quality": {
@@ -803,15 +803,27 @@
     },
     "inventory/skills/skill-forge-authoring": {
       "name": "skill-forge-authoring",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-7z+eM5PbD6GSXebLbiXU1rPBObSHms9++S53YMMn9Ow=",
+      "integrity": "sha256-+wFehQ3WP5+uyjYYGo3FFWqBn9jD4JWraPSco91aavk=",
       "files": {
         "EXAMPLES.md": "sha256-3z2V7oYWi5lSa7dOZ3PYH1RQGifoEVkbQvx/somkhXY=",
-        "SKILL.md": "sha256-6S3uMvBklEx8aHTvnZNHFFtPBkjDEkAXCUKUxpEQdQc=",
+        "SKILL.md": "sha256-2wCYaOLN2AqCKZ2Le1iILKw0/+zFXAU2zT4BzpN3AXI=",
         "WRITING.md": "sha256-yJ/Al4tGBgetr6OGnOPCN9Jij0+42ganHPVbxIa0oYA="
+      }
+    },
+    "inventory/skills/skill-forge-import": {
+      "name": "skill-forge-import",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-jHaHLPNOlqeuHyDXK+3JsXOqRXBukfBNap6khM0ewE4=",
+      "files": {
+        "scripts/upstream-check.mjs": "sha256-S66qTYrQPe6AKvndXQ0CHOvoNwnD9A1T03yi4AMC0Rc=",
+        "SKILL.md": "sha256-zIEVm0qokwvdHZdwjNIDBwNVlQmers9OtmkA1bxMjTE="
       }
     },
     "inventory/skills/skill-forge-project": {

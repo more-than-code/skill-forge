@@ -514,6 +514,38 @@ test('validate checks a third-party skill\'s upstream block and LICENSE file', a
   assert.match((await fx.run(['validate'])).stdout, /Registry validation passed/);
 });
 
+test('validate checks trustedSources, and skill writes keep it', async () => {
+  const fx = await skillForgeFixture();
+  const registryPath = path.join(fx.root, 'registry.json');
+  const setSources = async (sources) => {
+    const registry = JSON.parse(await fs.readFile(registryPath, 'utf8'));
+    registry.trustedSources = sources;
+    await fs.writeFile(registryPath, JSON.stringify(registry, null, 2));
+  };
+  const failing = async () => {
+    const failed = await fx.run(['validate']).catch((error) => error);
+    assert.equal(failed.code, 1);
+    return `${failed.stdout}${failed.stderr}`;
+  };
+  const good = [{ source: 'github:example/plugins', license: 'Apache-2.0' }, { source: 'https://example.com/skills' }];
+
+  await setSources(good);
+  assert.match((await fx.run(['validate'])).stdout, /Registry validation passed/);
+  await setSources({ source: 'github:example/plugins' });
+  assert.match(await failing(), /trustedSources must be an array/);
+  await setSources([{ source: 'github:example/plugins; rm -rf /' }]);
+  assert.match(await failing(), /trustedSources\[0\] source must be/);
+  await setSources([{ source: 'http://example.com' }]);
+  assert.match(await failing(), /trustedSources\[0\] source must be/);
+  await setSources([good[0], good[0]]);
+  assert.match(await failing(), /lists github:example\/plugins twice/);
+
+  await setSources(good);
+  const name = 'test-trusted-sources-skill';
+  await fx.runWithStdin(['skill', 'write', name, '--set-version', '0.1.0', '--json'], `---\nname: ${name}\ndescription: Fixture.\n---\n\nBody.\n`);
+  assert.deepEqual(JSON.parse(await fs.readFile(registryPath, 'utf8')).trustedSources, good);
+});
+
 test('skill authoring pipeline rejects hardcoded absolute home and self-vendor paths', async () => {
   const fx = await skillForgeFixture();
   const name = 'test-hardcoded-path-skill';

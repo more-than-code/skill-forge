@@ -553,6 +553,24 @@ async function validateRegistry() {
     if (keys.length > 1) warnings.push(`${name} exists in multiple scopes: ${keys.join(', ')}`);
   }
 
+  // Sources skill-forge-import may search and import from (docs/DESIGN.md, 2026-11-30).
+  if (registry.trustedSources !== undefined) {
+    if (!Array.isArray(registry.trustedSources)) {
+      reportValidationError(errors, 'trustedSources must be an array');
+    } else {
+      const seen = new Set();
+      registry.trustedSources.forEach((entry, i) => {
+        const source = entry && typeof entry === 'object' ? entry.source : undefined;
+        if (typeof source !== 'string' || !/^(github:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+|https:\/\/\S+)$/.test(source)) {
+          reportValidationError(errors, `trustedSources[${i}] source must be github:<owner>/<repo> or an https:// URL`);
+          return;
+        }
+        if (seen.has(source)) reportValidationError(errors, `trustedSources lists ${source} twice`);
+        seen.add(source);
+      });
+    }
+  }
+
   for (const artifact of [
     ...(registry.managedAgents || []),
     ...(registry.managedSubagents || []),

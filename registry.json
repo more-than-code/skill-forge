@@ -2,6 +2,18 @@
   "name": "skill-forge",
   "version": "1.4.0",
   "schemaVersion": 1,
+  "trustedSources": [
+    {
+      "source": "github:anthropics/knowledge-work-plugins",
+      "license": "Apache-2.0",
+      "added": "2026-11-30"
+    },
+    {
+      "source": "github:anthropics/claude-plugins-official",
+      "license": "Apache-2.0",
+      "added": "2026-11-30"
+    }
+  ],
   "skills": [
     {
       "type": "skill",
@@ -369,7 +381,7 @@
     {
       "type": "skill",
       "name": "skill-forge-authoring",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "scope": "custom",
       "path": "inventory/skills/skill-forge-authoring",
       "installable": true,
@@ -556,7 +568,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -1195,6 +1207,18 @@
         "copyright": "Copyright (c) 2026 Sergey Skripko",
         "modified": false
       }
+    },
+    {
+      "type": "skill",
+      "name": "skill-forge-import",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/skill-forge-import",
+      "installable": true,
+      "tags": [
+        "skill-forge",
+        "registry"
+      ]
     }
   ],
   "managedAgents": [

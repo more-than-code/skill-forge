@@ -92,11 +92,37 @@ Work the owner asks for in a thread gets a DD item before you start, so the cons
 
 1. Push the branch (or open the PR). Name the DD item id in the PR body.
 2. `submit_fix` with one item per repo changed: `{repo, branch}` or `{repo, pr_url}`, and a
-   `summary` that can stand as the resolution.
+   `summary` that can stand as the resolution. End the summary with a **Skills used** line
+   (below).
 3. `partial: true` only when this PR is part of the fix and someone else does the rest; the
    defect then stays open after merge.
 4. DD pins the commit, runs the project's checks and its reviewer on a worker, and on a pass
    opens the PR from your branch (or links yours). Read the verdict with `get_claim_status`.
+
+### Skills used
+
+Every item records which skills resolved it, so the owner can see which skills earn their
+place. Set it in the same call that resolves the item, never as a separate note afterwards:
+end that call's resolution text with one line.
+
+```text
+Skills used: defect-drainer-workflow@0.2.0, coding-discipline@0.3.1, security-baseline@0.1.0
+```
+
+| The item ends with | Put the line in |
+|---|---|
+| `submit_fix` (DD verifies and resolves) | `summary` |
+| `resolve_defect` after merge (§7) | `reason` |
+| `update_defect` with `status: wontfix` | `reason` |
+
+- Name only the skills you actually loaded while working this item: each Skill tool call you
+  made (or, where the harness has no Skill tool, each SKILL.md you read), as `name@version`.
+  Skills that were only listed as available, or loaded for other work before this item, do
+  not count. None: `Skills used: none`.
+- Take the version from the session's installed-skills list (Skill Forge's thread-start
+  context, `skf-cloud doctor`, or the repo's `skill-forge.lock.json`). SKILL.md carries none.
+  Version unknown: give the bare name rather than guess.
+- If the resolving call has a skills-used field, fill it as well; the line stays for readers.
 
 ### Parked: Submitted, unverified
 
@@ -116,9 +142,9 @@ The owner merges; you never do.
   base branch resolves the defect by itself (unless `partial`).
 - `resolve_defect` is for when that can't happen: verification can't run, or the merge came
   before DD watched the repo. Give the **merged** `pr_url` (or `commit_url` for a direct
-  commit) and a reason saying what you checked. Pass only the merged PR or commit that carries
-  the fix you submitted with `submit_fix`; DD checks that it contains your submitted commit and
-  refuses otherwise.
+  commit) and a reason saying what you checked, ending with the Skills used line (§6). Pass
+  only the merged PR or commit that carries the fix you submitted with `submit_fix`; DD checks
+  that it contains your submitted commit and refuses otherwise.
 - Do not resolve on an open PR, a PR that only mentions the item, or "it works locally".
 
 ## 8. Refusals

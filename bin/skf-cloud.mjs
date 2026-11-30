@@ -874,9 +874,75 @@ async function runRefresh(args) {
     // The output below still reports it.
   }
   if (!hook) process.stdout.write(`${lines.join('\n')}\n`);
-  else if (notice) {
-    process.stdout.write(`${JSON.stringify({ systemMessage: notice, ...(reload ? { hookSpecificOutput: { hookEventName: 'SessionStart', reloadSkills: true } } : {}) })}\n`);
+  else {
+    // A systemMessage never reaches a Project thread's user or agent; additionalContext reaches the agent.
+    let context = null;
+    try {
+      context = skillsContext();
+    } catch {
+      // Best effort: the hook output stays as it was without it.
+    }
+    const specific = { ...(reload ? { reloadSkills: true } : {}), ...(context ? { additionalContext: context } : {}) };
+    const out = { ...(notice ? { systemMessage: notice } : {}), ...(Object.keys(specific).length > 0 ? { hookSpecificOutput: { hookEventName: 'SessionStart', ...specific } } : {}) };
+    if (Object.keys(out).length > 0) process.stdout.write(`${JSON.stringify(out)}\n`);
   }
+}
+
+/**
+ * The agent's view of the thread's skills (docs/THREAD-SKILLS-LINE.md), from local files only: what is in use, and
+ * the declared skills that are missing or could not be updated. Names only what repos or the environment declare,
+ * never a suggestion. Null without a recorded install.
+ */
+function skillsContext(reposDir = process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, root = claudeDir()) {
+  const state = readState(root);
+  if (!state?.ref) return null;
+  const installed = (name) => fs.existsSync(path.join(root, 'skills', name, 'SKILL.md'));
+  const version = (name) => state.versions[`skill:${name}`] ?? '?';
+  const clip = (text) => String(text).replace(/\s+/g, ' ').slice(0, 200);
+  const inUse = new Map();
+  for (const [name, source] of Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!installed(name)) continue;
+    for (const owner of source === 'env' ? ['environment'] : source) {
+      if (!inUse.has(owner)) inUse.set(owner, []);
+      inUse.get(owner).push(`${name} ${version(name)}`);
+    }
+  }
+  const missing = new Map();
+  const stale = new Map();
+  for (const [name, skip] of Object.entries(state.skipped)) {
+    if (skip.reason === 'workstation-only') continue;
+    const why = clip(skip.detail || skip.reason);
+    if (installed(name)) stale.set(name, `kept at ${version(name)}: ${why}`);
+    else missing.set(name, why);
+  }
+  for (const entry of state.failed) {
+    const name = entry.replace(/\\/g, '/').match(/(?:^|\/)skills\/([^/]+)\//)?.[1];
+    if (!name || !isSafeName(name)) continue;
+    const target = installed(name) ? stale : missing;
+    if (!target.has(name)) target.set(name, installed(name) ? `kept at ${version(name)}: ${clip(entry)}` : clip(entry));
+  }
+  for (const label of Array.isArray(state.refresh?.kept) ? state.refresh.kept : []) {
+    const match = typeof label === 'string' && label.match(/^([^\s/]+) \((.*)\)$/);
+    if (match && isSafeName(match[1]) && !stale.has(match[1])) stale.set(match[1], `edited copy kept at ${version(match[1])} (${clip(match[2])})`);
+  }
+  if (state.fromRepos) {
+    for (const [name, wants] of readRepoNeeds(findRepos(reposDir), () => {})) {
+      if (installed(name) || missing.has(name) || Object.hasOwn(state.skipped, name)) continue;
+      missing.set(name, `declared by ${wants.map((want) => want.repo).join(', ')}, not installed yet`);
+    }
+  }
+  const lines = ['Skill Forge, skills at thread start (from local files):'];
+  lines.push(`Skills in use: ${[...inUse].map(([owner, names]) => `${owner}: ${names.join(', ')}`).join('; ') || 'none'}`);
+  if (missing.size > 0) lines.push(`Declared but not installed: ${[...missing].map(([name, why]) => `${name} (${why})`).join('; ')}`);
+  if (state.refresh?.result === 'failed') {
+    lines.push(`Not updated: could not refresh (${clip(state.refresh.error || 'unknown error')}); skills stay at ${state.ref.slice(0, 7)}`);
+  } else if (stale.size > 0) {
+    lines.push(`Not updated: ${[...stale].map(([name, why]) => `${name} (${why})`).join('; ')}`);
+  }
+  lines.push(lines.length > 2
+    ? 'In your first reply, tell the user in one or two sentences which declared skills are missing or could not be updated, and why. Do not mention installed skills.'
+    : 'Every declared skill is installed: say nothing about skills unless the user asks.');
+  return lines.join('\n').slice(0, 3000);
 }
 
 /**

@@ -1740,10 +1740,14 @@ test('install --refresh updates untouched files to main, keeps edited packages w
   assert.deepEqual({ ...state.refresh, at: undefined }, { at: undefined, from: REF, to: main.next, result: 'updated', kept: ['alpha (EXAMPLES.md)', 'agents/reviewer.md'] });
   assert.match(await read(path.join(claude, 'skill-forge/skf-cloud.mjs')), /\/\/ main's copy\n$/, 'the doctor copy is main\'s script');
 
-  // Already on main: no notice, no fetch (the registry is gone), nothing written but the refresh record.
+  // Already on main: no notice, no fetch (the registry is gone), nothing written but the refresh record. The agent
+  // still gets the skills context, which names the edited skill as not updated.
   await fs.rm(path.join(mirror.base, main.next));
   const before = await treeHashes(claude);
-  assert.equal((await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git }, ['--hook'])).stdout, '');
+  const quiet = JSON.parse((await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git }, ['--hook'])).stdout);
+  assert.equal(quiet.systemMessage, undefined);
+  assert.equal(quiet.hookSpecificOutput.reloadSkills, undefined);
+  assert.match(quiet.hookSpecificOutput.additionalContext, /\nNot updated: alpha \(edited copy kept at 0\.1\.0 \(EXAMPLES\.md\)\)\n/);
   const after = await treeHashes(claude);
   for (const [rel, hash] of Object.entries(before)) if (rel !== 'skill-forge/state.json') assert.equal(after[rel], hash, rel);
   assert.equal((await readStateFile(homeDir)).refresh.result, 'current');
@@ -1764,6 +1768,7 @@ test('a failed refresh changes no file, exits 0 with one notice, and doctor note
   // main cannot be read.
   const unreadable = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: path.join(homeDir, 'no-such-repo') }, ['--hook']);
   assert.match(JSON.parse(unreadable.stdout).systemMessage, /could not refresh, so this thread runs on the setup snapshot/);
+  assert.match(JSON.parse(unreadable.stdout).hookSpecificOutput.additionalContext, /\nNot updated: could not refresh \(could not read the registry's main.*\); skills stay at aaaaaaa\nIn your first reply/);
   await unchanged();
   const state = await readStateFile(homeDir);
   assert.equal(state.refresh.result, 'failed');
@@ -1784,6 +1789,53 @@ test('a failed refresh changes no file, exits 0 with one notice, and doctor note
   const bare = await tempDir('skf-cloud-home-');
   const none = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: { ...process.env, HOME: bare } });
   assert.match(JSON.parse(none.stdout).systemMessage, /no setup install recorded/);
+  assert.equal(JSON.parse(none.stdout).hookSpecificOutput, undefined, 'no skills context without an install');
+});
+
+// --- the skills context at thread start (docs/THREAD-SKILLS-LINE.md) ---
+
+test('the hook tells the agent the skills in use, and says nothing more when every declared skill is installed', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({ beta: '^0.1.0', podman: '^0.1.0' }) });
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: 'alpha', SKF_REPOS_DIR: reposDir });
+  await run('git', ['init', '-q', '-b', 'main', path.join(homeDir, 'reg')]);
+  const git = path.join(homeDir, 'reg');
+  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  await run('git', ['-C', git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'main'], { env: gitEnv });
+  // Make the recorded ref main's commit, so the refresh is current and offline.
+  const head = (await run('git', ['-C', git, 'rev-parse', 'HEAD'])).stdout.trim();
+  const statePath = path.join(homeDir, '.claude/skill-forge/state.json');
+  await fs.writeFile(statePath, JSON.stringify({ ...(await readStateFile(homeDir)), ref: head }));
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: git, SKF_REPOS_DIR: reposDir }, ['--hook']);
+  const out = JSON.parse(stdout);
+  assert.equal(out.systemMessage, undefined);
+  const context = out.hookSpecificOutput.additionalContext;
+  assert.match(context, /\nSkills in use: environment: alpha 0\.1\.0, claude-project-steward 0\.1\.0; one: beta 0\.1\.0\n/);
+  assert.doesNotMatch(context, /podman/, 'a workstation-only skip is not reported');
+  assert.doesNotMatch(context, /Declared but not installed|Not updated/);
+  assert.match(context, /say nothing about skills unless the user asks\.$/);
+});
+
+test('the hook names declared skills that are missing or kept at an old version, with the reason', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({ beta: '^0.1.0', gone: '^0.1.0' }) });
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: '', SKF_REPOS_DIR: reposDir });
+  const main = await movedMain(mirror); // beta is 0.2.0 there, outside ^0.1.0
+  // alpha, declared after setup, has no version on main that ^0.3.0 accepts.
+  await fs.writeFile(path.join(reposDir, 'one/skill-forge.json'), manifest({ beta: '^0.1.0', gone: '^0.1.0', alpha: '^0.3.0' }));
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: reposDir }, ['--hook']);
+  const context = JSON.parse(stdout).hookSpecificOutput.additionalContext;
+  assert.match(context, /\nSkills in use: one: beta 0\.1\.0; environment: claude-project-steward 0\.1\.0\n/);
+  assert.match(context, /\nDeclared but not installed: .*gone \(/);
+  assert.match(context, /\nDeclared but not installed: .*alpha \(/);
+  assert.match(context, /\nNot updated: beta \(kept at 0\.1\.0: /);
+  assert.match(context, /\nIn your first reply, tell the user .* Do not mention installed skills\.$/);
+  // Only declared names: nothing about registry skills no repo or environment declares.
+  assert.doesNotMatch(context, /podman/);
 });
 
 test('install writes the refresh hook into ~/.claude/settings.json, keeps other settings, and SKF_REFRESH=0 removes only it', async () => {
@@ -1883,7 +1935,10 @@ test('a commit to main that changes no package refreshes silently', async () => 
   await fs.mkdir(path.join(mirror.root, 'bin'), { recursive: true });
   await fs.writeFile(path.join(mirror.root, 'bin/skf-cloud.mjs'), await read(CLOUD));
   const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: git }, ['--hook']);
-  assert.equal(stdout, '');
+  const out = JSON.parse(stdout);
+  assert.equal(out.systemMessage, undefined, 'no notice');
+  assert.equal(out.hookSpecificOutput.reloadSkills, undefined);
+  assert.match(out.hookSpecificOutput.additionalContext, /say nothing about skills unless the user asks\.$/);
   assert.equal((await readStateFile(homeDir)).ref, next);
 });
 
@@ -2110,7 +2165,9 @@ test('the refresh hook command, run as Claude Code runs it: downloads skf-cloud 
     assert.ok(await exists(path.join(homeDir, `.claude/skill-forge/cache/skf-cloud-${main.next}.mjs`)), 'the script at main is cached');
     assert.equal((await readStateFile(homeDir)).ref, main.next);
     assert.match(await read(path.join(homeDir, '.claude/skill-forge/skf-cloud.mjs')), /\/\/ main's copy\n$/);
-    assert.equal((await hook()).stdout, '', 'already current: silent');
+    const current = JSON.parse((await hook()).stdout);
+    assert.equal(current.systemMessage, undefined, 'already current: no notice');
+    assert.match(current.hookSpecificOutput.additionalContext, /say nothing about skills unless the user asks\.$/, 'the skills context passes through the hook');
 
     // Main moves to a commit the server does not have: one notice, exit 0, nothing changed.
     serve = false;

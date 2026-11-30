@@ -38,8 +38,8 @@
 // Skill scripts are written without an executable bit: run them through
 // their interpreter (`node x.mjs`, `python3 x.py`).
 //
-// Specs: tasks/spec-project-thread-setup.md and tasks/spec-manifest-skill-install.md in the
-// skill-forge repository.
+// Specs: README.md ("Claude Project threads") and docs/ in the skill-forge repository
+// (THREAD-REFRESH.md, THREAD-SKILLS-LINE.md, REPO-SKILL-INSTALL.md, INSTALL-COVERAGE.md).
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -319,16 +319,16 @@ function renderVariant(variant, sources) {
   return { agents: render(sources.core), claude: sources.claude === null ? null : render(sources.claude) };
 }
 
+/** Runs `work` over `items`, at most `size` at a time (within one batch, in whatever order they finish). */
+async function inBatches(items, work, size = 4) {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(work));
+}
+
 /**
  * Plans every file the declaration installs: { dest, content, label }. Only an unusable ref or
  * an unreadable registry throws; anything narrower lands in `failed` (with the destinations it
  * covers in `failedDests`, so a file installed earlier is kept rather than removed).
  */
-/** Runs `work` over `items`, at most `size` at a time; the planned order stays the order of `items`. */
-async function inBatches(items, work, size = 4) {
-  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(work));
-}
-
 async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = new Set(decl.skills), root = claudeDir()) {
   if (!/^[0-9a-f]{40}$/.test(decl.ref)) throw new Error('SKF_REF must be a full 40-character registry commit sha');
   const deadline = decl.deadline ?? AbortSignal.timeout(INSTALL_DEADLINE_MS);
@@ -658,8 +658,10 @@ async function runTopUp(args) {
         const decl = { ref: state.ref, base: process.env.SKF_BASE || DEFAULT_BASE, rules: '', agents: '', skills: [], projectRulesFile: '' };
         const plan = await planInstall(decl, null, log, new Map(missing), higher);
         const applied = applyInstall(plan.planned, null, new Set(), log);
-        failed = [...plan.failed, ...applied.failed];
+        // A file kept because a folder of that name is not ours counts against its skill: it is not added.
+        failed = [...plan.failed, ...applied.failed, ...applied.kept.map((dest) => `${dest} (kept: not installed by skill-forge)`)];
         const added = Object.keys(dropFailedRepoSkills(plan.skillSources, failed));
+        for (const key of Object.keys(plan.versions)) if (!added.includes(key.replace(/^skill:/, ''))) delete plan.versions[key];
         const skillSources = { ...state.skillSources, ...plan.skillSources };
         for (const [name, source] of Object.entries(skillSources)) {
           if (source !== 'env' && needs.has(name)) skillSources[name] = needs.get(name).map((want) => want.repo);
@@ -813,8 +815,8 @@ function hasRefreshHook() {
 }
 
 /**
- * install --refresh: the recorded declaration again, at main's current commit. All or nothing: anything that
- * fails before files are written (main, the registry, any file, the script itself) changes no file. Exits 0
+ * install --refresh: the recorded declaration again, at main's current commit. Per package: an unreadable main,
+ * registry, lock or script changes no file; a package with its own failure keeps its old copy (refreshTo). Exits 0
  * whatever happens; the outcome goes to state.json's `refresh`, the setup log and (with --hook) a notice.
  * A failure of the hook's own bootstrap (before this script runs) shows only its notice.
  */
@@ -896,7 +898,7 @@ async function runRefresh(args) {
 function skillsContext(reposDir = process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, root = claudeDir()) {
   const state = readState(root);
   if (!state?.ref) return null;
-  const installed = (name) => fs.existsSync(path.join(root, 'skills', name, 'SKILL.md'));
+  const installed = (name) => isFile(path.join(root, 'skills', name, 'SKILL.md'));
   const version = (name) => state.versions[`skill:${name}`] ?? '?';
   const clip = (text) => String(text).replace(/\s+/g, ' ').slice(0, 200);
   const inUse = new Map();
@@ -920,6 +922,11 @@ function skillsContext(reposDir = process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR
     if (!name || !isSafeName(name)) continue;
     const target = installed(name) ? stale : missing;
     if (!target.has(name)) target.set(name, installed(name) ? `kept at ${version(name)}: ${clip(entry)}` : clip(entry));
+  }
+  // An environment name (SKF_SKILLS, a default) with no copy on disk: its failure is recorded by name, not by path.
+  for (const [name, source] of Object.entries(state.skillSources)) {
+    if (source !== 'env' || !isSafeName(name) || installed(name) || missing.has(name)) continue;
+    missing.set(name, clip(state.failed.find((entry) => entry.startsWith(`skill ${name} (`)) ?? 'not installed'));
   }
   for (const label of Array.isArray(state.refresh?.kept) ? state.refresh.kept : []) {
     const match = typeof label === 'string' && label.match(/^([^\s/]+) \((.*)\)$/);
@@ -998,7 +1005,7 @@ async function refreshTo(ref, previous, log, at) {
   // Project rules came from a file only the setup script had: keep the installed copy as it is.
   if (previous.projectRules) plan.failedDests.add(path.join(root, 'rules', 'project.md'));
   // An installed repo skill this plan leaves out (repos not cloned yet, a manifest unreadable, a range main no longer
-  // satisfies) is kept: setup and top-up add and remove repo skills, a refresh only updates them.
+  // satisfies) is kept: a refresh updates repo skills and adds newly declared ones, but never removes one.
   for (const [name, source] of Object.entries(previous.skillSources)) {
     if (source === 'env' || plan.skillSources[name] !== undefined) continue;
     keepSkill(name);
@@ -1094,6 +1101,7 @@ const isExactHook = (command) => {
   return Boolean(ref && hash && (command === bootstrapCommand(ref, hash, true) || command === bootstrapCommand(ref, hash, true, true)));
 };
 const SEMVER = /^\d+\.\d+\.\d+$/;
+const CLUTTER = new Set(['__pycache__', '.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
 /** The version a range starts at ("^0.2.0" -> "0.2.0"); null for a malformed range. */
 const rangeFloor = (range) => (satisfiesRange('0.0.0', range) === null ? null : String(range).trim().replace(/^[\^~]/, ''));
@@ -1311,12 +1319,15 @@ function changedFiles(root, name, recorded = readState(root)?.files ?? {}) {
   const changed = [];
   const walk = (current) => {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      // What an operating system or an interpreter leaves behind is nobody's edit.
+      if (CLUTTER.has(entry.name) || entry.name.endsWith('.pyc')) continue;
       const file = path.join(current, entry.name);
       if (entry.isDirectory()) walk(file);
       else if (!entry.isFile() || recorded[file] !== hashBytes(fs.readFileSync(file))) changed.push(path.relative(dir, file));
     }
   };
-  if (isFile(path.join(dir, 'SKILL.md'))) walk(dir);
+  // The folder, not only SKILL.md: a copy whose SKILL.md is gone can still hold edited files.
+  if (lstatOf(dir)?.isDirectory()) walk(dir);
   return changed;
 }
 
@@ -1952,12 +1963,25 @@ function checkSetup(findings) {
     findings.push(finding('D-setup-failed', 'issue', 'owner-paste', `the last install could not install: ${state.failed.join('; ')}`,
       `Check ${logPath()}; usually a wrong name in SKF_SKILLS, a wrong SKF_REF or a network block. Fix the declaration and start a new thread.`));
   }
+  // One finding per package (a skill, the rules, the subagents), not one per file.
+  const tampered = new Map();
   for (const [file, hash] of Object.entries(state.files)) {
-    const bytes = fs.existsSync(file) ? fs.readFileSync(file) : null;
-    if (bytes === null || hashBytes(bytes) !== hash) {
-      findings.push(finding('D-setup-tampered', 'issue', 'owner-paste', `${file} is ${bytes === null ? 'missing' : 'changed'} since install`,
-        'Start a new thread (the setup snapshot restores it); if it persists, re-save the setup script to rebuild the snapshot.'));
+    let what = null;
+    try {
+      if (!fs.existsSync(file)) what = 'missing';
+      else if (hashBytes(fs.readFileSync(file)) !== hash) what = 'changed';
+    } catch {
+      what = 'unreadable'; // a folder in its place, or no permission
     }
+    if (what === null) continue;
+    const rel = path.relative(claudeDir(), file).split(path.sep);
+    const label = rel[0] === 'skills' ? `skill ${shownName(rel[1] ?? '')}` : rel[0] === 'agents' ? 'subagents' : 'rules';
+    if (!tampered.has(label)) tampered.set(label, []);
+    tampered.get(label).push(`${file} (${what})`);
+  }
+  for (const [label, files] of tampered) {
+    findings.push(finding('D-setup-tampered', 'issue', 'owner-paste', `${label}: ${files.length} file(s) changed or missing since install: ${files.slice(0, 5).join(', ')}${files.length > 5 ? `, ${files.length - 5} more` : ''}`,
+      'Start a new thread (the setup snapshot restores it); if it persists, re-save the setup script to rebuild the snapshot.'));
   }
   return state;
 }

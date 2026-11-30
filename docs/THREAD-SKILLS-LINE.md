@@ -45,8 +45,9 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      could not refresh, and skills stay at the snapshot's commit. (Joe added this case on
      2026-11-30.)
    - `Declared but not installed: <name> (<reason>)`, using the reasons doctor already
-     records in `state.skipped` and `state.failed`. Workstation-only skips are left out:
-     they are not installed in threads by design.
+     records in `state.skipped` and `state.failed`. That includes a name from `SKF_SKILLS`
+     (or a default skill) with no copy on disk, such as one the registry does not have.
+     Workstation-only skips are left out: they are not installed in threads by design.
    - A closing instruction to the agent: "If a Declared but not installed or Not updated line
      is present, tell the user in your first reply which skills are missing or could not be
      updated, and why. Otherwise say

@@ -3,8 +3,8 @@
   "registry": {
     "name": "skill-forge",
     "version": "1.4.0",
-    "commit": "14a4890caa5193ba3c0afc8018e8d2bb6b151199",
-    "lockIntegrity": "sha256-YQaLo/VX2Iv+IQBM0rQDzKCgvA9K62GfdRQAz+dPz0s="
+    "commit": "fe12984e7093bacd93869c7b11bca83bab664942",
+    "lockIntegrity": "sha256-BOgGzh/vesyNHBF1Q9z765GE/LXkFABb+wHsYU+6/8I="
   },
   "skills": {
     "api-contracts": {
@@ -33,8 +33,8 @@
       "source": "registry"
     },
     "review-checklist": {
-      "version": "0.1.0",
-      "integrity": "sha256-YSIXV2pBJ4yuNtnRjJkkbPxG1PxEh+5wzZxK94ItOJ8=",
+      "version": "0.1.2",
+      "integrity": "sha256-vTSnFSR5dk/lzateRe24c7qBmlaerzjeR5NwX5NUO8A=",
       "source": "registry"
     },
     "security-baseline": {
@@ -43,8 +43,8 @@
       "source": "registry"
     },
     "skill-forge-authoring": {
-      "version": "0.4.1",
-      "integrity": "sha256-iq36oZPSH6bYQLPIOLP5RYO5r9gj5stMmdxVpBb3m0I=",
+      "version": "0.5.0",
+      "integrity": "sha256-7z+eM5PbD6GSXebLbiXU1rPBObSHms9++S53YMMn9Ow=",
       "source": "registry"
     },
     "skill-forge-project": {

@@ -30,6 +30,9 @@ Always pass **`--json`** and parse **stdout** even when the exit code is non-zer
 - Delete a skill from inventory + registry
 - An agent is about to hand-edit `registry.json` only to change a skill version
 
+**Writing the skill itself** (its description, structure and body): read
+[WRITING.md](WRITING.md) before drafting a new skill or reworking a description.
+
 **Do not use this skill for:** managed agents, subagents, hooks, or top-level
 `registry.version` — those are still manual + `lock` + `validate`.
 
@@ -232,3 +235,5 @@ skf home add <name> && skf home sync      # machine-wide ($HOME profile)
 - Repo README § `skill` subcommand — full prose reference
 - `skf skill <cmd> --help` — flag-level detail
 - Companion `EXAMPLES.md` — copy-paste command sequences
+- Companion `WRITING.md` — writing a description that triggers well, progressive disclosure,
+  body style (adapted from Anthropic's skill-creator, Apache 2.0)

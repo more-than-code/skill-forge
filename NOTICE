@@ -8,6 +8,12 @@ available under the MIT License they were released with.
 Third-party notices
 -------------------
 
-None yet. When third-party material is copied into this repository, keep its
-original LICENSE file next to it, keep its original copyright and attribution
-notices, note which files were changed, and list it here.
+When third-party material is copied into this repository, keep its original
+LICENSE file next to it, keep its original copyright and attribution notices,
+note which files were changed, and list it here.
+
+- Anthropic skill-creator (https://github.com/anthropics/claude-plugins-official,
+  commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e, plugins/skill-creator),
+  Apache License 2.0. inventory/skills/skill-forge-authoring/WRITING.md adapts
+  and rewords its writing guide and description-optimisation guidance; the file
+  is marked as modified. No code was copied.

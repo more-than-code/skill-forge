@@ -508,7 +508,8 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   `.claude/settings.local.json`, or a `.gitignore` that does not cover them; and instructions
   kept only in `CLAUDE.md` with no `AGENTS.md`). It lists each repo's local-session `ensure`
   hook as present, missing or not needed (`localHooks`; a repo that declares skills without one
-  is a `D-repo-hook-missing` note), reports a missing home refresh hook in a thread
+  is a `D-repo-hook-missing` note), reports a declared skill the registry tags `retired`
+  (`D-skill-retired`, with who declares it), reports a missing home refresh hook in a thread
   (`D-refresh-hook-missing`) even when nothing is behind, and ends every report, a clean one
   too, by saying it covers only this machine and environment (`coverage`;
   [docs/INSTALL-COVERAGE.md](docs/INSTALL-COVERAGE.md)). With `--setup-script`, it checks the

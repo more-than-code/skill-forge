@@ -2568,3 +2568,126 @@ test('a file that fails with HTTP 503 keeps the recorded commit for a retry; one
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+// --- retired skills at thread start (issue #74) ---
+
+/** The fixture registry with beta retired (its stub names alpha) and an undeclared retired skill, old. */
+async function retiredMirror() {
+  const mirror = await registryMirror();
+  await writeFiles(mirror.root, {
+    'inventory/skills/beta/SKILL.md': '---\nname: beta\ndescription: >\n  Retired: use alpha\n  for everything beta did.\n---\nRetired.\n',
+    'inventory/skills/old/SKILL.md': '---\nname: old\ndescription: Retired.\n---\nOld.\n'
+  });
+  const registry = JSON.parse(await read(path.join(mirror.root, 'registry.json')));
+  registry.skills.find((entry) => entry.name === 'beta').tags = ['retired'];
+  registry.skills.push({ type: 'skill', name: 'old', version: '0.1.0', scope: 'custom', path: 'inventory/skills/old', installable: true, tags: ['retired'] });
+  await fs.writeFile(path.join(mirror.root, 'registry.json'), `${JSON.stringify(registry, null, 2)}\n`);
+  await run('node', [CLI, 'lock'], { cwd: mirror.root, env: { ...process.env, SKILL_FORGE_ROOT: mirror.root } });
+  return mirror;
+}
+
+/** A refresh that finds main current (no network), so the hook prints only the skills line. */
+async function currentRefresh(homeDir, mirror, reposDir) {
+  const git = path.join(homeDir, 'reg');
+  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  if (!(await exists(git))) {
+    await run('git', ['init', '-q', '-b', 'main', git]);
+    await run('git', ['-C', git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'main'], { env: gitEnv });
+  }
+  const head = (await run('git', ['-C', git, 'rev-parse', 'HEAD'])).stdout.trim();
+  await fs.writeFile(path.join(homeDir, '.claude/skill-forge/state.json'), JSON.stringify({ ...(await readStateFile(homeDir)), ref: head }));
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: git, SKF_REPOS_DIR: reposDir }, ['--hook']);
+  return JSON.parse(stdout).hookSpecificOutput.additionalContext;
+}
+
+test('a declared retired skill is recorded, named on the skills line with its replacement, and reported by doctor', async () => {
+  const mirror = await retiredMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({ beta: '^0.1.0' }) });
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: 'alpha', SKF_REPOS_DIR: reposDir });
+  assert.deepEqual((await readStateFile(homeDir)).retired, ['beta'], 'old is retired too, but nobody declares it');
+
+  const context = await currentRefresh(homeDir, mirror, reposDir);
+  assert.match(context, /\nSkills in use: environment: alpha 0\.1\.0, claude-project-steward 0\.1\.0; one: beta 0\.1\.0\n/);
+  assert.match(context, /\nRetired: beta \(declared by one; Retired: use alpha for everything beta did\.\)\n/);
+  assert.doesNotMatch(context, /\bold\b/);
+  assert.match(context, /\nIn your first reply, tell the user which declared skills are retired and what replaces them\. Ask whether to run the claude-project-steward skill to migrate .* change nothing until they say yes\. Do not mention installed skills\.$/);
+  assert.equal((await readStateFile(homeDir)).retired.length, 1);
+
+  const retired = byId(await doctor(homeDir, reposDir), 'D-skill-retired');
+  assert.equal(retired.length, 1);
+  assert.equal(retired[0].owner, 'thread-pr');
+  assert.match(retired[0].evidence, /skill beta is retired .* declared by one$/);
+  assert.match(retired[0].fix, /a PR in one that swaps beta for its replacement/);
+
+  // Once the repo's migration PR has landed (beta swapped for alpha), nothing is said and doctor is quiet.
+  await fs.writeFile(path.join(reposDir, 'one/skill-forge.json'), manifest({ alpha: '^0.1.0' }));
+  const after = await currentRefresh(homeDir, mirror, reposDir);
+  assert.doesNotMatch(after, /Retired:/);
+  assert.match(after, /say nothing about skills unless the user asks\.$/);
+  assert.equal(byId(await doctor(homeDir, reposDir), 'D-skill-retired').length, 0);
+});
+
+test('a retired name in SKF_SKILLS is the owner\'s to replace; no retired skill leaves the skills line as it was', async () => {
+  const mirror = await retiredMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: 'alpha beta', SKF_REPOS_DIR: reposDir });
+  const context = await currentRefresh(homeDir, mirror, reposDir);
+  assert.match(context, /\nRetired: beta \(declared by environment; Retired: use alpha /);
+  const [finding] = byId(await doctor(homeDir, reposDir), 'D-skill-retired');
+  assert.equal(finding.owner, 'owner-paste');
+  assert.match(finding.fix, /Replace beta in SKF_SKILLS/);
+
+  // Without a declared retired skill the line is exactly the all-clear, and the field is empty.
+  const plain = await tempDir('skf-cloud-home-');
+  await install(mirror, plain, { ...DECL, SKF_SKILLS: 'alpha', SKF_REPOS_DIR: reposDir });
+  assert.deepEqual((await readStateFile(plain)).retired, []);
+  assert.equal(await currentRefresh(plain, mirror, reposDir), 'Skill Forge, skills at thread start (from local files):\n'
+    + 'Skills in use: environment: alpha 0.1.0, claude-project-steward 0.1.0\n'
+    + 'Every declared skill is installed: say nothing about skills unless the user asks.');
+});
+
+test('a refresh records a retired skill a repo declares after setup; a deleted stub gets the steward offer', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({ alpha: '^0.1.0' }) });
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: '', SKF_REPOS_DIR: reposDir });
+  // Main retires beta and old; the repo then declares both of them.
+  const main = await movedMain(mirror);
+  const registry = JSON.parse(await read(path.join(main.root, 'registry.json')));
+  registry.skills.find((entry) => entry.name === 'beta').tags = ['retired'];
+  await fs.writeFile(path.join(main.root, 'registry.json'), `${JSON.stringify(registry, null, 2)}\n`);
+  await fs.writeFile(path.join(reposDir, 'one/skill-forge.json'), manifest({ alpha: '^0.2.0', beta: '^0.2.0' }));
+  await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: reposDir });
+  assert.deepEqual((await readStateFile(homeDir)).retired, ['beta']);
+
+  // A name the registry does not have (a stub already deleted): the offer comes with the missing line.
+  await fs.writeFile(path.join(reposDir, 'one/skill-forge.json'), manifest({ alpha: '^0.2.0', beta: '^0.2.0', 'api-contracts': '^0.1.0' }));
+  const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: reposDir }, ['--hook']);
+  const context = JSON.parse(stdout).hookSpecificOutput.additionalContext;
+  assert.match(context, /\nDeclared but not installed: api-contracts \(/);
+  assert.match(context, /Ask whether to run the claude-project-steward skill to migrate the retired or unknown declarations/);
+
+  // An older state without the field still refreshes.
+  const state = await readStateFile(homeDir);
+  delete state.retired;
+  await fs.writeFile(path.join(homeDir, '.claude/skill-forge/state.json'), JSON.stringify({ ...state, ref: REF }));
+  await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: reposDir });
+  assert.deepEqual((await readStateFile(homeDir)).retired, ['beta']);
+});
+
+test('install --top-up records a retired skill a repo declares after setup', async () => {
+  const mirror = await retiredMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const reposDir = await tempDir('skf-cloud-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': manifest({ alpha: '^0.1.0' }) });
+  await install(mirror, homeDir, { ...DECL, SKF_SKILLS: '', SKF_REPOS_DIR: reposDir });
+  assert.deepEqual((await readStateFile(homeDir)).retired, []);
+  await fs.writeFile(path.join(reposDir, 'one/skill-forge.json'), manifest({ alpha: '^0.1.0', beta: '^0.1.0' }));
+  const { stdout } = await run('node', [CLOUD, 'install', '--top-up'], { env: { ...process.env, HOME: homeDir, SKF_BASE: mirror.base, SKF_REPOS_DIR: reposDir } });
+  assert.match(stdout, /\nadded: beta\n/);
+  assert.deepEqual((await readStateFile(homeDir)).retired, ['beta']);
+});

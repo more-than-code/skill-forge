@@ -1,6 +1,6 @@
 # Show a thread's skills at start (spec)
 
-Status: draft, waiting for Joe's approval. It is Tier 3 because it changes what the user-level
+Status: approved by Joe 2026-11-30 ("Yes, including the skills which are still and cannot be updated."). It is Tier 3 because it changes what the user-level
 SessionStart hook outputs (`install --refresh --hook`). It builds on `docs/THREAD-REFRESH.md`.
 
 ## Problem
@@ -39,11 +39,17 @@ So the hook tells the agent, and the agent tells the user in its first reply.
    `updated` or `failed`), build a short skills summary from local files only (`state.json`
    and the cloned repos' `skill-forge.json`; no network, no extra time budget):
    - `Skills in use: <repo>: name version, …; <repo>: …; environment: name version, …`
+   - `Not updated: <name> (<reason>)`: a declared skill that is installed but stayed at an
+     older version: a range main no longer satisfies, a failed fetch or write (old copy kept),
+     or an edited copy the refresh keeps whole. A failed refresh gives one line instead: it
+     could not refresh, and skills stay at the snapshot's commit. (Joe added this case on
+     2026-11-30.)
    - `Declared but not installed: <name> (<reason>)`, using the reasons doctor already
      records in `state.skipped` and `state.failed`. Workstation-only skips are left out:
      they are not installed in threads by design.
-   - A closing instruction to the agent: "If a Declared but not installed line is present,
-     tell the user in your first reply which skills are missing and why. Otherwise say
+   - A closing instruction to the agent: "If a Declared but not installed or Not updated line
+     is present, tell the user in your first reply which skills are missing or could not be
+     updated, and why. Otherwise say
      nothing about skills unless asked." Skills that are installed fine, including ones
      updated or newly installed at this start, are never mentioned unprompted.
      (Joe, 2026-11-30: mention only skills still missing or that could not install.)
@@ -67,16 +73,17 @@ So the hook tells the agent, and the agent tells the user in its first reply.
 1. When every declared skill is installed (including ones updated or added at this start),
    the agent's context holds one `Skills in use` line and the thread shows nothing about
    skills unless the user asks.
-2. When a declared skill is still missing or couldn't be installed, the agent's first reply
-   names it with the reason.
+2. When a declared skill is still missing, couldn't be installed, or is installed but couldn't
+   be updated, the agent's first reply names it with the reason.
 3. The hook never names a skill that no repo or environment declares.
 4. The hook's total time is unchanged within noise (local reads only).
 
 ## Tests
 
-Unit tests for the summary builder: nothing changed, something updated, a declared skill
-skipped as not in the registry, a workstation-only skip left out, and an unreadable manifest
-that doesn't break the output. Hook-output tests for `current`, `updated` and `failed`.
+Tests through `install --refresh --hook`: every declared skill installed, a declared skill
+not in the registry, one declared after setup with no satisfying version, an installed skill
+kept at an old version by its range, an edited copy kept, a failed refresh,
+and a workstation-only skip left out. Hook-output tests for `current`, `updated` and `failed`.
 After release, one live check in a fresh thread.
 
 ## Rollback

@@ -123,6 +123,9 @@ with `timeout: 30`.
   - On `current`: nothing (the previous `kept` list stays in `state.json`).
   - On `failed`: a one-line `systemMessage` that says the thread runs on the snapshot's
     versions.
+  - In every case with a recorded install, `hookSpecificOutput.additionalContext` also carries
+    the skills summary for the agent (a `systemMessage` reaches neither the user nor the agent
+    in a Project thread); see `docs/THREAD-SKILLS-LINE.md`. "Nothing" above means no notice.
 - **Opt-out:** `SKF_REFRESH=0` in the setup script leaves the hook out, and removes our
   entry if an earlier setup wrote it. This is for a Project that pins `SKF_REF` on
   purpose, and it is also the rollback.

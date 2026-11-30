@@ -75,6 +75,13 @@ Find the root cause, run the existing fast suite for a baseline (heavy suites ru
 
 There is no shared ledger outside the repository. Keep task state where the owner and other sessions can see it: the PR description holds the tier, spec, approval quote, gate table, any waiver (quoted, with its date), review findings and open items; longer specs go in the repository's own docs or a tracking issue. If the repository keeps a task ledger, its own prose says where.
 
+**Closing threads, sessions and subagents.**
+
+- Close, resolve or archive a thread, session or subagent only when the owner names it, or when its work is done with nothing pending and it is not recurring work. When unsure, leave it open and ask.
+- Never close one that is waiting on the owner: an open question or decision, a spec awaiting approval, an open PR or one in review, or a promised follow-up. That holds even when its result is reported and its work is pushed.
+- A parent may close a child session, thread or subagent it started, without asking, once the child's result has reached the parent, its work is pushed (or it changed nothing), and it is not waiting on the owner. Do not close one that another session started: tell that session or the owner.
+- Recurring work is marked by a line in the Project instructions, or for a local session in the repository's AGENTS.md or CLAUDE.md, such as `Recurring threads: job search, deploys`. Never close a thread that line covers.
+
 ## 10) Security (all tiers)
 
 - Never hardcode, commit, log or print secrets, tokens or personal data; never put them in a PR, issue or test fixture.

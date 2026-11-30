@@ -200,8 +200,10 @@ test('usage --item prints totals, models and skills; --json gives the record', a
   await assert.rejects(run('node', [CLOUD, 'usage', '--transcript', transcript], { env }), (error) => error.code === 2 && /--item <defect id> is required/.test(error.stderr));
 });
 
-async function writeState(homeDir, extra = {}) {
+async function writeState(homeDir, extra = {}, copy = 'async function runUsageHook() {}\n') {
   await fs.mkdir(path.join(homeDir, '.claude/skill-forge'), { recursive: true });
+  // The kept copy the hook runs (install and refresh write this script there).
+  if (copy !== null) await fs.writeFile(path.join(homeDir, '.claude/skill-forge/skf-cloud.mjs'), copy);
   await fs.writeFile(path.join(homeDir, '.claude/skill-forge/state.json'), JSON.stringify({ version: 2, ref: 'a'.repeat(40), skills: [], files: {}, versions: {}, failed: [], ...extra }));
 }
 const settingsOf = async (homeDir) => JSON.parse(await fs.readFile(path.join(homeDir, '.claude/settings.json'), 'utf8').catch(() => '{}'));
@@ -228,6 +230,19 @@ test('install --refresh adds the usage hook when the setup chose SKF_USAGE=1, ke
   // SKF_USAGE=0 in the thread's environment wins over the recorded choice.
   await run('node', [CLOUD, 'install', '--refresh'], { env: { ...env, SKF_USAGE: '0' } });
   assert.deepEqual(await settingsOf(homeDir), { model: 'x', hooks: { PreToolUse: [other] } });
+
+  // A failed refresh leaves an older kept copy without the usage mode: that copy would exit 2 on `usage --hook` and
+  // block the DD call, so the hook is not written, and an existing one is removed.
+  await run('node', [CLOUD, 'install', '--refresh'], { env });
+  assert.equal((await settingsOf(homeDir)).hooks.PreToolUse.length, 2);
+  await fs.writeFile(path.join(homeDir, '.claude/skill-forge/skf-cloud.mjs'), '// an older skf-cloud\n');
+  await run('node', [CLOUD, 'install', '--refresh'], { env });
+  assert.deepEqual(await settingsOf(homeDir), { model: 'x', hooks: { PreToolUse: [other] } });
+  assert.match(await fs.readFile(path.join(homeDir, 'skf-setup.log'), 'utf8'), /usage hook not written: .* has no usage mode yet/);
+  const old = await tempDir('skf-usage-home-');
+  await writeState(old, { usage: true }, null);
+  await run('node', [CLOUD, 'install', '--refresh'], { env: { ...env, HOME: old } });
+  assert.equal((await settingsOf(old)).hooks?.PreToolUse, undefined, 'no kept copy at all: no hook');
 
   // No choice recorded: the release default (off) applies, and no settings file appears.
   const fresh = await tempDir('skf-usage-home-');

@@ -17,6 +17,8 @@ round's run record and works out USD from a price table when it reads the record
   `^mcp__[Dd]efect[_-]?[Dd]rainer__(submit_fix|resolve_defect|update_defect)$`, its command is
   `node "$HOME/.claude/skill-forge/skf-cloud.mjs" usage --hook`, and its timeout is 5 s. The refresh adds or removes the
   entry from main's script, so existing Projects follow without a rebuild.
+  The entry is written only while `~/.claude/skill-forge/skf-cloud.mjs`, the copy it runs, has the usage mode; after a
+  failed refresh an older copy would answer `usage --hook` with exit 2, which blocks the call, so the entry is removed.
 - **Interactive sessions only:** the hook acts only when `CLAUDE_CODE_ENTRYPOINT` is on an allowlist, which today is
   `remote_projects` (Claude Project threads, checked live). Headless runs such as `claude -p` and the SDK, and any
   unknown value, are left alone, because the program that started them collects usage itself. Other interactive values

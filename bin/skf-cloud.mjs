@@ -630,7 +630,6 @@ async function runInstall() {
   }
   // A refresh needs a recorded install to start from; SKF_REFRESH=0 still removes an older hook.
   if (readState() || process.env.SKF_REFRESH === '0') syncRefreshHook(decl, log);
-  if (readState() || process.env.SKF_USAGE === '0') syncUsageHook(readState(), log);
   try {
     const self = process.argv[1];
     const selfDest = path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs');
@@ -638,6 +637,8 @@ async function runInstall() {
   } catch (error) {
     log(`FAILED keeping a copy for doctor: ${error.code || error.message}`);
   }
+  // After the copy: the hook runs it.
+  if (readState() || process.env.SKF_USAGE === '0') syncUsageHook(readState(), log);
   try {
     fs.writeFileSync(logPath(), `${lines.join('\n')}\n`);
   } catch {
@@ -3036,10 +3037,17 @@ function usageEnabled(state) {
   return typeof state?.usage === 'boolean' ? state.usage : USAGE_DEFAULT;
 }
 
-/** Adds or removes the usage hook to match usageEnabled. */
+/**
+ * Adds or removes the usage hook to match usageEnabled. The hook runs the kept copy of this script, so it is written
+ * only while that copy has the usage mode: an older copy (a refresh that failed) would answer `usage --hook` with
+ * exit 2, which blocks the DD call. Without it, an existing hook is removed.
+ */
 function syncUsageHook(state, log) {
+  const copy = readText(path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs')) ?? '';
+  const ready = copy.includes('async function runUsageHook(');
+  if (usageEnabled(state) && !ready) log('usage hook not written: ~/.claude/skill-forge/skf-cloud.mjs has no usage mode yet');
   const entry = { matcher: USAGE_HOOK_MATCHER, hooks: [{ type: 'command', command: USAGE_HOOK_COMMAND, timeout: USAGE_HOOK_TIMEOUT_S }] };
-  syncHook('PreToolUse', isUsageHook, usageEnabled(state) ? entry : null, 'usage hook', 'SKF_USAGE is off', log);
+  syncHook('PreToolUse', isUsageHook, usageEnabled(state) && ready ? entry : null, 'usage hook', ready ? 'SKF_USAGE is off' : 'the kept script has no usage mode', log);
 }
 
 /** Whether ~/.claude/settings.json holds the usage hook. */

@@ -1,0 +1,39 @@
+# Weekly check of imported skills against their upstream sources (skill-forge-import).
+# For each skill whose upstream folder changed, opens one PR into dev with the update.
+# Scheduled runs use the copy of this file on the default branch (main).
+name: Upstream skill updates
+
+on:
+  schedule:
+    - cron: '23 6 * * 1' # Mondays 06:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check upstream and open update PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_BRANCH: dev
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node .github/scripts/upstream-update.mjs

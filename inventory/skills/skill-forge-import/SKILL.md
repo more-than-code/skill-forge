@@ -98,8 +98,9 @@ frontmatter.
 
    Keep this shape. The Site reads it to label official skills and other authors' skills, and
    their licences.
-3. Add one `NOTICE` entry per source. Name the commit, the licence, the skills copied and what
-   was changed.
+3. Add one `NOTICE` entry per source. Name the commit of the first import, the licence, the
+   skills copied and what was changed, and say that each skill's current commit is its
+   `upstream.commit` in registry.json (updates move that commit, not the NOTICE text).
 4. Run the gates: `node bin/cli.js lock`, `node bin/cli.js validate`,
    `node bin/cli.js sync --check` and `npm test`.
 5. Open one PR into the base branch. List each skill with its source, licence and whether it
@@ -122,24 +123,35 @@ Imported skills reach no one until a profile declares them. Add each skill to th
 `skill-forge.json` of the repos that use it (skill-forge-project). Add it to the `$HOME` profile
 only when the owner wants it everywhere.
 
-## 7. Check for updates (on demand)
+## 7. Check for updates
+
+A weekly GitHub Action in skill-forge (`.github/workflows/upstream-update.yml`) runs this check
+and opens the update PRs itself. Run it by hand when the owner asks about one skill or source:
 
 ```bash
 node <this skill's dir>/scripts/upstream-check.mjs registry.json
 ```
 
-The script compares each `github:` source's HEAD with the pinned commits. It exits 0 when every
-source is current, 1 when an update is available and 2 when a source could not be reached.
-Installed copies are listed as not checked; for those, compare the version in the plugin's
-manifest by hand.
+For each `github:` source in `trustedSources`, the script compares each skill's upstream folder
+between its pinned `commit` and the source's HEAD, in one comparison. A skill is current when
+its folder is identical, even if the repository moved; changed, with the changed files, when it
+differs; removed when its path is gone. It exits 0 when every skill is current, 1 when one
+changed or was removed and 2 when a source could not be checked. Installed copies and sources
+missing from `trustedSources` are listed as not checked; for an installed copy, compare the
+version in the plugin's manifest by hand.
 
-For a source that is behind:
-1. Clone it and run `git diff --stat <pinned> <latest> -- <each skill's path>`.
-2. Show the owner what changed in each skill.
-3. On their OK, copy the skill again, reapply the Skill Forge changes listed in its
-   "Modified by" note, update `commit`, and run `skf skill bump`. Use `--minor` when the
-   skill's behaviour changed.
-4. Run step 4's gates.
+The Action opens one PR into `dev` per changed skill, on the branch `skf-upstream/<name>`. It
+applies upstream's change to the inventory copy with a three-way apply, so Skill Forge's edits
+stay, moves `upstream.commit` forward, moves the "Modified by Skill Forge" markers to the new
+commit, bumps the patch version and relocks. The PR lists the changed files, the diff and what
+needs a look: conflicts with Skill Forge's edits, a new `CONNECTORS.md` pointer, a frontmatter
+`version` line, a changed upstream licence or a skill missing from NOTICE. Any of those, or a
+failed validate, opens it as a draft. When reviewing one:
+1. Read the diff and resolve anything listed under "Before merging".
+2. If the skill's behaviour changed, set the next minor version with `skf skill set-version`.
+3. Run step 4's gates on the branch.
+
+A removed skill gets no PR: tell the owner and let them decide.
 
 ## 8. Is the plugin safe to remove?
 

@@ -19,8 +19,9 @@ note which files were changed, and list it here.
   is marked as modified. No code was copied.
 
 - Anthropic knowledge-work-plugins
-  (https://github.com/anthropics/knowledge-work-plugins, commit
-  5e504ae11498f2b8daa30d86b7dab97b2ecd8092), Apache License 2.0. Skills copied
+  (https://github.com/anthropics/knowledge-work-plugins, first imported at
+  commit 5e504ae11498f2b8daa30d86b7dab97b2ecd8092; each skill's current commit
+  is its upstream.commit in registry.json), Apache License 2.0. Skills copied
   from marketing/skills: brand-review, campaign-plan, competitive-brief,
   content-creation, email-sequence, performance-report, seo-audit; from
   design/skills: accessibility-review, design-critique, design-handoff,
@@ -33,8 +34,9 @@ note which files were changed, and list it here.
   them "modified": true.
 
 - Anthropic claude-plugins-official
-  (https://github.com/anthropics/claude-plugins-official, commit
-  0fbfda5a91f4adc311daca25acc99132f40f0b6e), Apache License 2.0. Skill copied
+  (https://github.com/anthropics/claude-plugins-official, first imported at
+  commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e; each skill's current commit
+  is its upstream.commit in registry.json), Apache License 2.0. Skill copied
   unchanged from plugins/frontend-design/skills/frontend-design, with its
   LICENSE.txt.
 

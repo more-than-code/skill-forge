@@ -10,9 +10,11 @@
 //            with SKF_DEFAULT_SKILLS=0), then the skill-forge.json of every repository cloned in
 //            SKF_REPOS_DIR (default: the working directory, /home/user in a setup script) and
 //            installs each registry skill they declare once, unless SKF_SKILLS already provides
-//            it (SKF_FROM_REPOS=0 turns that off). Logs to ~/skf-setup.log and always exits 0: a
-//            failing setup script would stop threads from starting. A name or file that cannot
-//            be installed is recorded as failed; everything else still installs.
+//            it (SKF_FROM_REPOS=0 turns that off). Logs to ~/skf-setup.log. A name or file that
+//            cannot be installed is recorded as failed; everything else still installs, and it
+//            exits 0. Only when nothing is installed and no earlier install is recorded does it
+//            exit 1, with a last line naming the cause (network or declaration): a failing setup
+//            script still lets sessions start, and the platform shows it to the owner and agent.
 //   install --top-up [--repos-dir <dir>]
 //            Inside a running thread: re-read the repositories' skill-forge.json and add the
 //            registry skills they declare that are not installed yet. Removes and replaces
@@ -587,6 +589,9 @@ async function runInstall() {
   if (decl.defaults && process.env.SKF_DEFAULT_SKILLS) {
     log(`SKF_DEFAULT_SKILLS=${JSON.stringify(process.env.SKF_DEFAULT_SKILLS.slice(0, 40))} ignored: only 0 turns the defaults off`);
   }
+  // A total failure (nothing installed now or before) exits 1, so the platform shows the owner and the agent; the
+  // setup block keeps that exit code (docs: README "Claude Project threads").
+  let total = null;
   try {
     const previous = readState();
     let needs = new Map();
@@ -626,7 +631,9 @@ async function runInstall() {
     writeAtomic(statePath(), `${JSON.stringify(state, null, 2)}\n`);
     log(failed.length === 0 ? 'done: all files verified' : `done with ${failed.length} failure(s)`);
   } catch (error) {
-    log(`FAILED install: ${error.name === 'TimeoutError' ? 'timed out' : error.message}`);
+    const why = error.name === 'TimeoutError' ? 'timed out' : error.message;
+    log(`FAILED install: ${why}`);
+    total = { why, network: error.name === 'TimeoutError' || error.name === 'AbortError' || /fetch failed|HTTP (?:429|5\d\d)|timed out|ENOTFOUND|ECONNRE/.test(why) };
   }
   // A refresh needs a recorded install to start from; SKF_REFRESH=0 still removes an older hook.
   if (readState() || process.env.SKF_REFRESH === '0') syncRefreshHook(decl, log);
@@ -643,6 +650,19 @@ async function runInstall() {
     fs.writeFileSync(logPath(), `${lines.join('\n')}\n`);
   } catch {
     // Nothing else can report it; setup must still not fail.
+  }
+  if (total && !readState()) {
+    const why = String(total.why).replace(/\s+/g, ' ').slice(0, 200);
+    const cause = total.network
+      ? `skill-forge: nothing installed: network (${why}). The script is fine; save it again or start a new session to retry.`
+      : `skill-forge: nothing installed: declaration (${why}). Fix SKF_REF or the names in the setup script.`;
+    lines.push(cause);
+    try {
+      fs.appendFileSync(logPath(), `${cause}\n`);
+    } catch {
+      // The output below still carries it.
+    }
+    process.exitCode = 1;
   }
   process.stdout.write(`${lines.join('\n')}\n`);
 }
@@ -1894,6 +1914,13 @@ async function checkSetupScript(findings, file, state, offline, base) {
   if (lookup && !lookup.includes('$2=="refs/heads/main"')) {
     findings.push(finding('D-setup-script-ref-match', 'note', 'owner-paste', 'the setup script resolves main from ls-remote without the exact refs/heads/main match (cut -f1 or similar can pick a branch named <x>/refs/heads/main)',
       'Replace cut -f1 with the exact match from the current block: awk \'$2=="refs/heads/main"{print $1}\'.'));
+  }
+  const swallowed = lines.some((line) => /skf-cloud\.mjs\s+install\b[^|]*\|\|\s*true\b/.test(line));
+  const unreported = lines.some((line) => /\bSKF_FAILED=1\b/.test(line)) && !lines.some((line) => /^\s*exit\s+"?\$\{SKF_FAILED:-0\}/.test(line));
+  if (swallowed || unreported) {
+    findings.push(finding('D-setup-script-exit', 'note', 'owner-paste', swallowed ? 'the setup script ends the install line in "|| true", so a run that installs nothing still looks like a success'
+      : 'the setup script sets SKF_FAILED but has no "exit ${SKF_FAILED:-0}" line, so a run that installs nothing still looks like a success',
+      'Use the current block: "... install || SKF_FAILED=1" and, as the script\'s last line, "exit ${SKF_FAILED:-0}". A failed setup still lets sessions start; the owner and the agent see it, and the next session retries. The steward proposes the change as an update_environment card.'));
   }
   if (!lookup) return;
   const fallback = lines.map((line) => /\|\|\s*SKF_REF=(["']?)([^\s;#|&"']*)\1/.exec(line)?.[2]).find((value) => value !== undefined);

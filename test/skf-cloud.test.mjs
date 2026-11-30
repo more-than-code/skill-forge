@@ -140,15 +140,68 @@ test('a file whose bytes do not match the lock is not written; install still exi
   assert.match(await read(path.join(homeDir, 'skf-setup.log')), /FAILED inventory\/skills\/beta\/SKILL\.md: hash mismatch/);
 });
 
-test('an unreachable registry or a bad ref writes nothing and still exits 0', async () => {
+// install's exit code for a run that installs nothing (issue #81).
+async function installExit(mirror, homeDir, decl) {
+  try {
+    return { code: 0, stdout: await install(mirror, homeDir, decl) };
+  } catch (error) {
+    return { code: error.code, stdout: error.stdout };
+  }
+}
+
+test('an unreachable registry or a bad ref writes nothing and exits 1, naming the cause class (#81)', async () => {
   const homeDir = await tempDir('skf-cloud-home-');
-  await install({ base: '/nonexistent-skf-mirror' }, homeDir, DECL);
+  const missing = await installExit({ base: '/nonexistent-skf-mirror' }, homeDir, DECL);
+  assert.equal(missing.code, 1);
+  assert.match(missing.stdout.trim().split('\n').at(-1), /^skill-forge: nothing installed: declaration \(ENOENT.*\)\. Fix SKF_REF/);
   assert.match(await read(path.join(homeDir, 'skf-setup.log')), /FAILED install/);
+  assert.match(await read(path.join(homeDir, 'skf-setup.log')), /nothing installed: declaration/);
   assert.equal(await exists(path.join(homeDir, '.claude/skills')), false);
 
   const mirror = await registryMirror();
-  await install(mirror, homeDir, { ...DECL, SKF_REF: 'main' });
+  const badRef = await installExit(mirror, homeDir, { ...DECL, SKF_REF: 'main' });
+  assert.equal(badRef.code, 1);
   assert.match(await read(path.join(homeDir, 'skf-setup.log')), /SKF_REF must be a full 40-character/);
+
+  // A refused connection is a network cause: the script is fine, a new session retries.
+  const offline = await installExit({ base: 'https://127.0.0.1:1' }, await tempDir('skf-cloud-home-'), DECL);
+  assert.equal(offline.code, 1);
+  assert.match(offline.stdout.trim().split('\n').at(-1), /^skill-forge: nothing installed: network \(fetch failed\)\. The script is fine/);
+});
+
+test('a total failure over an earlier install, or one failed part, still exits 0 (#81)', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const partial = await installExit(mirror, homeDir, { ...DECL, SKF_SKILLS: 'alpha nosuch' });
+  assert.equal(partial.code, 0, 'one unknown name is not a total failure');
+  assert.doesNotMatch(partial.stdout, /nothing installed/);
+  const again = await installExit({ base: '/nonexistent-skf-mirror' }, homeDir, DECL);
+  assert.equal(again.code, 0, 'the earlier install is kept and recorded');
+  assert.doesNotMatch(again.stdout, /nothing installed/);
+  assert.equal(await read(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), SKILL_A);
+});
+
+test('the README and steward setup blocks run under bash: exit 1 only on a total failure, after the owner\'s lines (#81)', async () => {
+  const blocks = [];
+  for (const file of ['README.md', 'inventory/skills/claude-project-steward/SKILL.md']) {
+    const text = await read(path.join(REPO, file));
+    const block = /```bash\n(# >>> skill-forge >>>[\s\S]*?exit \$\{SKF_FAILED:-0\}[^\n]*)\n```/.exec(text);
+    assert.ok(block, `${file} has the block with the exit line last`);
+    blocks.push(block[1]);
+  }
+  assert.equal(blocks[0].slice(blocks[0].indexOf('curl')), blocks[1].slice(blocks[1].indexOf('curl')), 'same ending in both');
+  const ending = blocks[0].slice(blocks[0].indexOf('# <<< skill-forge <<<'));
+  const script = (installCode) => `node -e 'process.exit(${installCode})' || SKF_FAILED=1\n${ending.replace('# (the owner\'s own setup lines, if any)', 'echo owner-line-ran')}\n`;
+  const runBash = async (code) => {
+    try {
+      const { stdout } = await run('bash', ['-c', script(code)]);
+      return { code: 0, stdout };
+    } catch (error) {
+      return { code: error.code, stdout: error.stdout };
+    }
+  };
+  assert.deepEqual(await runBash(0), { code: 0, stdout: 'owner-line-ran\n' });
+  assert.deepEqual(await runBash(1), { code: 1, stdout: 'owner-line-ran\n' }, 'the owner\'s lines still run, then the script fails');
 });
 
 test('a second run is a no-op, unowned files are left alone, and dropped skills are removed only while unedited', async () => {
@@ -353,7 +406,7 @@ test('doctor --setup-script checks the block, the main lookup and the fallback s
   await writeFiles(mirror.root, { 'bin/skf-cloud.mjs': await fs.readFile(CLOUD) });
   const secret = 'export MY_DB_URL=private-value';
   const block = (lookup, fallback) => `${secret}\n# >>> skill-forge >>>\nSKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | ${lookup})\n`
-    + `[ \${#SKF_REF} -eq 40 ] || SKF_REF=${fallback}   # fallback\nexport SKF_REF SKF_RULES=cloud\ncurl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \\\n  && node /tmp/skf-cloud.mjs install || true\n# <<< skill-forge <<<\n`;
+    + `[ \${#SKF_REF} -eq 40 ] || SKF_REF=${fallback}   # fallback\nexport SKF_REF SKF_RULES=cloud\ncurl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \\\n  && node /tmp/skf-cloud.mjs install || SKF_FAILED=1\n# <<< skill-forge <<<\nexit \${SKF_FAILED:-0}\n`;
   const AWK = `awk '$2=="refs/heads/main"{print $1}'`;
   const check = async (text, extra = []) => {
     const file = path.join(homeDir, 'setup.sh');
@@ -379,8 +432,15 @@ test('doctor --setup-script checks the block, the main lookup and the fallback s
   const unparsed = (await check(block(AWK, REF).replace(`|| SKF_REF=${REF}`, `|| { SKF_REF=${REF}; }`)));
   assert.deepEqual(unparsed.map((entry) => [entry.id, entry.severity]), [['D-setup-script-fallback', 'note']], 'an unusual form is said, not failed');
   assert.deepEqual((await check(`${secret}\necho hi\n`)).map((entry) => entry.id), ['D-setup-script-no-block']);
-  const pinned = `SKF_REF=${OLD}\nexport SKF_REF\nnode /tmp/skf-cloud.mjs install || true\n`;
+  const pinned = `SKF_REF=${OLD}\nexport SKF_REF\nnode /tmp/skf-cloud.mjs install || SKF_FAILED=1\nexit \${SKF_FAILED:-0}\n`;
   assert.deepEqual(await check(pinned), [], 'a fixed pin (no lookup) is the owner\'s rollback, not checked here');
+  // #81: an old block that swallows the exit code, or SKF_FAILED with no exit line, is a note.
+  const swallowed = await check(block(AWK, REF).replace('|| SKF_FAILED=1', '|| true'));
+  assert.deepEqual(swallowed.map((entry) => [entry.id, entry.severity, entry.owner]), [['D-setup-script-exit', 'note', 'owner-paste']]);
+  assert.match(swallowed[0].evidence, /"\|\| true"/);
+  assert.match(swallowed[0].fix, /exit \$\{SKF_FAILED:-0\}/);
+  assert.deepEqual((await check(block(AWK, REF).replace(/exit .*\n$/, ''))).map((entry) => entry.id), ['D-setup-script-exit']);
+  assert.deepEqual((await check(block('cut -f1', REF).replace('|| SKF_FAILED=1', '|| true'))).map((entry) => entry.id), ['D-setup-script-ref-match', 'D-setup-script-exit']);
   const unreadable = JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline', '--setup-script', path.join(homeDir, 'nope.sh')], { env: { ...process.env, HOME: homeDir } })).stdout);
   assert.ok(ids(unreadable).includes('D-setup-script-unchecked'));
 });
@@ -2038,7 +2098,8 @@ test('settings.json and ~/.claude through a symlink are left alone; our hook in 
   const home2 = await tempDir('skf-cloud-home-');
   const real = await tempDir('skf-cloud-realclaude-');
   await fs.symlink(real, path.join(home2, '.claude'));
-  await install(mirror, home2, https);
+  // Nothing is reachable at that https base, so this run installs nothing and exits 1 (#81).
+  assert.equal((await installExit(mirror, home2, https)).code, 1);
   assert.equal(await exists(path.join(real, 'settings.json')), false);
 });
 

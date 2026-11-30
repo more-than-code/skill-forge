@@ -11,7 +11,7 @@ A Claude Project thread loads, at start and only at start:
 |---|---|---|
 | Topic line (Project settings > General) | What the Project is, 1–2 sentences | Owner pastes |
 | Project instructions (Project settings > Memory, ≤16,000 chars) | How this Project works across repos: repo ownership, one item per thread, PR base branch, contract numbering, who approves and merges | Owner pastes |
-| `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), this steward (installed by default) and any `SKF_SKILLS` extras | Owner pastes the declaration; repos declare skills by PR |
+| `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), this steward (installed by default) and any `SKF_SKILLS` extras | Steward proposes it with `update_environment` (owner approves the card); repos declare skills by PR |
 | Each repo's `CLAUDE.md` (= `@AGENTS.md`) on its **default branch** | That repo's facts and its own gates | Threads, by PR |
 | Account connectors, plugins, claude.ai skills | Tools | Owner, in claude.ai |
 
@@ -30,7 +30,7 @@ Every line belongs in exactly one layer. Facts behind this table (tested 2026-11
 - Threads start from each repo's default branch; the PR tool has no default base, so the Project instructions must name it. A Project with one repo may name it in that repo's `AGENTS.md` instead (doctor then asks you to confirm the line).
 - Nothing you change reaches the **current** thread, with two exceptions: `install --top-up` adds a missing skill, and `install --refresh` updates to `main`; skills either adds become usable in this thread after a moment. Pasted settings, a changed setup script and merged PRs reach **new** threads; the environment snapshot is rebuilt when the setup script changes or about weekly, so a skill a repo declares after that needs the top-up until then.
 
-You cannot edit Project settings, the environment or the account. You draft the exact text and the owner pastes it. You never merge.
+You cannot edit Project settings or the account: you draft the exact text and the owner pastes it. The setup script of the environment this thread runs in is the exception: propose it with `update_environment`, which the owner approves on a card (§2). You never merge.
 
 ## 1. Diagnose
 
@@ -95,7 +95,8 @@ Three layers are not on disk. Write what you received at start into a file and c
    temporary file: `umask 077; f=$(mktemp); trap 'rm -f "$f"' EXIT`, then
    `node "$DOCTOR" doctor --setup-script "$f"`, in one command. Never put the script's other
    lines (they can hold the owner's own setup) in a report or a tool call; without the tools, ask the owner to paste just the Skill Forge block. It
-   checks the Skill Forge block, the exact `awk` match for main and that the fallback `SKF_REF`
+   checks the Skill Forge block, the exact `awk` match for main, that the install line reports
+   a failure (`|| SKF_FAILED=1`, not `|| true`) and that the fallback `SKF_REF`
    is 658baf1 or newer (`D-setup-script-*`). Name the environment id in the report: other environments of the same Project are not checked.
 3. Your own tool and skill lists: count tools per connector, and list connectors and account
    or plugin skills this Project's work never uses, each with a rough per-session cost in tokens
@@ -163,8 +164,14 @@ A repo in another Project is that Project's to change: tell the owner.
 
 ## 2. Draft what the owner pastes
 
-**Setup-script declaration** (Project settings > Environment > setup script). Keep any lines the
-owner already has (databases, toolchains); add or replace only the marked block:
+**Setup-script declaration** (the environment's setup script). Keep any lines the
+owner already has (databases, toolchains); add or replace only the marked block, and keep its
+`exit ${SKF_FAILED:-0}` line last. Never ask the owner to paste it in Settings: read the current
+script with `get_environment`, then propose the whole new script with `update_environment`, which
+shows the owner an approval card (Joe, 2026-11-30). A thread can edit only the environment it
+runs in, so each Project's change comes from one of that Project's own threads; for another
+Project, tell the owner which Project needs a steward run. Only when those tools are missing,
+give the text to paste. The block:
 
 ```bash
 # >>> skill-forge >>>
@@ -178,8 +185,10 @@ export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
 export SKF_SKILLS="<process skills not every repo declares>"   # drop this line when empty
 export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
 curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
-  && node /tmp/skf-cloud.mjs install || true
+  && node /tmp/skf-cloud.mjs install || SKF_FAILED=1
 # <<< skill-forge <<<
+# (the owner's own setup lines, if any)
+exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
 ```
 
 - `SKF_REF`: by default the block follows `main`. The `ls-remote` line resolves it to a full

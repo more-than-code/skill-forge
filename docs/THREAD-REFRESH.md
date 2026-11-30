@@ -61,8 +61,9 @@ the log.
   `state.versions`, so doctor and the notice stay true. Repo-declared skills are re-read from the cloned
   repositories, the same way setup reads them. An installed repo skill the new plan leaves
   out (repos not cloned yet, an unreadable manifest, a range main's version no longer
-  satisfies) is kept at its recorded version, not removed: setup and `--top-up` add and
-  remove repo skills; a refresh only updates them. Doctor still reports the range skip.
+  satisfies) is kept at its recorded version, not removed. A skill a cloned repo declares
+  now but the snapshot lacks is installed, as setup would; a refresh never removes one (the
+  next rebuild does). Doctor still reports the range skip.
 - **Project rules:** a file installed from `SKF_PROJECT_RULES_FILE` (`projectRules: true`)
   is kept exactly as it is. The refresh has no source for it and never removes it.
 - **The script itself:** `skf-cloud.mjs` at main's commit is written to

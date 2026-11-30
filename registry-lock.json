@@ -995,9 +995,9 @@
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-GDnXFy4HU871cgwHjEa7bmMVfPpj8fatiMSpnvib3sc=",
+      "integrity": "sha256-qcNO+eyutMWOlrrf8X3jcTSu4RHrSgg7Eu7VB3nB410=",
       "files": {
-        "core.md": "sha256-gE1FEF/5qBsGvbAr0EEH8ibt8fZIivKTPpZY0m5Ml/U="
+        "core.md": "sha256-TNlnq0d2FRWY5fgNcl2Dghox90Fp4XJKbo0LJlnO79Y="
       },
       "sourceOnly": true
     },
@@ -1142,21 +1142,21 @@
     },
     "instructions:full": {
       "name": "full",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "type": "instructions",
-      "integrity": "sha256-nXjsx0gggFnd0su4PTDiICGX5hgRwCQi2vP8NK0RcZE=",
+      "integrity": "sha256-ktC8keQfDtJuXnA4lZOV207OLNccgh4pFKY157MdRBw=",
       "files": {
-        "AGENTS.md": "sha256-MMx8dw+5lFuH5L+Ts4cIEq0a5N5s5BIYCOWKZ0Qcqtg=",
+        "AGENTS.md": "sha256-NlVs60fSxH/r2Pv+yO8T0qxYKSSBwIPf5vFjDTKjrpg=",
         "CLAUDE.md": "sha256-kSbNXa6J3kiZ1heAdQE8WFNWO6HEkJlEmcV/JA2RQfI="
       }
     },
     "instructions:cloud": {
       "name": "cloud",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "type": "instructions",
-      "integrity": "sha256-xIEfKRM6nYenXDzeQdWJUOSXlkJ79u3+bo9VNsyHlRo=",
+      "integrity": "sha256-LHi7pAMczQsF//3+7HdCak97WtNKXMGmqghfJbVMj0E=",
       "files": {
-        "AGENTS.md": "sha256-cxFJdf6vpbAQyHSbKca+H42Tg+NCdVv6yolxSh+PpvM=",
+        "AGENTS.md": "sha256-uPX+dKdH1ooe4OfsqTMI1rSXvShqWIbF6JPuLaPjm1s=",
         "CLAUDE.md": "sha256-n+BCpqmGhu0T5tYS/UcnllCmAe1fzUaXgyF2EQvY3zc="
       }
     }

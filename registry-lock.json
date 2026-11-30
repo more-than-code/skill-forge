@@ -67,13 +67,13 @@
     },
     "inventory/skills/aws-toolkit-skills": {
       "name": "aws-toolkit-skills",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-yeT4tPSfq8rRI75srnPHYNerSxTgdnYwPQpZUkRQRa0=",
+      "integrity": "sha256-FYXEwojQAbfvsrFF7Mr1wyPgrlXMsUtwKQDghbbUj0M=",
       "files": {
-        "SKILL.md": "sha256-1Gtuhm5xLMfpfNJtvRtzQTvNmPmS7RuZAKgVk7mF56g="
+        "SKILL.md": "sha256-y+CMS+0ajn6zHfWjtpGvGdZnKnNKciLfeM4BaHF0xg8="
       }
     },
     "inventory/skills/behavior-diagnosis": {
@@ -827,14 +827,14 @@
     },
     "inventory/skills/skill-forge-import": {
       "name": "skill-forge-import",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-u/TeDmplCfPFVlbc0jg1lUxw7AfT1GWp6hSzLg1MxKI=",
+      "integrity": "sha256-2876bgPX+K69LXjroTeDvxRaR3XbKoh1idTj3wA9gsk=",
       "files": {
         "scripts/upstream-check.mjs": "sha256-hr9pSsneqkfUyK39IYIJVBLEaLm/iEXSnzKYLyomJ8c=",
-        "SKILL.md": "sha256-hiJHtbjPAuh+0SU00veUCY7ItkgPIVmzM6IYj8NdugE="
+        "SKILL.md": "sha256-OXvhEz9gBMwvdG6GmkjyrDE1ma1p3Eznv/IhuaTCz7k="
       }
     },
     "inventory/skills/skill-forge-project": {

@@ -3,8 +3,8 @@
   "registry": {
     "name": "skill-forge",
     "version": "1.4.0",
-    "commit": "78fd9b63ee1c55eb0cdb5ee70eb8e2459326afd6",
-    "lockIntegrity": "sha256-vecCcuzeIeDHBTGAD4+4upZv2VsTtPUp8C8OlSaAKFM="
+    "commit": "9a3c036e92dc85545adcbd0e21a192612087b9e3",
+    "lockIntegrity": "sha256-ac10N/Lp3AsjBQqc6Xufmi0lau4FvC1Axq1rC00tJBs="
   },
   "skills": {
     "api-contracts": {
@@ -23,8 +23,8 @@
       "source": "registry"
     },
     "defect-drainer-workflow": {
-      "version": "0.1.0",
-      "integrity": "sha256-HQz97BYdMRmc6IvrFgXDMeBboYo5BPPxEYUOiQQ+SOM=",
+      "version": "0.2.0",
+      "integrity": "sha256-6VgQBxNWpDkZZ60HcKHEbrYMoxRGnBKlNCs/Q/iMavs=",
       "source": "registry"
     },
     "migration-deprecation": {

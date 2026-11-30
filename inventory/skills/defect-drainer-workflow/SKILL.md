@@ -115,8 +115,10 @@ Skills used: defect-drainer-workflow, coding-discipline, security-baseline
 | `resolve_defect` after merge (§7) | `reason` |
 | `update_defect` with `status: wontfix` | `reason` |
 
-- Name each skill you loaded (read its SKILL.md) for this item, by its listed name, without
-  versions. Leave out skills that were only listed and never loaded. None: `Skills used: none`.
+- Name only the skills you actually loaded while working this item: each Skill tool call you
+  made (or, where the harness has no Skill tool, each SKILL.md you read), by its listed name,
+  without versions. Skills that were only listed as available, or loaded for other work before
+  this item, do not count. None: `Skills used: none`.
 - If the resolving call has a skills-used field, fill it as well; the line stays for readers.
 
 ### Parked: Submitted, unverified

@@ -120,7 +120,7 @@ def save_preferences(db, user_id: int, preferences: dict) -> None:
 1. Implements panel persistence
 2. Updates the owning docs (the flow's doc, the feature note, the glossary) **in the same work batch**
 3. On "commit", stages **code + docs** in one per-intent commit (or one commit per repo, each including that repo's docs)
-4. Reply includes Docs commit report with Completeness: Y
+4. Reply names the owning docs it updated
 
 ### Example: Status-Only Doc Gate (empty git status for docs)
 
@@ -136,11 +136,7 @@ def save_preferences(db, user_id: int, preferences: dict) -> None:
 2. Resolves owners from `docs/docs-owners.md` (the search domain)
 3. **Opens** the API contract and the search doc even if clean; updates the search prose
 4. Stages code + docs together
-```text
-Owning docs: docs/api-contract.md, docs/search.md
-Completeness: Y
-Umbrella glossary: updated | unversioned path only (../docs/naming-glossary.md)
-```
+5. Reply: "Owning docs updated: docs/api-contract.md, docs/search.md"
 
 ### Example: Partial Docs ≠ Completeness
 
@@ -154,7 +150,7 @@ Umbrella glossary: updated | unversioned path only (../docs/naming-glossary.md)
 **Better response**
 - Before commit: re-read **final** behavior against **each** owner
 - Patch any stale sentence (e.g. the search rules)
-- One intent commit with code + all required docs; Docs commit report Completeness: Y
+- One intent commit with code + all required docs, named in the reply
 
 ### Example: Commit Outside Workspace / on main
 

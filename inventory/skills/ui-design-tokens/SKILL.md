@@ -23,6 +23,8 @@ when to use which token.
 | Colour and contrast rules for a marketing site | `landing-page` |
 | Token discipline in feature code, theme portability | `ui-portability-baseline` |
 | Component architecture, state, framework specifics | `frontend-engineering` |
+| Auditing a component library for hardcoded values, documenting component variants | `design-system` (third-party) |
+| A full accessibility audit of a page or design (keyboard, touch, screen reader) | `accessibility-review` (third-party; it quotes WCAG 2.1 AA, the contrast gate here is WCAG 2.2) |
 
 ## Files
 

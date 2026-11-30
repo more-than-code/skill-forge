@@ -147,14 +147,14 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-atiWTDXFDKTX7Xq2ewtWafN4hds0HFsUFeeA68Sr1w4=",
+      "integrity": "sha256-mD3IeJpnoAL/dTTS+/TUR3JPCRdyzcgU3ew370rovbU=",
       "files": {
-        "diagnose.md": "sha256-PRzlYh0QaEtKR3sMXPVltIexSaJootmHWO1+EHgP6h8=",
-        "SKILL.md": "sha256-Lwc2yvfwo8oIBJn9kWA0Rey/AokHnYP2f2V5aFYfWzM="
+        "diagnose.md": "sha256-XeWxiD+z0aYkjCgxw0fNxor3a3nwY9hlj6TEk7xJMlQ=",
+        "SKILL.md": "sha256-uQjwuXAA0l6p3xIwDhPAgQickuibet8f5GRm4etjPVs="
       }
     },
     "inventory/skills/code-quality": {
@@ -828,13 +828,13 @@
     },
     "inventory/skills/skill-forge-project": {
       "name": "skill-forge-project",
-      "version": "0.6.3",
+      "version": "0.6.4",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-ugPrDZ2nllSsLeXmMdyOvviWtHLDEZAQRPEQu+UrVyk=",
+      "integrity": "sha256-E6mvwbU/LF6T7ufa6kz+llcSzZUaAH7EKt7/6NYdpYw=",
       "files": {
-        "SKILL.md": "sha256-ZF34C1NxS6yZlcNwZdvnHzFzhBbmdU72pd8vgvCbVA0="
+        "SKILL.md": "sha256-pIx3OUKCH3Y1K6rS/JvS+EuJyMh8SXFen0IaMR0XDNQ="
       }
     },
     "inventory/skills/social-posts": {

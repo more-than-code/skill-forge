@@ -133,7 +133,10 @@ for every thread. If it exits non-zero, report the `FAILED` lines from `~/skf-se
 `D-skill-suggest` lists registry skills that nothing installs or declares; the diagnose.md
 checklist turns them into a skill gap report (item 4): per repo, the skills to add and the
 declared ones to drop, each with its evidence (stack, recent PRs, defect items, repeated review
-feedback) and a confidence. It only proposes. Open a PR for the skills the owner says yes to (in
+feedback) and a confidence. This report is the one place that chooses a repo's skills; in a
+local session without it, `skill-forge-project` proposes a minimal set instead. A skill a repo
+already declares on its PR base but not yet on the default branch is pending release, not a
+gap (diagnose.md item 4). It only proposes. Open a PR for the skills the owner says yes to (in
 another Project's repo, tell the owner). Run the report on its own when the owner asks which
 skills their repos are missing or no longer use.
 When the project needs a skill the registry does not have, use skill-forge-import's discovery

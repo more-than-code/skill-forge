@@ -1,9 +1,10 @@
 ---
 name: skill-forge-project
 description: >
-  Drive skill selection for a Skill Forge consumer repository: detect the
-  stack, propose a fitting set of registry skills with rationale, wait for
-  user confirmation, then apply it via the `skf project`/`skf sync` CLI.
+  Apply a confirmed skill set to a Skill Forge consumer repository via the
+  `skf project`/`skf sync` CLI; in a local session with no steward run, also
+  propose a minimal stack-matched set and wait for confirmation (in Claude
+  Project threads the claude-project-steward gap report chooses).
   Also covers the consumer's own staleness duty: checking the repo's profile
   against the registry and against `$HOME` before relying on it, and saying so
   when it has drifted. Activate when the repo contains `skill-forge.json`, or
@@ -12,8 +13,8 @@ description: >
 
 # Skill Forge Project Skill Selection
 
-Helps an agent pick which registry skills a repository should depend on, and
-apply that choice safely. This is the *fit-analysis* layer on top of the
+Helps an agent apply a chosen set of registry skills to a repository safely, and keep
+it current. This is the *fit-analysis* layer on top of the
 lower-level `skill-forge-authoring` skill (which mutates skill content/versions —
 not used here).
 
@@ -28,63 +29,43 @@ not used here).
 `inventory/skills/` (that's `skill-forge-authoring`), or installing managed
 agents/subagents/hooks globally (`skf agent|subagent|hook install`).
 
-## Decision workflow
+## Who chooses the skills
+
+One place decides which skills a repo should declare, so two skills never give two answers:
+
+- **In a Claude Project thread or cloud session:** the `claude-project-steward` skill gap report
+  (its diagnose.md, item 4) proposes skills to add and to drop, with evidence. A skill the
+  registry lacks comes from `skill-forge-import` discovery, which the steward calls. This skill
+  only applies the set the owner confirmed (step 4 below).
+- **In a local session with no steward run:** follow steps 1 to 5 below.
+
+## Decision workflow (local)
 
 1. **Inspect the repo.** Detect languages, frameworks, test runners, containers/
-   Compose, CI config, and whether it's frontend-, backend-, or full-stack. Use
-   whatever's fastest and accurate — manifest files (`package.json`,
-   `pyproject.toml`, `go.mod`, `Cargo.toml`), `Dockerfile`/`compose.yaml`,
-   existing CI workflows, directory shape.
-2. **List candidates.** Run `skf skill list --json` (add `--all` only if
-   non-installable/tracked skills are relevant to the question). Each entry
-   now carries `name`, `version`, `tags`, and `description` — use those to
-   match against what step 1 found. Filter client-side; there is no server-side
-   `--query`.
-3. **Propose the `$HOME` set plus a minimal set of stack skills**, not every
-   stack skill that could plausibly apply:
-   - **Declare what the repo needs, whether or not `$HOME` also provides it.**
-     A repo's manifest should state its own requirements, so it resolves the
-     same way on a machine whose `$HOME` profile is empty. So the whole
-     `$HOME` set — the baseline trio (`security-baseline`, `coding-discipline`,
-     `code-quality`), `testing-strategy`, `umbrella-workspace`, `session-roles`
-     and the `role-*` set, and the rest of `~/skill-forge.json` — belongs in
-     each repo's profile, on top of the stack skills below. A Claude Project or
-     cloud session opened on the repo gets only what it commits (owner,
-     2026-11-13: "whole $HOME set to every root"). Read the current set from
-     `~/skill-forge.json` rather than from this list.
-
-     Overlap does **not** double-load. Observed 2026-09-22 on two tools
-     independently: names present in both the project and `$HOME` trees
-     surfaced exactly once each. Which copy wins depends on the tool: Codex,
-     Copilot and Grok resolve project-over-home; Claude Code prefers the
-     personal (`~/.claude/skills`) copy. The at-rest cost
-     of an overlapping name is zero, because only frontmatter is read at
-     discovery and that name was already being read.
-
-     The cost that is real is **shadowing**: whichever copy the tool prefers
-     loads, so once one level lags the other, a stale copy can be what loads —
-     and `sync --check` passes at both levels,
-     because each is internally consistent. Now that every repo declares the
-     `$HOME` set, re-sync every root after each registry change, not only
-     `$HOME`. Widen a pin in every root and in `$HOME` together.
-   - Add stack-specific skills only where a detected signal maps directly to a
-     skill's tags/description (e.g. a `Dockerfile`/compose file →
-     `podman-utilization`; a frontend framework → `frontend-engineering` and/or
-     `ui-portability-baseline`).
-   - One line of rationale per proposed skill, naming the signal that justified it.
-4. **Wait for explicit confirmation.** Present the proposed set and rationale,
-   then stop. Do not run `project add`/`sync` until the user confirms the set
-   (or an adjusted version of it).
-5. **Apply the confirmed set:**
+   Compose, CI config, and whether it's frontend-, backend-, or full-stack, from
+   manifest files (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`),
+   `Dockerfile`/`compose.yaml`, CI workflows and directory shape.
+2. **List candidates.** Run `skf skill list --json`. Each entry carries `name`,
+   `version`, `tags` and `description`; match them against step 1.
+3. **Propose a minimal set**: the baseline (`security-baseline`, `coding-discipline`,
+   `code-quality`, `testing-strategy`) plus only the stack skills a detected signal maps
+   to (a frontend framework → `frontend-engineering`; a Supabase client → `supabase-postgres`).
+   One line of rationale per skill, naming the signal. Declare what the repo needs whether or
+   not `$HOME` also provides it, so it resolves the same on a machine with an empty `$HOME`.
+   Do not add workstation or process skills (`umbrella-workspace`, `session-roles`, `role-*`)
+   to every repo by default; propose them only where the repo's sessions use them.
+4. **Wait for explicit confirmation**, then apply the confirmed set:
    - If `skill-forge.json` doesn't exist yet: `skf project init` (add
      `--shims <list>` only to narrow which compat shims are created; the default
      is all known shims, today just `claude-code`).
-   - `skf project add <name...>` for the confirmed skills (omit names to fall
-     back to the CLI's own interactive search instead of picking for the user).
+   - `skf project add <name...>` for the confirmed skills.
    - `skf sync` to vendor the skills and write `skill-forge.lock.json`.
-   - Verify with `skf sync --check` (must exit 0) and `skf project status --json`
-     to confirm the resolved `skills` list matches what was proposed.
-6. **Report back** the final skill set and sync state.
+   - Verify with `skf sync --check` (must exit 0) and `skf project status --json`.
+5. **Report back** the final skill set and sync state.
+
+A name declared in both the repo and `$HOME` loads once (Codex, Copilot and Grok prefer the
+project copy, Claude Code the `$HOME` one). The real cost is shadowing a stale copy: see check 2
+below.
 
 ## Staleness is the consumer's job — check it, and say so
 
@@ -289,6 +270,7 @@ skf project instructions use <variant>  # managed instructions block (full; clou
 | Install a skill to `~/.claude/skills` for "everywhere" access | `skf home add <name>` + `skf home sync` |
 | Delete a colliding hand-authored `.agents/skills/<name>` dir to unblock `sync` | Ask the user; use `skills.local` or move it aside |
 | Propose every tag-matching skill in the registry | Propose the minimal set that maps to a detected signal |
+| Run your own skill selection in a Project thread | Use the steward's gap report; apply what the owner confirmed |
 | Leave a needed skill out because `$HOME` happens to provide it | Declare what the repo needs; it should resolve the same with an empty `$HOME` |
 | Start work in a consumer repo without checking whether its skills are current | `skf sync --check` first; nothing else will ever run it for this repo |
 | Treat a clean `sync --check` as proof the repo's agent instructions are in place | It looks only at skills; run `skf project instructions --check` for `AGENTS.md` / `CLAUDE.md` |

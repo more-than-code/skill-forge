@@ -142,3 +142,12 @@ The prompt names the steward without its skill name, so a finding never reads as
 `claude-project-steward` itself (a default-install test checks that).
 The steward's diagnose checklist (item 4) carries the full report: per repo, the candidates that
 fit and the declared skills with no evidence of use, each with its evidence and a confidence.
+
+## Follow-up: task check in the steward (2026-12-01)
+
+Approved by Joe 2026-11-30 19:26 UTC (DD item yjoo): matching a task to skills happens only when
+the steward runs (its section 6, "Task check"). The thread-start hook keeps checking declared
+skills mechanically and never matches tasks, and no core-rule line asks every thread to check.
+The task check lists installed skills that fit (load now) and inventory skills that fit
+(suggest, from `D-skill-suggest`), reads only shortlisted SKILL.md files, and declares nothing
+without the owner's yes. Trade-off accepted: nothing checks a task when nobody runs the steward.

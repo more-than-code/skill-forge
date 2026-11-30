@@ -326,10 +326,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-M92AyH82ggAlVCbE8hf7vaYRx7cVuGRK/M9mr0A4/VI=",
+      "integrity": "sha256-gPF6i3m3U8AscuknUfweTwAVunFGW4VFGiHDjhjS+pI=",
       "files": {
         "scripts/secret-scan.mjs": "sha256-jGc0oPx0pcdphdY8VbFbML6SxA3Op8/jfGngtcy7KE0=",
-        "SKILL.md": "sha256-h5A51B3UyetRPD/cYtpKvOwB8eGe36c0a3ahrhnXW2M="
+        "SKILL.md": "sha256-fsxnjTVRxrCTTeYbF0IqXx5Pe8ifZjB6rXRiVY3bfoM="
       }
     },
     "inventory/skills/migration-deprecation": {

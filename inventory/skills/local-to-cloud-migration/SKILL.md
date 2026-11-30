@@ -122,10 +122,18 @@ Then, still read-only:
   folders, local databases. Name each with its size; do not read secret values.
 - **Files outside any repo** in the scoped folders: umbrella docs, `tasks/` notes,
   `archive/` folders, design files, exports.
-- **Archive and backup copies**, in this first pass, not at the end: search the home
-  folder's workspace roots for the product's name under `archive/`, `*-backup`, `*-old` and
-  similar folders. An old clone there can hold commits that were never pushed; audit it like
-  any other clone and add it to the scope with the owner's ok.
+- **Copies, archives and backups anywhere in the home folder**, in this first pass, not at
+  the end: the scope's workspace folder is not the only place a copy lives. Search the whole
+  home folder read-only, to a bounded depth (about 4 levels), skipping `Library/`,
+  `AppData/`, caches, `node_modules/` and `.git/`, plus mounted external drives the owner
+  names, for (a) folders whose names contain the product's or its repos' names (`*-backup`,
+  `*-old`, `archive/` and the like) and (b) git clones whose remote URL is one of the
+  product's remotes (`git -C <dir> config --get-regexp '^remote\..*\.url$'`). For example:
+  `find ~ -maxdepth 4 \( -name Library -o -name AppData -o -name node_modules -o -name .cache \) -prune -o -type d -iname '*<product>*' -print`.
+  An old clone there can hold commits that were never pushed; audit it like any other clone.
+  Each one found gets its own plan line with the table's default (a backup is dropped, a
+  clone is checked pushed and then deleted) and joins the scope with the owner's ok. The
+  report names the roots searched and the depth, so the owner can see what was not.
 - **Links**: symlinks and junctions in the scoped folders that point outside them
   (`find <path> -type l`; PowerShell `Get-ChildItem <path> -Recurse -Force -Attributes ReparsePoint`).
 - **Claude session data**: `~/.claude/projects/` (on Windows `%USERPROFILE%\.claude\projects\`,

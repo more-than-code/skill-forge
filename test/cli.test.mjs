@@ -483,6 +483,37 @@ test('validate fails on a showcase without a skill, and skill delete removes the
   assert.match((await fx.run(['validate'])).stdout, /Registry validation passed/);
 });
 
+test('validate checks a third-party skill\'s upstream block and LICENSE file', async () => {
+  const fx = await skillForgeFixture();
+  const name = 'test-upstream-skill';
+  await fx.runWithStdin(['skill', 'write', name, '--set-version', '0.1.0', '--json'], `---\nname: ${name}\ndescription: Fixture.\n---\n\nBody.\n`);
+  const registryPath = path.join(fx.root, 'registry.json');
+  const setUpstream = async (upstream) => {
+    const registry = JSON.parse(await fs.readFile(registryPath, 'utf8'));
+    registry.skills.find((s) => s.name === name).upstream = upstream;
+    await fs.writeFile(registryPath, JSON.stringify(registry, null, 2));
+  };
+  const failing = async () => {
+    const failed = await fx.run(['validate']).catch((error) => error);
+    assert.equal(failed.code, 1);
+    return `${failed.stdout}${failed.stderr}`;
+  };
+  const good = { source: 'github:example/plugins', path: 'x/skills/y', commit: 'a'.repeat(40), license: 'Apache-2.0', modified: false };
+
+  await setUpstream(good);
+  assert.match(await failing(), /upstream skill needs its LICENSE file/);
+  await fs.writeFile(path.join(fx.root, 'inventory', 'skills', name, 'LICENSE'), 'license text\n');
+  await fx.run(['lock']);
+  assert.match((await fx.run(['validate'])).stdout, /Registry validation passed/);
+
+  await setUpstream({ ...good, commit: 'abc123' });
+  assert.match(await failing(), /upstream from github: needs a 40-character commit/);
+  await setUpstream({ ...good, license: '' });
+  assert.match(await failing(), /upstream missing license/);
+  await setUpstream({ source: 'plugin:some-plugin@0.1.0 (installed copy)', license: 'MIT' });
+  assert.match((await fx.run(['validate'])).stdout, /Registry validation passed/);
+});
+
 test('skill authoring pipeline rejects hardcoded absolute home and self-vendor paths', async () => {
   const fx = await skillForgeFixture();
   const name = 'test-hardcoded-path-skill';

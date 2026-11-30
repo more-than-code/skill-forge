@@ -637,7 +637,7 @@
     {
       "type": "skill",
       "name": "quiet-ui-style-guide",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/quiet-ui-style-guide",
       "installable": true,
@@ -676,6 +676,525 @@
         "release",
         "claude-projects"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "brand-review",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/brand-review",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "marketing/skills/brand-review",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "campaign-plan",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/campaign-plan",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "marketing/skills/campaign-plan",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "competitive-brief",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/competitive-brief",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "marketing/skills/competitive-brief",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "content-creation",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/content-creation",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "marketing/skills/content-creation",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "email-sequence",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/email-sequence",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "marketing/skills/email-sequence",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "performance-report",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/performance-report",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "marketing/skills/performance-report",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "seo-audit",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/seo-audit",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "marketing/skills/seo-audit",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "accessibility-review",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/accessibility-review",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "design"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "design/skills/accessibility-review",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "design-critique",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/design-critique",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "design"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "design/skills/design-critique",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "design-handoff",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/design-handoff",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "design"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "design/skills/design-handoff",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "design-system",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/design-system",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "design"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "design/skills/design-system",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "research-synthesis",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/research-synthesis",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "design"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "design/skills/research-synthesis",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "user-research",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/user-research",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "design"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "design/skills/user-research",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "ux-copy",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/ux-copy",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "design"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "design/skills/ux-copy",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "analyze",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/analyze",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "data"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "data/skills/analyze",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "build-dashboard",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/build-dashboard",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "data"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "data/skills/build-dashboard",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "data-visualization",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/data-visualization",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "data"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "data/skills/data-visualization",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "explore-data",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/explore-data",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "data"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "data/skills/explore-data",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "sql-queries",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/sql-queries",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "data"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "data/skills/sql-queries",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "statistical-analysis",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/statistical-analysis",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "data"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "data/skills/statistical-analysis",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "validate-data",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/validate-data",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "data"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "data/skills/validate-data",
+        "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
+      "name": "frontend-design",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/frontend-design",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "design",
+        "frontend"
+      ],
+      "upstream": {
+        "source": "github:anthropics/claude-plugins-official",
+        "path": "plugins/frontend-design/skills/frontend-design",
+        "commit": "0fbfda5a91f4adc311daca25acc99132f40f0b6e",
+        "license": "Apache-2.0",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "behavior-diagnosis",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/behavior-diagnosis",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing",
+        "marketing-psychology"
+      ],
+      "upstream": {
+        "source": "plugin:marketing-psychology@0.1.0 (installed copy, 2026-11-30; DD DEF-20261130-add-plugin-skills-marketing-design-data-9zt3 attachments)",
+        "homepage": "https://github.com/grayskripko/marketing-skills",
+        "license": "MIT",
+        "copyright": "Copyright (c) 2026 Sergey Skripko",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "dark-pattern-check",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/dark-pattern-check",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing",
+        "marketing-psychology"
+      ],
+      "upstream": {
+        "source": "plugin:marketing-psychology@0.1.0 (installed copy, 2026-11-30; DD DEF-20261130-add-plugin-skills-marketing-design-data-9zt3 attachments)",
+        "homepage": "https://github.com/grayskripko/marketing-skills",
+        "license": "MIT",
+        "copyright": "Copyright (c) 2026 Sergey Skripko",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "evidence-check",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/evidence-check",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing",
+        "marketing-psychology"
+      ],
+      "upstream": {
+        "source": "plugin:marketing-psychology@0.1.0 (installed copy, 2026-11-30; DD DEF-20261130-add-plugin-skills-marketing-design-data-9zt3 attachments)",
+        "homepage": "https://github.com/grayskripko/marketing-skills",
+        "license": "MIT",
+        "copyright": "Copyright (c) 2026 Sergey Skripko",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "persuasion-audit",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/persuasion-audit",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing",
+        "marketing-psychology"
+      ],
+      "upstream": {
+        "source": "plugin:marketing-psychology@0.1.0 (installed copy, 2026-11-30; DD DEF-20261130-add-plugin-skills-marketing-design-data-9zt3 attachments)",
+        "homepage": "https://github.com/grayskripko/marketing-skills",
+        "license": "MIT",
+        "copyright": "Copyright (c) 2026 Sergey Skripko",
+        "modified": false
+      }
+    },
+    {
+      "type": "skill",
+      "name": "price-framing",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/price-framing",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing",
+        "marketing-psychology"
+      ],
+      "upstream": {
+        "source": "plugin:marketing-psychology@0.1.0 (installed copy, 2026-11-30; DD DEF-20261130-add-plugin-skills-marketing-design-data-9zt3 attachments)",
+        "homepage": "https://github.com/grayskripko/marketing-skills",
+        "license": "MIT",
+        "copyright": "Copyright (c) 2026 Sergey Skripko",
+        "modified": false
+      }
     }
   ],
   "managedAgents": [

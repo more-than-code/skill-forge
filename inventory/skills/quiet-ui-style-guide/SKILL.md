@@ -31,6 +31,9 @@ Related skills, not repeated here:
 - `landing-page`: public marketing pages. A landing page is not a work tool; this skill
   does not govern it.
 - `frontend-engineering`: architecture, state, accessibility and performance review.
+- `frontend-design` (third-party): pushes for a bold, distinctive look. Where a project declares
+  both, this skill wins for work tools that chose the quiet style; use `frontend-design` for
+  surfaces meant to stand out.
 - `review-checklist`: how a review runs and is graded. The checklist at the end of this
   skill is a set of project items for such a review, not a separate reviewer lens.
 

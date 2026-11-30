@@ -8,6 +8,30 @@
       "name": "skill-forge",
       "version": "1.4.0"
     },
+    "inventory/skills/accessibility-review": {
+      "name": "accessibility-review",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-guBc3qRiUASclr0lLD+dd4aTce0TzXcnXCIPPDXknTA=",
+      "files": {
+        "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
+        "SKILL.md": "sha256-EVjZNvl4B1FlkFb+uwEMX/hSTTq02mRNHXoc/7cRXgI="
+      }
+    },
+    "inventory/skills/analyze": {
+      "name": "analyze",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-6DXgZNeo1DD/jNgjcWUVckrC0ikEeopZ0OHmKtApjuc=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-nBAiPKulZdpLfsDvbdFVaueWN2K9/CV8gYshZuqXeH4="
+      }
+    },
     "inventory/skills/api-contracts": {
       "name": "api-contracts",
       "version": "0.1.0",
@@ -52,6 +76,24 @@
         "SKILL.md": "sha256-1Gtuhm5xLMfpfNJtvRtzQTvNmPmS7RuZAKgVk7mF56g="
       }
     },
+    "inventory/skills/behavior-diagnosis": {
+      "name": "behavior-diagnosis",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-X1r5PbJKiya5cqAiTvYd5yghugasIW0jRB8m3jzgrGQ=",
+      "files": {
+        "LICENSE": "sha256-Vr7MDF5eD6q1U9VMUF5DtZpZBWUXXS8uTDAEbLr3q50=",
+        "references/barrier-model.md": "sha256-RGBI1evvt/jeeWXDEkGoX8hn+yPKASI24uJVx1OfkLQ=",
+        "references/evidence-grades.md": "sha256-oe4PRMHZczAXXJPusYu7OMw1RquWuNOCDP/TPMOoRCQ=",
+        "references/evidence-ledger.md": "sha256-ZYmmyFIjgTdD4Y4FNEzCS0+7WY9Pbon4p+Fc/kmOwR0=",
+        "references/hypothesis-card.md": "sha256-koea5WPvCbSWAVoCgajTnPqNCnX2lcW9l3xqUcYspdE=",
+        "references/myths.md": "sha256-6Um/koW/GgGbSw78BZtmM1SR3+cQGSt64MsKJ+RqqdQ=",
+        "references/rule-register.md": "sha256-3sjmloXNdw/2w7ZIt2tiavUbV67Z13QOtz4zBA4k73s=",
+        "SKILL.md": "sha256-hP/QIxS4jqEpgl2Z9Dqp49evzGD9WOH32fc/+RU9vzw="
+      }
+    },
     "inventory/skills/brand-palette-roles": {
       "name": "brand-palette-roles",
       "version": "0.1.0",
@@ -65,6 +107,42 @@
         "scripts/contrast.mjs": "sha256-Z6YBXQK4Hl+G4SoBgsajHq+cbFdhDb2jzae2/3MgH4Q=",
         "scripts/palette.mjs": "sha256-RgEU7jTs0ug+eHe/4lSjiBISa62MHjB0ty+WGKURWrI=",
         "SKILL.md": "sha256-flap2c5LN/7H7UqZIOnVKNsF1QCpUl652BNLvJ3dMjY="
+      }
+    },
+    "inventory/skills/brand-review": {
+      "name": "brand-review",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-nOH+UrhQGiSGGGIB0pLj16x+N+fBVyuWEce4Qkmf8g8=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-BMBYMwDsznOukuzj2tsySK04s0/193mTk+EO0W0Yu04="
+      }
+    },
+    "inventory/skills/build-dashboard": {
+      "name": "build-dashboard",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-vrqw/iVhWueTACNAnWWGz7h0fN7LEUMGHoU8QpWvWNY=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-L1UpNKUcC0wja1ZGEFj/WO1hjBwe5hWlqn04tGuQofI="
+      }
+    },
+    "inventory/skills/campaign-plan": {
+      "name": "campaign-plan",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-4ZQyzA9IRrFglNxVjPO+QS9/ESDRFPeYhE6cJ1/NBCQ=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-aDwuCmXg0dMNYR6BWPYEHwl2w0rbb/TrQnGAcvJTqwA="
       }
     },
     "inventory/skills/claude-project-steward": {
@@ -113,6 +191,18 @@
         "SKILL.md": "sha256-lwDN5zA4HH2gq7vc8cfApqQciRJI+oHGiUTN5/c0Cno="
       }
     },
+    "inventory/skills/competitive-brief": {
+      "name": "competitive-brief",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-5NyR5spxyKxKkLWCboeS80ozdCYgGJ7e3qxeuXVcz9g=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-iCbYxwjMrbDcFfdQ5ddZtmzs8canMQYbW84r3pctqYY="
+      }
+    },
     "inventory/skills/computerless-ops": {
       "name": "computerless-ops",
       "version": "0.1.0",
@@ -124,6 +214,36 @@
         "SKILL.md": "sha256-ZlklI+FrEzzG0eUmqp7F5UY2WuDz4ySLFRS/avHoZLs="
       }
     },
+    "inventory/skills/content-creation": {
+      "name": "content-creation",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-H00rhu0KbfwwX/EfgV7+ryqVJsJ6436lFbvoSqr+x2k=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-F/C/1TZQKpHHYKzKoa5sDHbDgSlzVxcpZkEz4oLF3e0="
+      }
+    },
+    "inventory/skills/dark-pattern-check": {
+      "name": "dark-pattern-check",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-gnxRykgH14lji6qONZATY2XSMx5peisUA+Kv/n9vv1Q=",
+      "files": {
+        "LICENSE": "sha256-Vr7MDF5eD6q1U9VMUF5DtZpZBWUXXS8uTDAEbLr3q50=",
+        "references/ethics-tests.md": "sha256-e7JZeTlAZE/2YjvUKEUi3dIJ8Hv6GurRTcS6smdJs7c=",
+        "references/evidence-grades.md": "sha256-oe4PRMHZczAXXJPusYu7OMw1RquWuNOCDP/TPMOoRCQ=",
+        "references/evidence-ledger.md": "sha256-ZYmmyFIjgTdD4Y4FNEzCS0+7WY9Pbon4p+Fc/kmOwR0=",
+        "references/hypothesis-card.md": "sha256-koea5WPvCbSWAVoCgajTnPqNCnX2lcW9l3xqUcYspdE=",
+        "references/myths.md": "sha256-6Um/koW/GgGbSw78BZtmM1SR3+cQGSt64MsKJ+RqqdQ=",
+        "references/rule-register.md": "sha256-3sjmloXNdw/2w7ZIt2tiavUbV67Z13QOtz4zBA4k73s=",
+        "SKILL.md": "sha256-NCv7cn6mtxzti9pMY/RDSceBAuOWBoGvbSZSA1TcjTA="
+      }
+    },
     "inventory/skills/data-migration": {
       "name": "data-migration",
       "version": "0.1.0",
@@ -133,6 +253,18 @@
       "integrity": "sha256-A0ow8wOqCGdobWUVEj5uVR5/6AQyoSaZCCfL+T+WoZA=",
       "files": {
         "SKILL.md": "sha256-mrgzf9dHh8JKspgAUrJsmXtetqCRF4oLZ8GY60GTJwY="
+      }
+    },
+    "inventory/skills/data-visualization": {
+      "name": "data-visualization",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-+sCX/7EFUakYRsqFbDvp6pLSqIIBoI20M3S9lAbn2BQ=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-WBHos1R82mvIrxGKrw11ieiGHNyfrM5jctx4rqmauH0="
       }
     },
     "inventory/skills/defect-drainer-intake": {
@@ -179,6 +311,30 @@
         "SKILL.md": "sha256-ZFVlM297XNB2q7FFGAxeJs9kTZ6S5iZB1V/htumranc="
       }
     },
+    "inventory/skills/design-critique": {
+      "name": "design-critique",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-HU4GnG4XpSjVyBPrF2gkHjwRm8gkm3Xj5F1hIMzcjVI=",
+      "files": {
+        "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
+        "SKILL.md": "sha256-SsiObrZHNIVUmaHmYouEbWqEDMBGF7oHdPVtFOH0uz8="
+      }
+    },
+    "inventory/skills/design-handoff": {
+      "name": "design-handoff",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-jnuyeaRG7ZqvXujxHN4HZ9//ZC8aTMhyQ25Ib3cL6dM=",
+      "files": {
+        "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
+        "SKILL.md": "sha256-marF20Z2Zl7KdRDlErmArrJ6gtq1CVsPSBV9LpTForA="
+      }
+    },
     "inventory/skills/design-sync-flutter": {
       "name": "design-sync-flutter",
       "version": "0.2.3",
@@ -204,6 +360,18 @@
         "SKILL.md": "sha256-hUmWwKa37UTP0L8k4lffmHl8qOB2ElXoKGzuiwX1BIo="
       }
     },
+    "inventory/skills/design-system": {
+      "name": "design-system",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-+cU4Vzt2AzcokrukmgbHZ8O0Y0SiYz6dVR+ueeltVrE=",
+      "files": {
+        "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
+        "SKILL.md": "sha256-0bVpWxflvVphSAuF9KKgywCBwRMzE13FgiKjyXha5bo="
+      }
+    },
     "inventory/skills/disk-cleanup": {
       "name": "disk-cleanup",
       "version": "0.1.0",
@@ -213,6 +381,47 @@
       "integrity": "sha256-LrfieMVBXatfrP22d1vPrJAIp7izPAnIv3K3wWVEbNo=",
       "files": {
         "SKILL.md": "sha256-EwRBfeud8DDEb8hJ8ebOoVOI36R5o8NQB+L7CpZNU54="
+      }
+    },
+    "inventory/skills/email-sequence": {
+      "name": "email-sequence",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-iKFQjq/FNgfk34ePkOE0djqq8SwIgwH7oZXaLnpWhi0=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-PqKDzlZ++KQHrFprmOFqiTYvQPO0B++iRtLxSC9oXy0="
+      }
+    },
+    "inventory/skills/evidence-check": {
+      "name": "evidence-check",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-P3/LGD5ZH+Oi+je7v5OnJLtKwYKleQiisNhk2hxj0oU=",
+      "files": {
+        "LICENSE": "sha256-Vr7MDF5eD6q1U9VMUF5DtZpZBWUXXS8uTDAEbLr3q50=",
+        "references/evidence-grades.md": "sha256-oe4PRMHZczAXXJPusYu7OMw1RquWuNOCDP/TPMOoRCQ=",
+        "references/evidence-ledger.md": "sha256-ZYmmyFIjgTdD4Y4FNEzCS0+7WY9Pbon4p+Fc/kmOwR0=",
+        "references/hypothesis-card.md": "sha256-koea5WPvCbSWAVoCgajTnPqNCnX2lcW9l3xqUcYspdE=",
+        "references/myths.md": "sha256-6Um/koW/GgGbSw78BZtmM1SR3+cQGSt64MsKJ+RqqdQ=",
+        "references/rule-register.md": "sha256-3sjmloXNdw/2w7ZIt2tiavUbV67Z13QOtz4zBA4k73s=",
+        "SKILL.md": "sha256-hlMHqDmrhJq5n+rRy12m9ioKDJCffat8WxrHxNlTgn0="
+      }
+    },
+    "inventory/skills/explore-data": {
+      "name": "explore-data",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-CT9CHLsDeFCGUA/mmzpQrWWOvrrDVnxSs440wJ6wG84=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-1XuF3HwCyE57f5avxEZSMYlAiMuoOS9OKLBJyHL09pw="
       }
     },
     "inventory/skills/external-worker-delegation": {
@@ -236,6 +445,18 @@
       "integrity": "sha256-8QY5zvT0Lj9mqhyva/I4RiaA8+EJZdA7RnoESjgmQdQ=",
       "files": {
         "SKILL.md": "sha256-JOsHJ3TXjy182U7gjYgvsiRAw/Z9sAxy/0q5jE0TyaU="
+      }
+    },
+    "inventory/skills/frontend-design": {
+      "name": "frontend-design",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-TK7O04lEfUvm+Nf5C/vWCQ7gIL5YrZNK384N+6g9q3A=",
+      "files": {
+        "LICENSE.txt": "sha256-DVQuDIgE45qn836wDaWnYhSdxoLXgpRRKH4RuTjpRZQ=",
+        "SKILL.md": "sha256-2RlwY56fXDdoKserYAlNNfHHwfONcxvVY5ZWOu4QwdM="
       }
     },
     "inventory/skills/frontend-engineering": {
@@ -354,6 +575,38 @@
         "SKILL.md": "sha256-66aEQdz68hQrq4YBk7pVGX3AT1adOIyYg9oHVOSr3vA="
       }
     },
+    "inventory/skills/performance-report": {
+      "name": "performance-report",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-M5dud3aUqnWFCxLwiEQUSQRyaV4jTlLWjKdistSunlI=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-fvZ8higw19/L4Cyz4UrH2AzAVMC6P/EA6susvXBEQV4="
+      }
+    },
+    "inventory/skills/persuasion-audit": {
+      "name": "persuasion-audit",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-sv2JXveh6OjqV/hQVfQVmxtPoRiUkFYRfE625IFASts=",
+      "files": {
+        "LICENSE": "sha256-Vr7MDF5eD6q1U9VMUF5DtZpZBWUXXS8uTDAEbLr3q50=",
+        "references/barrier-model.md": "sha256-RGBI1evvt/jeeWXDEkGoX8hn+yPKASI24uJVx1OfkLQ=",
+        "references/ethics-tests.md": "sha256-e7JZeTlAZE/2YjvUKEUi3dIJ8Hv6GurRTcS6smdJs7c=",
+        "references/evidence-grades.md": "sha256-oe4PRMHZczAXXJPusYu7OMw1RquWuNOCDP/TPMOoRCQ=",
+        "references/evidence-ledger.md": "sha256-ZYmmyFIjgTdD4Y4FNEzCS0+7WY9Pbon4p+Fc/kmOwR0=",
+        "references/hypothesis-card.md": "sha256-koea5WPvCbSWAVoCgajTnPqNCnX2lcW9l3xqUcYspdE=",
+        "references/myths.md": "sha256-6Um/koW/GgGbSw78BZtmM1SR3+cQGSt64MsKJ+RqqdQ=",
+        "references/proof-scoring.md": "sha256-c/P8krwnlVCGO7b4Hy8qzbWyf77TNVimwg1P1XyXvBQ=",
+        "references/rule-register.md": "sha256-3sjmloXNdw/2w7ZIt2tiavUbV67Z13QOtz4zBA4k73s=",
+        "SKILL.md": "sha256-p3XtQrj7k52aC3LJs68EWEFy4CO8c+IGC15ezdTBhTY="
+      }
+    },
     "inventory/skills/podman-utilization": {
       "name": "podman-utilization",
       "version": "0.1.0",
@@ -363,6 +616,25 @@
       "integrity": "sha256-P43XjXAyNVO+qHLfviWPhapje1lINUjIKdQEUlLxE5M=",
       "files": {
         "SKILL.md": "sha256-/CzB52pYpU7Y7j9WtQVbf8VFrYIMWyE1/EszD4jSouE="
+      }
+    },
+    "inventory/skills/price-framing": {
+      "name": "price-framing",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-bcOacPgA3GEj3kB4NlSFBUqX81bAQQQwBuGhYDAjdr4=",
+      "files": {
+        "LICENSE": "sha256-Vr7MDF5eD6q1U9VMUF5DtZpZBWUXXS8uTDAEbLr3q50=",
+        "references/ethics-tests.md": "sha256-e7JZeTlAZE/2YjvUKEUi3dIJ8Hv6GurRTcS6smdJs7c=",
+        "references/evidence-grades.md": "sha256-oe4PRMHZczAXXJPusYu7OMw1RquWuNOCDP/TPMOoRCQ=",
+        "references/evidence-ledger.md": "sha256-ZYmmyFIjgTdD4Y4FNEzCS0+7WY9Pbon4p+Fc/kmOwR0=",
+        "references/hypothesis-card.md": "sha256-koea5WPvCbSWAVoCgajTnPqNCnX2lcW9l3xqUcYspdE=",
+        "references/myths.md": "sha256-6Um/koW/GgGbSw78BZtmM1SR3+cQGSt64MsKJ+RqqdQ=",
+        "references/price-checks.md": "sha256-SjnHK+L8AnHMEe3Ze+6mIL0x4OeAPcL09CEyuCVqO3w=",
+        "references/rule-register.md": "sha256-3sjmloXNdw/2w7ZIt2tiavUbV67Z13QOtz4zBA4k73s=",
+        "SKILL.md": "sha256-SLv6wAK7c4yGvh6xU6vk7xKoARKNJGVouzBz0wGwprY="
       }
     },
     "inventory/skills/product-parity": {
@@ -408,13 +680,25 @@
     },
     "inventory/skills/quiet-ui-style-guide": {
       "name": "quiet-ui-style-guide",
+      "version": "0.1.1",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-9xNB3X9LB5MeZ3oyNZDtBaiRdjuhTfLkFG17XpNg/VY=",
+      "files": {
+        "SKILL.md": "sha256-RXc/fhijOUMmEPkZD8QLITDtfhMt/9bqJG7ZZ+i/dYo="
+      }
+    },
+    "inventory/skills/research-synthesis": {
+      "name": "research-synthesis",
       "version": "0.1.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-lRs/Tvr7aBYn/ueJS0CHGcVHdw4w29gjt4Yb8XFtmQg=",
+      "integrity": "sha256-FdxkGzqBKA0wF7lOqjyC5s+FCvQiG1eAv8W7HBSnzjg=",
       "files": {
-        "SKILL.md": "sha256-vUB/yO/yPYeUh09Tmc9MMCg48YYBcKW70oigagONy6w="
+        "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
+        "SKILL.md": "sha256-QEZ5Yt/dyxidHV9HBlzjP3qUk+v5IKH8P2SbnWHUQA0="
       }
     },
     "inventory/skills/review-checklist": {
@@ -494,6 +778,18 @@
         "SKILL.md": "sha256-TmQqkT9LCc6dfrnEBO9fqvWVq8O/SKmyp0gucm55MGE="
       }
     },
+    "inventory/skills/seo-audit": {
+      "name": "seo-audit",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-RQAYeI0IKY23rhIGNKVRDa1z8IWI2pmFkf4CPu8sK54=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-VxrVpozLeUeCoKw/EePu8+ihL/FTWk1/lP+5MrYiQHg="
+      }
+    },
     "inventory/skills/session-roles": {
       "name": "session-roles",
       "version": "0.4.4",
@@ -527,6 +823,30 @@
       "integrity": "sha256-ugPrDZ2nllSsLeXmMdyOvviWtHLDEZAQRPEQu+UrVyk=",
       "files": {
         "SKILL.md": "sha256-ZF34C1NxS6yZlcNwZdvnHzFzhBbmdU72pd8vgvCbVA0="
+      }
+    },
+    "inventory/skills/sql-queries": {
+      "name": "sql-queries",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-3aPlstIYtgiE8pVmXv3b/5RHHJUuolotwth21puuoVg=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-29Wl4tVj2Dym1NAzIG8oX1Ayluq/9KNVRc20y1MCvZo="
+      }
+    },
+    "inventory/skills/statistical-analysis": {
+      "name": "statistical-analysis",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-C7I/ftxI0Y+eedO2zffpvmQa2DszwIHghdbbv5BGmCM=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-kaFc/BRO//zWIrCYJzYqc5k6P/MOOngRSAGDJHfJ+KA="
       }
     },
     "inventory/skills/supabase-postgres": {
@@ -587,6 +907,42 @@
       "files": {
         "PARALLEL-WORKTREES.md": "sha256-eDXUODOG6g9SOc2LjKn0WlMAZvmRFJO9PSu1QgJEIqI=",
         "SKILL.md": "sha256-wYqKb9pjHYYRsA+FYAdORBv8N3d0s8YVzOHNewv3W9s="
+      }
+    },
+    "inventory/skills/user-research": {
+      "name": "user-research",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-2CGrEg/Hm1QoZsce/w+mF6B6xW/y13vamQ66sfqI7aQ=",
+      "files": {
+        "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
+        "SKILL.md": "sha256-+hj8E9D0SqhpECli75RmQXrecm1llGUZWkD7zwjO4VY="
+      }
+    },
+    "inventory/skills/ux-copy": {
+      "name": "ux-copy",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-+FH5yVxZimB6oqeu0PYUswA4qmpK1jJYqSGZ7IYxw8I=",
+      "files": {
+        "LICENSE": "sha256-ppRihJk67sdcfXWQYGS2YhDEYFHlYgd++zDrbc/nLiY=",
+        "SKILL.md": "sha256-e3c8Uoe0NPyr33DtOfwM4eMfFYFTJsUv29he2fUVgR0="
+      }
+    },
+    "inventory/skills/validate-data": {
+      "name": "validate-data",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-LJNJeeizDYJvi6Ko7shxAWWknPoO6091DJYFm/p+UNU=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-BJa8QzUN/1i6BzTuHZvfgZpA9EVrA8CRn+nqCMv87FQ="
       }
     },
     "inventory/skills/vercel-deploy": {

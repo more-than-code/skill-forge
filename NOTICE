@@ -17,3 +17,31 @@ note which files were changed, and list it here.
   Apache License 2.0. inventory/skills/skill-forge-authoring/WRITING.md adapts
   and rewords its writing guide and description-optimisation guidance; the file
   is marked as modified. No code was copied.
+
+- Anthropic knowledge-work-plugins
+  (https://github.com/anthropics/knowledge-work-plugins, commit
+  5e504ae11498f2b8daa30d86b7dab97b2ecd8092), Apache License 2.0. Skills copied
+  from marketing/skills: brand-review, campaign-plan, competitive-brief,
+  content-creation, email-sequence, performance-report, seo-audit; from
+  design/skills: accessibility-review, design-critique, design-handoff,
+  design-system, research-synthesis, user-research, ux-copy; from data/skills:
+  analyze, build-dashboard, data-visualization, explore-data, sql-queries,
+  statistical-analysis, validate-data. Each folder under inventory/skills/
+  keeps the upstream LICENSE. Files changed by Skill Forge carry a
+  "Modified by Skill Forge" note (the pointer to the plugin's CONNECTORS.md,
+  which is not copied, is replaced by a one-line note); registry.json marks
+  them "modified": true.
+
+- Anthropic claude-plugins-official
+  (https://github.com/anthropics/claude-plugins-official, commit
+  0fbfda5a91f4adc311daca25acc99132f40f0b6e), Apache License 2.0. Skill copied
+  unchanged from plugins/frontend-design/skills/frontend-design, with its
+  LICENSE.txt.
+
+- Marketing Psychology Kit 0.1.0 by Sergey Skripko, MIT License,
+  Copyright (c) 2026 Sergey Skripko. Skills behavior-diagnosis,
+  dark-pattern-check, evidence-check, persuasion-audit and price-framing,
+  copied unchanged (with their references/) from the installed Claude plugin on
+  2026-11-30, as it has no public source for them
+  (https://github.com/grayskripko/marketing-skills names the project). Each
+  folder keeps the MIT LICENSE.

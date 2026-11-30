@@ -529,6 +529,24 @@ async function validateRegistry() {
     for (const finding of await findHardcodedSkillPaths(skill.name, path.join(REPO_ROOT, skill.path))) {
       reportValidationError(errors, `${key} ${finding}`);
     }
+
+    // Third-party skills (docs/DESIGN.md, 2026-11-30): provenance and licence travel with the copy.
+    if (skill.upstream !== undefined) {
+      const upstream = skill.upstream;
+      if (!upstream || typeof upstream !== 'object' || Array.isArray(upstream)) {
+        reportValidationError(errors, `${key} upstream must be an object`);
+      } else {
+        for (const field of ['source', 'license']) {
+          if (typeof upstream[field] !== 'string' || !upstream[field].trim()) reportValidationError(errors, `${key} upstream missing ${field}`);
+        }
+        if (typeof upstream.source === 'string' && upstream.source.startsWith('github:') && !/^[0-9a-f]{40}$/.test(upstream.commit || '')) {
+          reportValidationError(errors, `${key} upstream from github: needs a 40-character commit`);
+        }
+        const licenseFiles = ['LICENSE', 'LICENSE.txt', 'LICENSE.md'];
+        const hasLicense = (await Promise.all(licenseFiles.map((f) => fs.pathExists(path.join(REPO_ROOT, skill.path, f))))).some(Boolean);
+        if (!hasLicense) reportValidationError(errors, `${key} upstream skill needs its LICENSE file in ${skill.path}`);
+      }
+    }
   }
 
   for (const [name, keys] of names.entries()) {

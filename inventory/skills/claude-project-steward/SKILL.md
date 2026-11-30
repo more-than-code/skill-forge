@@ -148,6 +148,19 @@ owner's fix, so draft a newer `SKF_REF`, or a PR that changes the repo's range. 
 not in the registry (a typo, or a skill newer than the pin): a PR that corrects or drops it,
 or a newer `SKF_REF`.
 
+**Retired skills** (`D-skill-retired`, or a `Retired:` line in the thread's skills line). The
+registry retires a skill in two steps: a stub tagged `retired` whose description names its
+replacement, then deletion. Migrate only after the owner says yes to it. For each retired name:
+read the replacement from the installed stub's description (`~/.claude/skills/<name>/SKILL.md`);
+then, per declaring repo, open one PR into that repo's PR base that swaps the name in
+`skill-forge.json` (the replacement at its current `^` range; drop the name alone when the stub
+names no replacement, or the repo already declares it) and re-locks with `skf sync` as in
+section 3, then run `install --top-up` so the replacement is usable in this thread. A name in
+`SKF_SKILLS` is the owner's: draft the changed setup-script line. A declared name the registry
+no longer has (`D-skill-range`, not in the registry) may be a retired skill whose stub is gone:
+find its replacement in the registry's `DESIGN.md` decision log or by name before proposing one.
+A repo in another Project is that Project's to change: tell the owner.
+
 ## 2. Draft what the owner pastes
 
 **Setup-script declaration** (Project settings > Environment > setup script). Keep any lines the

@@ -185,6 +185,7 @@ function readState(root = claudeDir()) {
     // Where install read the repos, and whether it added the default skills (null in a state from before these fields).
     reposDir: typeof raw.reposDir === 'string' && path.isAbsolute(raw.reposDir) ? raw.reposDir : null,
     defaults: typeof raw.defaults === 'boolean' ? raw.defaults : null,
+    retired: strings(raw.retired).filter(isSafeName),
     files
   };
 }
@@ -474,7 +475,10 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
       fail('project rules', error.code || error.message, [dest]);
     }
   }
-  return { planned, failed, failedDests, versions, skillSources, skipped };
+  // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
+  const retired = [...new Set([...decl.skills, ...repoNeeds.keys(), ...higher])].filter((name) => isSafeName(name)
+    && (registry.skills || []).some((entry) => entry.name === name && Array.isArray(entry.tags) && entry.tags.includes('retired'))).sort();
+  return { planned, failed, failedDests, versions, skillSources, skipped, retired };
 }
 
 /** Refuses a destination whose path below the target root runs through a symlink (we never write through links). */
@@ -605,6 +609,7 @@ async function runInstall() {
       reposDir: path.resolve(decl.reposDir),
       skillSources: plan.skillSources,
       skipped: plan.skipped,
+      retired: plan.retired,
       projectRules: Boolean(decl.projectRulesFile),
       versions: plan.versions,
       failed,
@@ -685,6 +690,7 @@ async function runTopUp(args) {
           version: STATE_VERSION,
           skillSources,
           skipped,
+          retired: [...new Set([...state.retired, ...plan.retired])].sort(),
           versions: { ...state.versions, ...plan.versions },
           failed: [...new Set([...earlier, ...failed])],
           files: { ...state.files, ...applied.files }
@@ -965,6 +971,25 @@ async function runRefresh(args) {
 
 const SNAPSHOT_STALE_DAYS = 7;
 
+/** A SKILL.md's frontmatter description on one line (plain, quoted, or a folded `>` / `|` block); '' if none. */
+function skillDescription(file) {
+  const text = readText(file) ?? '';
+  const front = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '';
+  const lines = front.split(/\r?\n/);
+  const at = lines.findIndex((line) => /^description:/.test(line));
+  if (at < 0) return '';
+  let value = lines[at].slice('description:'.length).trim();
+  if (/^[>|][+-]?$/.test(value)) {
+    const block = [];
+    for (const line of lines.slice(at + 1)) {
+      if (line.trim() !== '' && !/^\s/.test(line)) break;
+      block.push(line.trim());
+    }
+    value = block.join(' ');
+  }
+  return value.replace(/^(['"])(.*)\1$/, '$2').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Whole days since the setup install, from the first line of ~/skf-setup.log (install rewrites the log; top-up and
  * refresh append), so in a thread it is the snapshot's age. Null when the log has no install line.
@@ -1018,12 +1043,23 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir()) {
     const match = typeof label === 'string' && label.match(/^([^\s/]+) \((.*)\)$/);
     if (match && isSafeName(match[1]) && !stale.has(match[1])) stale.set(match[1], `edited copy kept at ${version(match[1])} (${clip(match[2])})`);
   }
-  if (state.fromRepos) {
-    for (const [name, wants] of readRepoNeeds(findRepos(reposDir), () => {})) {
-      if (installed(name) || missing.has(name) || Object.hasOwn(state.skipped, name)) continue;
-      missing.set(name, `declared by ${wants.map((want) => want.repo).join(', ')}, not installed yet`);
-    }
+  const needs = state.fromRepos ? readRepoNeeds(findRepos(reposDir), () => {}) : new Map();
+  for (const [name, wants] of needs) {
+    if (installed(name) || missing.has(name) || Object.hasOwn(state.skipped, name)) continue;
+    missing.set(name, `declared by ${wants.map((want) => want.repo).join(', ')}, not installed yet`);
   }
+  // Retired names someone still declares, with who and the stub's own pointer to its replacement.
+  const retired = [];
+  for (const name of state.retired) {
+    const source = state.skillSources[name];
+    const owners = [...new Set([...(needs.get(name) ?? []).map((want) => want.repo), ...(source === 'env' ? ['environment'] : [])])];
+    if (owners.length === 0) continue;
+    const description = skillDescription(path.join(root, 'skills', name, 'SKILL.md'));
+    retired.push(`${name} (declared by ${owners.join(', ')}${description ? `; ${description.slice(0, 160)}` : ''})`);
+  }
+  // A declared name the registry no longer has may be a retired skill after its stub was deleted.
+  const gone = Object.values(state.skipped).some((skip) => skip.reason === 'not-in-registry')
+    || state.failed.some((entry) => /^skill \S+ \(unknown or not installable\)$/.test(entry));
   const lines = ['Skill Forge, skills at thread start (from local files):'];
   lines.push(`Skills in use: ${[...inUse].map(([owner, names]) => `${owner}: ${names.join(', ')}`).join('; ') || 'none'}`);
   if (missing.size > 0) lines.push(`Declared but not installed: ${[...missing].map(([name, why]) => `${name} (${why})`).join('; ')}`);
@@ -1041,12 +1077,18 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir()) {
     const age = days > 0 ? `, ${days} day${days === 1 ? '' : 's'} old` : '';
     lines.push(`Snapshot: ${failedRefresh ? `this thread could not catch up from the setup snapshot${age}` : `the setup snapshot is ${days} days old, so every thread repeats the catch-up to main`}. Ask the user to save the setup script once unchanged (Project settings, Environment), which rebuilds the snapshot.`);
   }
-  if (problems) {
-    lines.push(`In your first reply, tell the user in one or two sentences which declared skills are missing or could not be updated, and why${failedRefresh || caughtUp ? ', and pass on the Snapshot request' : ''}. Do not mention installed skills.`);
-  } else if (caughtUp) {
-    lines.push('In your first reply, pass on the Snapshot request to the user in one sentence. Do not mention installed skills.');
-  } else {
+  if (retired.length > 0) lines.push(`Retired: ${retired.join('; ')}`);
+  const asks = [];
+  if (problems) asks.push(`tell the user in one or two sentences which declared skills are missing or could not be updated, and why${failedRefresh || caughtUp ? ', and pass on the Snapshot request' : ''}`);
+  else if (caughtUp) asks.push('pass on the Snapshot request to the user in one sentence');
+  if (retired.length > 0) asks.push('tell the user which declared skills are retired and what replaces them');
+  if (asks.length === 0) {
     lines.push('Every declared skill is installed: say nothing about skills unless the user asks.');
+  } else {
+    const offer = retired.length > 0 || gone
+      ? ' Ask whether to run the claude-project-steward skill to migrate the retired or unknown declarations to their replacements, and change nothing until they say yes.'
+      : '';
+    lines.push(`In your first reply, ${asks.join('; also ')}.${offer} Do not mention installed skills.`);
   }
   return lines.join('\n').slice(0, 3000);
 }
@@ -1162,6 +1204,8 @@ async function refreshTo(ref, previous, log, at) {
   const { pending: _done, ...current } = readJsonFile(statePath()) ?? {};
   writeAtomic(statePath(), `${JSON.stringify({
     ...current, version: STATE_VERSION, ref: retry ? previous.ref : ref, base, skills: decl.skills, skillSources: plan.skillSources, skipped: plan.skipped,
+    // Names no cloned repo declares right now keep their mark, like their skips above.
+    retired: [...new Set([...plan.retired, ...previous.retired.filter((name) => !needs.has(name))])].sort(),
     versions: plan.versions, failed, files: applied.files, refresh
   }, null, 2)}\n`);
   try {
@@ -2860,6 +2904,23 @@ function checkThreadPrompts(findings, repos, contextGiven) {
   findings.push(finding('D-connectors-unchecked', 'note', 'owner-account', 'doctor cannot see this session\'s connectors (MCP servers) or account and plugin skills', CONNECTORS_PROMPT));
 }
 
+/** Declared skills the registry tags `retired` at the recorded install: one finding per name, with who declares it. */
+function checkRetired(findings, repos, state) {
+  if (!state || state.retired.length === 0) return;
+  const needs = readRepoNeeds(repos, () => {});
+  for (const name of state.retired) {
+    const declaring = (needs.get(name) ?? []).map((want) => want.repo);
+    const env = state.skillSources[name] === 'env';
+    if (declaring.length === 0 && !env) continue;
+    const owners = [...declaring, ...(env ? ['the environment (SKF_SKILLS)'] : [])];
+    findings.push(finding('D-skill-retired', 'issue', declaring.length > 0 ? 'thread-pr' : 'owner-paste',
+      `skill ${name} is retired in the registry (a stub whose description names its replacement) and still declared by ${owners.join(', ')}`,
+      declaring.length > 0
+        ? `Run the claude-project-steward skill's retired-skill migration: a PR in ${declaring.join(', ')} that swaps ${name} for its replacement in ${MANIFEST_NAME}, then install --top-up.${env ? ` Replace it in SKF_SKILLS too (the steward drafts the line).` : ''}`
+        : `Replace ${name} in SKF_SKILLS in the setup script with its replacement (the claude-project-steward skill drafts the line).`));
+  }
+}
+
 async function runDoctor(args) {
   const option = (name) => {
     const index = args.indexOf(name);
@@ -2888,6 +2949,7 @@ async function runDoctor(args) {
   const repos = findRepos(reposDir);
   const localHooks = [];
   checkRepos(findings, repos, state, localHooks);
+  checkRetired(findings, repos, state);
   await checkSuggestions(findings, state, repos, offline, base);
   const context = option('--context');
   if (context) {

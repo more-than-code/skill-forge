@@ -54,6 +54,14 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      line at the top of `~/skf-setup.log`. Every thread repeats the catch-up from the same
      snapshot inside one 10 s deadline, so a rebuild is the fix before that deadline is hit.
      (Issue #71, M2 option 1, approved by Joe 2026-11-30.)
+   - `Retired: <name> (declared by <repos or environment>; <first 160 characters of the
+     installed stub's description>)` for each declared skill the registry tags `retired`
+     (`state.json` `retired`, recorded by install, top-up and refresh from the registry they
+     already read). The closing instruction then also asks the agent to tell the user what
+     replaces them and to offer the `claude-project-steward` migration, changing nothing until
+     the user says yes. A declared name the registry no longer has (the stub deleted) gets the
+     same offer. Once per thread, until the declaration changes; cloud threads only.
+     (Issue #74, approved by Joe 2026-11-30.)
    - A closing instruction to the agent: "If a Declared but not installed or Not updated line
      is present, tell the user in your first reply which skills are missing or could not be
      updated, and why. Otherwise say

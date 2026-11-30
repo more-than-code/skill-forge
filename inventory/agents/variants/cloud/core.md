@@ -100,6 +100,7 @@ A change to a contract, CLI or API surface, user-visible flow or architecture up
 - Containers mean Docker, or whatever this environment provides; check before assuming.
 - Do not rely on repository hooks or settings being applied: Project threads ignore `.claude/settings.json`. Environment setup (toolchains, databases, services) belongs in the environment's setup script.
 - When the owner asks about this Project's setup, or workflow rules, skills or subagents look missing or duplicated, use the `claude-project-steward` skill. Do not change Project setup unasked.
+- Model choice: everyday work (fixes, specs, PRs, the normal review flow) runs on the session's default model. Use another model (for example Fable) only when the owner asks for it, and only for that one-off task, usually a review: do not switch to it, start threads or subagents on it, or hand it follow-up work, which goes to a default-model session. Maintained subagent model pins are unaffected.
 
 ## 13) Reporting
 

@@ -322,6 +322,8 @@ This section is capability-based. Different tools may expose named subagents, he
 
 Maintained tool-specific subagent definitions are installed in each tool's runtime agents directory. Do not assume subagent file formats are portable across tools.
 
+**Model choice.** Run everyday work on the session's default model. Use a different model only when the owner asks for it, and only for that one-off task (usually an independent review); do not start sessions or subagents on it or hand it follow-up work. Model pins in maintained subagent definitions (tool overlays) are deliberate and unaffected.
+
 When subagents are available, use one task per subagent and name descriptively.
 
 Regardless of inherited context, every delegated prompt must be self-contained: include exact file paths and line numbers, the relevant acceptance criteria or constraints already decided, and the required output shape. Never reference "the plan above" or prior discussion.

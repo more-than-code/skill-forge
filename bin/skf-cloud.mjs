@@ -20,7 +20,9 @@
 //   install --refresh [--hook]
 //            Inside a running thread (the SessionStart hook install writes runs it): install the
 //            recorded declaration again at main's current commit, replacing only files nobody
-//            edited. Always exits 0; SKF_REFRESH=0 at setup leaves the hook out.
+//            edited. One at a time (refresh.lock). With SKF_REFRESH_FAILED=<reason> (the hook's
+//            bootstrap failed) it only records the failure, offline. Always exits 0;
+//            SKF_REFRESH=0 at setup leaves the hook out.
 //   ensure [--repo <dir>] [--check] [--upgrade <name>] [--hook] [--write-hook]
 //            Any machine: install the repo's declared skills that no copy provides into
 //            <repo>/.claude/skills (docs/REPO-SKILL-INSTALL.md). Writes nothing tracked.
@@ -180,9 +182,15 @@ function readState(root = claudeDir()) {
     versions: object(raw.versions),
     projectRules: raw.projectRules === true,
     refresh: object(raw.refresh),
+    // Where install read the repos, and whether it added the default skills (null in a state from before these fields).
+    reposDir: typeof raw.reposDir === 'string' && path.isAbsolute(raw.reposDir) ? raw.reposDir : null,
+    defaults: typeof raw.defaults === 'boolean' ? raw.defaults : null,
     files
   };
 }
+
+/** The repos folder: a flag, then SKF_REPOS_DIR, then the one install recorded, then /home/user. */
+const reposDirOf = (state, flag = undefined) => flag || process.env.SKF_REPOS_DIR || state?.reposDir || DEFAULT_REPOS_DIR;
 
 /** Same rule as lib/skill-helpers.js satisfiesRange ("x.y.z", "^x.y.z", "~x.y.z"); null for a malformed range. */
 function satisfiesRange(version, range) {
@@ -592,7 +600,9 @@ async function runInstall() {
       rules: decl.rules || null,
       agents: decl.agents || null,
       skills: decl.skills,
+      defaults: decl.defaults,
       fromRepos: decl.fromRepos,
+      reposDir: path.resolve(decl.reposDir),
       skillSources: plan.skillSources,
       skipped: plan.skipped,
       projectRules: Boolean(decl.projectRulesFile),
@@ -632,8 +642,8 @@ async function runTopUp(args) {
   const lines = [];
   const log = (line) => lines.push(line);
   const index = args.indexOf('--repos-dir');
-  const reposDir = (index >= 0 ? args[index + 1] : undefined) || process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR;
   const state = readState();
+  const reposDir = reposDirOf(state, index >= 0 ? args[index + 1] : undefined);
   log(`skf-cloud install --top-up ${new Date().toISOString()} repos-dir=${reposDir}`);
   let failed = [];
   if (!state?.ref) {
@@ -722,6 +732,8 @@ const registryGit = () => process.env.SKF_REGISTRY_GIT || `https://github.com/${
  * its pattern at any "/" boundary (refs/heads/x/refs/heads/main matches too), so only the exact ref counts.
  */
 function resolveMain(url = registryGit()) {
+  // The hook already read main and passes the commit on: no second ls-remote.
+  if (/^[0-9a-f]{40}$/.test(process.env.SKF_MAIN_SHA ?? '')) return process.env.SKF_MAIN_SHA;
   if (!BAKEABLE.test(url)) throw new Error('SKF_REGISTRY_GIT must be a plain https URL or an absolute path, without credentials');
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
   delete env.GIT_ASKPASS;
@@ -739,14 +751,22 @@ function resolveMain(url = registryGit()) {
 
 /**
  * The hook command: resolve main with git ls-remote, fetch skf-cloud.mjs at that commit into the cache unless it
- * is there, run `install --refresh --hook`. Any failure prints one notice and exits 0, so a thread always starts.
- * The downloaded script is trusted the way a setup script trusts main: by TLS and the commit read from main.
+ * is there, run `install --refresh --hook` with SKF_MAIN_SHA set to that commit. The downloaded script is trusted
+ * the way a setup script trusts main: by TLS and the commit read from main.
+ * Any failure of that bootstrap (main unreadable, the download, a script without the refresh mode, a child that
+ * fails or times out) runs the snapshot's own copy with SKF_REFRESH_FAILED=<reason>, which records the failure and
+ * prints the skills line with no network call; a copy too old for that (or none) gets a fixed context sentence.
+ * Either way the hook exits 0, so a thread always starts. Budget: 5 s + 5 s + 15 s child + 4 s fallback < 30 s.
  */
 function refreshHookCommand(base, git) {
   const config = GIT_READ_CONFIG.map((part) => `\`${part}\``).join(',');
+  const vars = `SKF_REGISTRY_GIT:\`${git}\`,SKF_BASE:\`${base}\``;
+  // Only the SessionStart JSON reaches the thread: anything else a script prints is dropped.
+  const pass = 'let j=null;try{j=JSON.parse(z)}catch{}if(j&&typeof j===`object`&&(j.systemMessage||j.hookSpecificOutput)){process.stdout.write(JSON.stringify(j)+`\\n`);return true}return false';
   const js = 'const f=require(`fs`),p=require(`path`),o=require(`os`),c=require(`child_process`);'
     + 'const e=Object.assign({},process.env,{GIT_TERMINAL_PROMPT:`0`});delete e.GIT_ASKPASS;delete e.SSH_ASKPASS;'
     + 'const d=p.join(o.homedir(),`.claude`,`skill-forge`,`cache`),q={encoding:`utf8`,timeout:5000,stdio:[`ignore`,`pipe`,`ignore`],env:e};'
+    + `const u=z=>{${pass}};`
     + `(async()=>{try{let l=\`\`;try{l=c.execFileSync(\`git\`,[${config},\`ls-remote\`,\`${git}\`,\`refs/heads/main\`],q)}catch{throw Error(\`could not read main\`)}`
     // Only the exact ref: ls-remote also matches refs/heads/<x>/refs/heads/main.
     + 'const r=(l.split(`\\n`).map(x=>x.split(`\\t`)).filter(x=>x[1]===`refs/heads/main`)[0]||[])[0]||``;'
@@ -756,9 +776,12 @@ function refreshHookCommand(base, git) {
     // A script without the refresh mode (a revert on main) would read the flags as a plain install: never run it.
     + 'if(!y.includes(`async function runRefresh(`))throw Error(`main has no refresh mode`);'
     + 'f.mkdirSync(d,{recursive:true});const t=s+`.`+process.pid;f.writeFileSync(t,y);f.renameSync(t,s)}'
-    // Only the SessionStart JSON reaches the thread: anything else the script prints is dropped.
-    + `const z=String(c.execFileSync(process.execPath,[s,\`install\`,\`--refresh\`,\`--hook\`],{encoding:\`utf8\`,timeout:18000,stdio:[\`ignore\`,\`pipe\`,\`ignore\`],env:Object.assign({},process.env,{SKF_REGISTRY_GIT:\`${git}\`,SKF_BASE:\`${base}\`})}));let j=null;try{j=JSON.parse(z)}catch{}if(j&&typeof j===\`object\`&&(j.systemMessage||j.hookSpecificOutput))process.stdout.write(JSON.stringify(j)+\`\\n\`)}`
-    + 'catch(x){console.log(JSON.stringify({systemMessage:`skill-forge: could not refresh, so this thread runs on the setup snapshot (`+x.message+`)`}))}})()';
+    + `let z;try{z=String(c.execFileSync(process.execPath,[s,\`install\`,\`--refresh\`,\`--hook\`],{encoding:\`utf8\`,timeout:15000,stdio:[\`ignore\`,\`pipe\`,\`ignore\`],env:Object.assign({},process.env,{${vars},SKF_MAIN_SHA:r})}))}`
+    + 'catch(y){throw Error(y.signal?`the refresh timed out`:`the refresh exited with `+y.status)}u(z)}'
+    + 'catch(x){const m=String(x&&x.message||x).slice(0,200),g=p.join(o.homedir(),`.claude`,`skill-forge`,`skf-cloud.mjs`);let k=false;'
+    + `try{if(f.readFileSync(g,\`utf8\`).includes(\`SKF_REFRESH_FAILED\`))k=u(String(c.execFileSync(process.execPath,[g,\`install\`,\`--refresh\`,\`--hook\`],{encoding:\`utf8\`,timeout:4000,stdio:[\`ignore\`,\`pipe\`,\`ignore\`],env:Object.assign({},process.env,{${vars},SKF_REFRESH_FAILED:m})})))}catch{}`
+    + 'if(!k)console.log(JSON.stringify({systemMessage:`skill-forge: could not refresh, so this thread runs on the setup snapshot (`+m+`)`,'
+    + 'hookSpecificOutput:{hookEventName:`SessionStart`,additionalContext:`Skill Forge: the thread-start skill refresh failed (`+m+`), so this thread runs on the skills of the setup snapshot. In your first reply, tell the user this in one sentence.`}}))}})()';
   return `node -e '${js}'`;
 }
 
@@ -814,11 +837,51 @@ function hasRefreshHook() {
   return groups.some((entry) => Array.isArray(entry?.hooks) && entry.hooks.some((hook) => isRefreshHook(hook?.command)));
 }
 
+const refreshLockPath = () => path.join(claudeDir(), 'skill-forge', 'refresh.lock');
+const REFRESH_LOCK_STALE_MS = 60000;
+
+/** Whether a lock file is left over: older than 60 s, or its process is gone. A lock being written is not. */
+function staleLock(file) {
+  const stat = lstatOf(file);
+  if (!stat) return true;
+  if (!stat.isFile() || Date.now() - stat.mtimeMs > REFRESH_LOCK_STALE_MS) return true;
+  const pid = readJsonFile(file)?.pid;
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === 'ESRCH';
+  }
+}
+
+/**
+ * One refresh at a time: two at once each record the other's new files as edits. Returns a release function, or
+ * null when a live refresh holds the lock. A lock that cannot be written at all does not stop the refresh.
+ */
+function takeRefreshLock() {
+  const file = refreshLockPath();
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), { flag: 'wx' });
+      return () => fs.rmSync(file, { force: true });
+    } catch (error) {
+      if (error.code !== 'EEXIST') return () => {};
+      if (!staleLock(file)) return null;
+      fs.rmSync(file, { force: true, recursive: true });
+    }
+  }
+  return null;
+}
+
 /**
  * install --refresh: the recorded declaration again, at main's current commit. Per package: an unreadable main,
  * registry, lock or script changes no file; a package with its own failure keeps its old copy (refreshTo). Exits 0
  * whatever happens; the outcome goes to state.json's `refresh`, the setup log and (with --hook) a notice.
- * A failure of the hook's own bootstrap (before this script runs) shows only its notice.
+ * With SKF_REFRESH_FAILED (the hook's bootstrap failed before main's script could run) it makes no network call:
+ * it records that reason as a failed refresh and prints the same output. While another refresh holds the lock it
+ * changes nothing and prints only the skills line.
  */
 async function runRefresh(args) {
   const hook = args.includes('--hook');
@@ -830,11 +893,16 @@ async function runRefresh(args) {
   let refresh;
   let notice = null;
   let reload = false;
+  const bootstrapFailed = String(process.env.SKF_REFRESH_FAILED ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const release = previous?.ref ? takeRefreshLock() : null;
   if (!previous?.ref) {
     log(`FAILED refresh: no ${statePath()}; the environment's setup script has not run install`);
     notice = 'skill-forge: could not refresh (no setup install recorded)';
+  } else if (!release) {
+    log('skipped: another refresh is running');
   } else {
     try {
+      if (bootstrapFailed) throw new Error(bootstrapFailed);
       const ref = resolveMain();
       if (ref === previous.ref) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
@@ -869,6 +937,11 @@ async function runRefresh(args) {
         log(`FAILED recording the refresh: ${error.code || error.message}`);
       }
     }
+    try {
+      release();
+    } catch {
+      // A lock left behind goes stale with its process.
+    }
   }
   try {
     fs.appendFileSync(logPath(), `${lines.join('\n')}\n`);
@@ -890,14 +963,27 @@ async function runRefresh(args) {
   }
 }
 
+const SNAPSHOT_STALE_DAYS = 7;
+
+/**
+ * Whole days since the setup install, from the first line of ~/skf-setup.log (install rewrites the log; top-up and
+ * refresh append), so in a thread it is the snapshot's age. Null when the log has no install line.
+ */
+function snapshotAgeDays(now = Date.now()) {
+  const first = (readText(logPath()) ?? '').split('\n', 1)[0];
+  const at = Date.parse(first.match(/^skf-cloud install (\d{4}-\d\d-\d\dT[\d:.]+Z) /)?.[1] ?? '');
+  return Number.isNaN(at) ? null : Math.max(0, Math.floor((now - at) / 86400000));
+}
+
 /**
  * The agent's view of the thread's skills (docs/THREAD-SKILLS-LINE.md), from local files only: what is in use, and
  * the declared skills that are missing or could not be updated. Names only what repos or the environment declare,
  * never a suggestion. Null without a recorded install.
  */
-function skillsContext(reposDir = process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, root = claudeDir()) {
+function skillsContext(reposDirFlag = undefined, root = claudeDir()) {
   const state = readState(root);
   if (!state?.ref) return null;
+  const reposDir = reposDirOf(state, reposDirFlag);
   const installed = (name) => isFile(path.join(root, 'skills', name, 'SKILL.md'));
   const version = (name) => state.versions[`skill:${name}`] ?? '?';
   const clip = (text) => String(text).replace(/\s+/g, ' ').slice(0, 200);
@@ -941,14 +1027,27 @@ function skillsContext(reposDir = process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR
   const lines = ['Skill Forge, skills at thread start (from local files):'];
   lines.push(`Skills in use: ${[...inUse].map(([owner, names]) => `${owner}: ${names.join(', ')}`).join('; ') || 'none'}`);
   if (missing.size > 0) lines.push(`Declared but not installed: ${[...missing].map(([name, why]) => `${name} (${why})`).join('; ')}`);
-  if (state.refresh?.result === 'failed') {
+  const failedRefresh = state.refresh?.result === 'failed';
+  if (failedRefresh) {
     lines.push(`Not updated: could not refresh (${clip(state.refresh.error || 'unknown error')}); skills stay at ${state.ref.slice(0, 7)}`);
   } else if (stale.size > 0) {
     lines.push(`Not updated: ${[...stale].map(([name, why]) => `${name} (${why})`).join('; ')}`);
   }
-  lines.push(lines.length > 2
-    ? 'In your first reply, tell the user in one or two sentences which declared skills are missing or could not be updated, and why. Do not mention installed skills.'
-    : 'Every declared skill is installed: say nothing about skills unless the user asks.');
+  const problems = lines.length > 2;
+  // Every thread starts from the same snapshot, so a failed or long catch-up repeats in each one; a rebuild ends it.
+  const days = snapshotAgeDays();
+  const caughtUp = state.refresh?.result === 'updated' && days !== null && days > SNAPSHOT_STALE_DAYS;
+  if (failedRefresh || caughtUp) {
+    const age = days > 0 ? `, ${days} day${days === 1 ? '' : 's'} old` : '';
+    lines.push(`Snapshot: ${failedRefresh ? `this thread could not catch up from the setup snapshot${age}` : `the setup snapshot is ${days} days old, so every thread repeats the catch-up to main`}. Ask the user to save the setup script once unchanged (Project settings, Environment), which rebuilds the snapshot.`);
+  }
+  if (problems) {
+    lines.push(`In your first reply, tell the user in one or two sentences which declared skills are missing or could not be updated, and why${failedRefresh || caughtUp ? ', and pass on the Snapshot request' : ''}. Do not mention installed skills.`);
+  } else if (caughtUp) {
+    lines.push('In your first reply, pass on the Snapshot request to the user in one sentence. Do not mention installed skills.');
+  } else {
+    lines.push('Every declared skill is installed: say nothing about skills unless the user asks.');
+  }
   return lines.join('\n').slice(0, 3000);
 }
 
@@ -960,10 +1059,13 @@ async function refreshTo(ref, previous, log, at) {
   // The source is the environment's (the hook passes the base setup baked in) or the public registry, never state.json's.
   const base = process.env.SKF_BASE || DEFAULT_BASE;
   const root = claudeDir();
+  // Main's default skills join when install added the defaults (recorded, or, before that field, the steward is
+  // in the list); SKF_DEFAULT_SKILLS=0 at setup recorded false.
+  const defaults = previous.defaults ?? previous.skills.includes(STEWARD);
   const decl = {
-    ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: previous.skills,
+    ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: [...new Set([...previous.skills, ...(defaults ? DEFAULT_SKILLS : [])])],
     // One deadline for every fetch: the registry, the files and the script.
-    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR, deadline: AbortSignal.timeout(REFRESH_DEADLINE_MS), reuseLocal: true
+    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: reposDirOf(previous), deadline: AbortSignal.timeout(REFRESH_DEADLINE_MS), reuseLocal: true
   };
   // A refresh an earlier run started but did not record: files whose bytes are what it was writing count as ours,
   // not as edits, so a kill between the writes and the state write never freezes a package.
@@ -976,7 +1078,11 @@ async function refreshTo(ref, previous, log, at) {
   const needs = decl.fromRepos ? readRepoNeeds(findRepos(decl.reposDir), log) : new Map();
   // Only the registry, its lock or the script itself (each throws) stop the whole refresh.
   const plan = await planInstall(decl, previous, log, needs);
-  const script = await fetchBytes(base, ref, 'bin/skf-cloud.mjs', decl.deadline);
+  // Run by the hook from its cache, this script is the one at `ref`: keep it for doctor instead of downloading it again.
+  const self = process.argv[1];
+  const script = self && path.basename(self) === `skf-cloud-${ref}.mjs` && isFile(self)
+    ? fs.readFileSync(self)
+    : await fetchBytes(base, ref, 'bin/skf-cloud.mjs', decl.deadline);
   const keepRecorded = (key) => {
     if (previous.versions[key] === undefined) delete plan.versions[key];
     else plan.versions[key] = previous.versions[key];
@@ -1030,8 +1136,8 @@ async function refreshTo(ref, previous, log, at) {
   // Record what is about to be written before writing it (see `pending` above).
   writeAtomic(statePath(), `${JSON.stringify({ ...readJsonFile(statePath()), pending: Object.fromEntries(plan.planned.map(({ dest, content }) => [dest, hashBytes(content)])) }, null, 2)}\n`);
   const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
-  // A package with a file that could not be written keeps its recorded version, and the ref stays, so the next
-  // thread start tries again.
+  // A package with a file that could not be written keeps its recorded version, and the ref stays (see `retry`), so
+  // the next thread start tries again.
   for (const entry of applied.failed) {
     const rel = path.relative(root, entry.replace(/ \([^)]*\)$/, '')).split(path.sep);
     if (rel[0] === 'skills') keepRecorded(`skill:${rel[1]}`);
@@ -1048,11 +1154,14 @@ async function refreshTo(ref, previous, log, at) {
   const changed = Object.entries(plan.versions).filter(([key, version]) => previous.versions[key] !== version)
     .map(([key, version]) => `${key.replace(/^skill:/, '')} ${previous.versions[key] ?? 'new'} -> ${version}`);
   const failed = [...plan.failed, ...applied.failed];
+  // A fetch that may pass next time (a timeout, a dropped connection, HTTP 429 or 5xx) also keeps the ref, so the
+  // next start in this container retries it; a 404 or a hash mismatch advances, since a retry cannot fix it.
+  const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
   const { pending: _done, ...current } = readJsonFile(statePath()) ?? {};
   writeAtomic(statePath(), `${JSON.stringify({
-    ...current, version: STATE_VERSION, ref: applied.failed.length > 0 ? previous.ref : ref, base, skillSources: plan.skillSources, skipped: plan.skipped,
+    ...current, version: STATE_VERSION, ref: retry ? previous.ref : ref, base, skills: decl.skills, skillSources: plan.skillSources, skipped: plan.skipped,
     versions: plan.versions, failed, files: applied.files, refresh
   }, null, 2)}\n`);
   try {
@@ -1703,7 +1812,7 @@ const REFRESH_FLOOR = '658baf1';
  * doctor --setup-script <file>: the environment's setup script, read as data. Reports only the fallback sha and
  * fixed text, never a line of the script (it may hold the owner's own setup).
  */
-async function checkSetupScript(findings, file, state, offline) {
+async function checkSetupScript(findings, file, state, offline, base) {
   const text = readText(path.resolve(file));
   if (text === null) {
     findings.push(finding('D-setup-script-unchecked', 'note', 'thread', 'the --setup-script file could not be read as a regular file', 'Save the setup script to a regular file and pass its path.'));
@@ -1739,7 +1848,7 @@ async function checkSetupScript(findings, file, state, offline) {
   }
   let script;
   try {
-    script = (await fetchBytes(process.env.SKF_BASE || state?.base || DEFAULT_BASE, fallback, 'bin/skf-cloud.mjs', AbortSignal.timeout(FETCH_TIMEOUT_MS))).toString('utf8');
+    script = (await fetchBytes(base, fallback, 'bin/skf-cloud.mjs', AbortSignal.timeout(FETCH_TIMEOUT_MS))).toString('utf8');
   } catch (error) {
     findings.push(finding('D-setup-script-unchecked', 'note', 'thread', `could not read skf-cloud.mjs at the fallback SKF_REF ${fallback.slice(0, 12)} (${error.message})`, 'Re-run doctor --setup-script with network access.'));
     return;
@@ -1749,6 +1858,17 @@ async function checkSetupScript(findings, file, state, offline) {
   if (lacks.length > 0) {
     findings.push(finding('D-setup-script-fallback', 'issue', 'owner-paste', `the setup script's fallback SKF_REF ${fallback.slice(0, 12)} is too old: a build where ls-remote fails gets no ${lacks.join(' and no ')}`, fix));
   }
+}
+
+/**
+ * Where doctor reads the registry: SKF_BASE, else a local mirror state.json names (it cannot leave the machine),
+ * else the public registry, as install, top-up and refresh do. An https base in state.json is not followed.
+ */
+function doctorBase(state) {
+  if (process.env.SKF_BASE) return process.env.SKF_BASE;
+  if (state?.base?.startsWith('/')) return state.base;
+  if (state?.base && state.base !== DEFAULT_BASE) process.stderr.write('doctor: ignored the https base recorded in state.json; reading the public registry (set SKF_BASE to use another)\n');
+  return DEFAULT_BASE;
 }
 
 function finding(id, severity, owner, evidence, fix) {
@@ -1996,11 +2116,11 @@ function isNewer(a, b) {
 }
 
 /** Compares the pinned versions with the registry's `main`, so a Project learns its SKF_REF is behind. */
-async function checkRefBehind(findings, state, offline) {
+async function checkRefBehind(findings, state, offline, base) {
   if (offline || !state?.ref || Object.keys(state.versions).length === 0) return;
   let latest;
   try {
-    latest = JSON.parse((await fetchBytes(state.base, 'main', 'registry.json', AbortSignal.timeout(FETCH_TIMEOUT_MS))).toString('utf8'));
+    latest = JSON.parse((await fetchBytes(base, 'main', 'registry.json', AbortSignal.timeout(FETCH_TIMEOUT_MS))).toString('utf8'));
   } catch (error) {
     findings.push(finding('D-ref-unchecked', 'note', 'thread', `could not read the registry's main branch (${error.message})`, 'Re-run doctor with network access, or pass --offline.'));
     return;
@@ -2045,12 +2165,12 @@ function repoSkillNames(repo) {
  * for the thread's agent to match against the repositories' stacks (docs/SKILL-SUGGESTIONS.md).
  * Doctor detects no stack itself; the agent reports fits to the owner and opens a PR only for the ones they accept.
  */
-async function checkSuggestions(findings, state, repos, offline) {
+async function checkSuggestions(findings, state, repos, offline, base) {
   // The ref and base go into a prompt the agent acts on: only the forms install accepts.
-  if (offline || !/^[0-9a-f]{40}$/.test(state?.ref ?? '') || !/^(https:\/\/|\/)[^\s]*$/.test(state.base)) return;
+  if (offline || !/^[0-9a-f]{40}$/.test(state?.ref ?? '') || !/^(https:\/\/|\/)[^\s]*$/.test(base)) return;
   let skills;
   try {
-    const registry = JSON.parse((await fetchBytes(state.base, state.ref, 'registry.json')).toString('utf8'));
+    const registry = JSON.parse((await fetchBytes(base, state.ref, 'registry.json')).toString('utf8'));
     if (!Array.isArray(registry?.skills)) throw new Error('registry.json has no skills array');
     skills = registry.skills;
   } catch (error) {
@@ -2068,7 +2188,7 @@ async function checkSuggestions(findings, state, repos, offline) {
     const tags = Array.isArray(skill.tags) ? skill.tags.filter((tag) => typeof tag === 'string' && isSafeName(tag)) : [];
     return `${skill.name} ${skill.version}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}`;
   });
-  const urls = candidates.map((skill) => `${skill.name} ^${skill.version} ${state.base}/${state.ref}/${skill.path}/SKILL.md`);
+  const urls = candidates.map((skill) => `${skill.name} ^${skill.version} ${base}/${state.ref}/${skill.path}/SKILL.md`);
   findings.push(finding('D-skill-suggest', 'note', 'thread', `${candidates.length} registry skill(s) are neither installed nor declared by a repo: ${listed.join(', ')}`,
     `${SUGGEST_PROMPT} Skills (name, range, description): ${urls.join('; ')}`));
 }
@@ -2745,11 +2865,12 @@ async function runDoctor(args) {
     const index = args.indexOf(name);
     return index >= 0 ? args[index + 1] : undefined;
   };
-  const reposDir = option('--repos-dir') || process.env.SKF_REPOS_DIR || DEFAULT_REPOS_DIR;
   const findings = [];
   const state = checkSetup(findings);
+  const reposDir = reposDirOf(state, option('--repos-dir'));
   const offline = args.includes('--offline');
-  await checkRefBehind(findings, state, offline);
+  const base = doctorBase(state);
+  await checkRefBehind(findings, state, offline, base);
   if (state?.refresh?.result === 'failed') {
     findings.push(finding('D-refresh-failed', 'note', 'thread', `the last thread-start refresh failed at ${String(state.refresh.at)}: ${String(state.refresh.error ?? 'unknown error').slice(0, 300)}`,
       'Run: node ~/.claude/skill-forge/skf-cloud.mjs install --refresh, and read ~/skf-setup.log. Until it succeeds, this thread runs on the setup snapshot.'));
@@ -2759,7 +2880,7 @@ async function runDoctor(args) {
       'Unless the setup script sets SKF_REFRESH=0 on purpose (a pinned Project), save the setup script once unchanged: the rebuild runs install, which adds the hook. If it is still missing after that, the script\'s fallback SKF_REF is likely older than 658baf1 (the first commit with the refresh) and ls-remote failed: check it with doctor --setup-script.'));
   }
   const setupScript = option('--setup-script');
-  if (setupScript) await checkSetupScript(findings, setupScript, state, offline);
+  if (setupScript) await checkSetupScript(findings, setupScript, state, offline, base);
   else if (inThread()) {
     findings.push(finding('D-setup-script-unchecked', 'note', 'thread', 'the environment\'s setup script was not checked, so its fallback SKF_REF and main lookup are unknown',
       'Save the setup script (the steward reads it with the get_environment tool, or the owner pastes it) to a temporary file outside the repos and run: node ~/.claude/skill-forge/skf-cloud.mjs doctor --setup-script <file>; delete the file afterwards.'));
@@ -2767,7 +2888,7 @@ async function runDoctor(args) {
   const repos = findRepos(reposDir);
   const localHooks = [];
   checkRepos(findings, repos, state, localHooks);
-  await checkSuggestions(findings, state, repos, offline);
+  await checkSuggestions(findings, state, repos, offline, base);
   const context = option('--context');
   if (context) {
     checkContext(findings, context, repos);

@@ -448,9 +448,12 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   replacing only files nobody edited (an edited skill is kept whole), keeping repo skills
   while no repo declaring them is cloned, with a short notice and a skill reload when a
   version changed and silence otherwise. It
-  always lets the thread start. A failure inside the refresh is recorded in `state.json`
-  `refresh` and `~/skf-setup.log` (doctor: `D-refresh-failed`); a failure before the script
-  runs (main unreadable, the download) shows only the thread-start notice. Run it by hand
+  always lets the thread start, and runs one refresh at a time (`refresh.lock`). A failure
+  is recorded in `state.json` `refresh` and `~/skf-setup.log` (doctor: `D-refresh-failed`) and
+  reaches the agent in the skills line, including a failure before main's script runs (main
+  unreadable, the download): the hook then runs the snapshot's own copy offline with
+  `SKF_REFRESH_FAILED`. A file that failed with a timeout, HTTP 429 or 5xx keeps the recorded
+  commit, so the next start retries it. Run it by hand
   with `node ~/.claude/skill-forge/skf-cloud.mjs install --refresh`. `SKF_REFRESH=0` leaves
   the hook out and removes one an earlier setup wrote; a local-path `SKF_BASE` gets no hook.
   `SKF_REGISTRY_GIT` (default the public repository) is the registry's git URL; it must be a

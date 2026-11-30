@@ -48,6 +48,12 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      records in `state.skipped` and `state.failed`. That includes a name from `SKF_SKILLS`
      (or a default skill) with no copy on disk, such as one the registry does not have.
      Workstation-only skips are left out: they are not installed in threads by design.
+   - `Snapshot: <why>. Ask the user to save the setup script once unchanged (Project settings,
+     Environment), which rebuilds the snapshot.` when the refresh failed, or when it had to
+     catch up (`updated`) from a snapshot more than 7 days old. The age comes from the install
+     line at the top of `~/skf-setup.log`. Every thread repeats the catch-up from the same
+     snapshot inside one 10 s deadline, so a rebuild is the fix before that deadline is hit.
+     (Issue #71, M2 option 1, approved by Joe 2026-11-30.)
    - A closing instruction to the agent: "If a Declared but not installed or Not updated line
      is present, tell the user in your first reply which skills are missing or could not be
      updated, and why. Otherwise say

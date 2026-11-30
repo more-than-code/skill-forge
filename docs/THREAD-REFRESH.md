@@ -1,6 +1,9 @@
 # Keep Project threads on the latest release (spec)
 
-Status: approved by Joe 2026-11-29 ("Okay, go with your suggestion.", after the spec and the `install --refresh` pick). Tier 3: it adds a command to `bin/skf-cloud.mjs`,
+Status: approved by Joe 2026-11-29 ("Okay, go with your suggestion.", after the spec and the `install --refresh` pick).
+Amended by issue #71 (approved by Joe 2026-11-30, "go with your picks"): bootstrap failures reach the agent, one refresh
+at a time, no second `ls-remote`, the recorded repos folder and defaults, a retry after a passing network failure, and
+doctor's registry base. See "Failures the agent hears about" below. Tier 3: it adds a command to `bin/skf-cloud.mjs`,
 makes `install` write a user-level `~/.claude/settings.json` hook, and adds fields to
 `state.json`. It tracks Defect Drainer requirement
 DEF-20261129-thread-skills-stay-stale-setup-output-is-e467.
@@ -87,12 +90,13 @@ the log.
   a package. The final state write drops `pending`.
 - **Fetching:** a file already on disk with the locked hash is not downloaded; the rest are
   fetched four at a time. Downloads refuse redirects and anything over 16 MB. The mode always exits 0. A thread must never fail to start because of
-  this. A failure of the hook's own bootstrap (main unreadable, the script download), which
-  happens before the script runs, shows only its notice and is not recorded.
-- **Deadline:** the hook has 30 s: 5 s to read main, 5 s for the script download, 18 s for
-  the script, which reads main again (5 s) and fetches everything within one 10 s deadline
-  (`SKF_DEADLINE_MS` overrides it), leaving time to write. A refresh that hits its deadline
-  is recorded as `failed` and changes nothing.
+  this. A failure of the hook's own bootstrap is recorded too (see "Failures the agent hears
+  about").
+- **Deadline:** the hook has 30 s: 5 s to read main, 5 s for the script download, 15 s for
+  the script, which takes main's commit from the hook (`SKF_MAIN_SHA`) and fetches everything
+  within one 10 s deadline (`SKF_DEADLINE_MS` overrides it), leaving time to write, and 4 s
+  for the offline fallback. A refresh that hits its deadline is recorded as `failed` and
+  changes nothing; the skills line then asks for a snapshot rebuild.
 - **When install writes the hook:** only after an install recorded a state (a refresh needs
   one to start from). `SKF_REFRESH=0` removes our entry either way.
 
@@ -150,6 +154,39 @@ with `timeout: 30`.
 The steward's facts section gets one line: threads refresh at start via the home hook, and
 `SKF_REFRESH=0` turns it off. It never offers to edit `SKF_REF` just to pick up a release.
 
+## Failures the agent hears about (issue #71)
+
+- **Bootstrap failures (H1).** When the hook cannot read main, download the script, finds a
+  script without the refresh mode, or its child fails or times out, it runs the snapshot's
+  own copy, `~/.claude/skill-forge/skf-cloud.mjs install --refresh --hook`, with
+  `SKF_REFRESH_FAILED=<reason, at most 200 characters>`. That mode makes no network call: it
+  records `refresh: { result: "failed", error }`, appends to `~/skf-setup.log` and prints the
+  usual JSON (`systemMessage` plus the skills line), so doctor's `D-refresh-failed` fires. A
+  copy that is missing or does not know the variable gets a fixed `additionalContext`
+  sentence with the reason instead.
+- **One refresh at a time (M1).** A refresh takes `~/.claude/skill-forge/refresh.lock`
+  (created exclusively, holding the pid and time). A run that finds a live lock changes
+  nothing and prints only the skills line. A lock older than 60 s, or whose process is gone,
+  is stale and replaced. The lock is removed when the run ends.
+- **No double work (L4).** The hook passes the commit it read as `SKF_MAIN_SHA`, used instead
+  of a second `ls-remote` when it is 40 hex characters. A script run from the cache file
+  named for that commit copies itself for doctor instead of downloading itself again. Run by
+  hand, with no variable, it behaves as before.
+- **Recorded repos folder and defaults (L3).** `install` writes `reposDir` and `defaults` to
+  `state.json`. Refresh, top-up, the skills line and doctor use the recorded `reposDir` when
+  neither a flag nor `SKF_REPOS_DIR` is given, then `/home/user`. A refresh adds main's
+  default skills when `defaults` is true, or absent on a state whose `skills` holds the steward.
+- **Retry after a passing network failure (L2).** A file that failed with a timeout, a
+  dropped connection, HTTP 429 or 5xx keeps `state.ref`, so the same container retries at its
+  next start. A 404 or a hash mismatch still advances.
+- **Doctor's registry base (L5).** Doctor reads `SKF_BASE` when set, else a local mirror path
+  recorded in `state.json`, else the public registry. An https base recorded there is ignored
+  with a note on stderr.
+- **A stale snapshot (M2).** See `docs/THREAD-SKILLS-LINE.md`: the skills line asks the user
+  to rebuild the snapshot after a failed refresh or a catch-up from a snapshot over 7 days old.
+- **"Always exits 0" (M4)** is unchanged pending a platform test of what a failing setup
+  script does to the snapshot.
+
 ## Contract diff
 
 | Interface | Before | After |
@@ -159,7 +196,7 @@ The steward's facts section gets one line: threads refresh at start via the home
 | `~/.claude` layout | no `settings.json` written | `settings.json` with one SessionStart entry, merged into any existing file |
 | `state.json` | version 2 | still version 2, with an optional `refresh` object added. Older readers ignore it. |
 | doctor JSON | version 1 | still version 1, with an added id `D-refresh-failed`; `D-ref-behind`'s owner is `thread` when the hook is present |
-| Hook-to-script interface | — | the hook runs `~/.claude/skill-forge/cache/skf-cloud-<sha>.mjs install --refresh --hook` with `SKF_BASE` and `SKF_REGISTRY_GIT` set, and passes on only its JSON stdout; the cache folder holds one script per main commit; `state.json` may hold a transient `pending` map |
+| Hook-to-script interface | — | the hook runs `~/.claude/skill-forge/cache/skf-cloud-<sha>.mjs install --refresh --hook` with `SKF_BASE` and `SKF_REGISTRY_GIT` set, and passes on only its JSON stdout; the cache folder holds one script per main commit; `state.json` may hold a transient `pending` map. Issue #71 adds the optional `SKF_MAIN_SHA` and `SKF_REFRESH_FAILED`, the `reposDir` and `defaults` state fields and a short-lived `refresh.lock` |
 | Compatibility of main's script | a Project runs the script of its `SKF_REF` | a Project with the hook also runs main's script at each thread start, so main's `install --refresh` must read every older `state.json` and recognise the hook shape (recorded in AGENTS.md) |
 | README and steward setup block | `ls-remote ... \| cut -f1` | `ls-remote ... \| awk '$2=="refs/heads/main"{print $1}'` (exact ref only) |
 

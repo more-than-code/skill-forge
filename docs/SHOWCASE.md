@@ -32,7 +32,22 @@ folder holds no other files. The Site copies showcases when its catalog snapshot
 | `howItWorks.title` | The finding the diagram makes, as a sentence (at most 120 characters) |
 | `howItWorks.stages` | 2 to 4 boxes drawn left to right: `name` (at most 18 characters), 1 to 4 `lines` (at most 26 each), optional `accent: true` on at most one box, the one that matters most |
 | `workflow` | 2 to 6 steps (at most 200 characters each), in order, as the skill's own text lays them out |
-| `inAction` | 1 to 6 items, each with a `caption` (at most 300 characters), a `source` (at most 200: what was run, on which commit, and the date) and exactly one of: `image` (`file`, `alt`), `excerpt` (at most 1500 characters, newlines kept: the tool's output as printed, or say in the caption that it is a summary) or `swatches` (1 to 16, each a `name` of at most 10 characters and a `hex` as `#RRGGBB`). `showcase.json` itself is at most 64 KB |
+| `inAction` | Optional. 1 to 6 items, each with a `caption` (at most 300 characters), a `source` (at most 200: what was run, on which commit, and the date) and exactly one of: `image` (`file`, `alt`), `excerpt` (at most 1500 characters, newlines kept: the tool's output as printed, or say in the caption that it is a summary) or `swatches` (1 to 16, each a `name` of at most 10 characters and a `hex` as `#RRGGBB`). `showcase.json` itself is at most 64 KB |
+
+A showcase needs `howItWorks`, `operation` or both. The **explainer** fields below are optional and
+show how a skill operates, not what it is worth; the `skill-explainer` skill writes them. Each
+diagram object has a `title` (the finding, at most 120 characters) and an optional `caption` (at
+most 200).
+
+| Field | Holds |
+|---|---|
+| `model.layers` | The skill's mental model as a stack, top to bottom: 2 to 6 layers, each `name` (at most 36), `holds` (at most 56), `owner` (who changes it, at most 40), optional `ownerNote` (at most 44) and `accent: true` on at most one |
+| `operation` | Three columns joined by connectors: `reads` (1 to 4 boxes: what the skill reads), `steps` (2 to 5, drawn inside the skill's own box) and `outputs` (1 to 4: what it hands back, named by who acts). Boxes have a `name` (at most 22; steps 24) and `lines` (at most 32 each: reads 1 to 2, steps 0 to 2, outputs 1 to 3). Shown in place of `howItWorks` when both exist |
+| `fit.parts` | 1 to 4 neighbours drawn around the skill: `name` (at most 26), 1 to 2 `lines` (at most 30: the relation), optional `skill: true` when `name` is a registry skill (validate checks it; the Site links it) |
+| `useCases` | 2 to 6 cards: `ask` (what someone says, at most 100) and `get` (what they get back, at most 200) |
+
+The Site shows them in this order: value, model, operation (or howItWorks), fit, use cases,
+workflow, in action.
 
 All text is in English (the Site shows no CJK characters; `validate` refuses them) and is shown as plain text: Markdown, HTML and links appear literally, so leave them out. The Site draws the diagram and swatches itself with its
 own design tokens, so a showcase holds no SVG, CSS or script. SVG text does not wrap, which is why

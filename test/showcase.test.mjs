@@ -171,3 +171,47 @@ test('the committed showcases are valid', () => {
   const names = new Set(registry.skills.filter((s) => s.type === 'skill' && s.installable !== false).map((s) => s.name));
   assert.deepEqual(validateShowcases(REPO_ROOT, names), []);
 });
+
+const explainer = () => ({
+  value: 'Saves a team time.',
+  model: { title: 'Layers', layers: [{ name: 'Top', holds: 'what it is', owner: 'Owner' }, { name: 'Next', holds: 'rules', owner: 'Threads', ownerNote: 'by PR', accent: true }] },
+  operation: {
+    title: 'Reads, steps, outputs',
+    reads: [{ name: 'Report', lines: ['doctor'] }],
+    steps: [{ name: 'Diagnose' }, { name: 'Fix', lines: ['by PR'] }],
+    outputs: [{ name: 'PRs', lines: ['one per repo'] }],
+    caption: 'A note'
+  },
+  fit: { title: 'Neighbours', parts: [{ name: 'known-skill', lines: ['finds skills'], skill: true }, { name: 'A tool', lines: ['runs it'] }] },
+  useCases: [{ ask: 'Set it up', get: 'Text to paste' }, { ask: 'Why missing?', get: 'Findings' }],
+  workflow: ['Do one', 'Do two']
+});
+
+test('explainer sections pass without howItWorks or inAction', () => {
+  const errors = [];
+  assert.deepEqual(checkShowcaseData(explainer(), 'showcase/x', errors, new Set(['known-skill'])), []);
+  assert.deepEqual(errors, []);
+});
+
+test('a showcase needs howItWorks or operation', () => {
+  const data = explainer();
+  delete data.operation;
+  const errors = [];
+  checkShowcaseData(data, 'showcase/x', errors);
+  assert.ok(errors.some((e) => /needs howItWorks or operation/.test(e)));
+});
+
+test('explainer limits, unknown keys and fit skill names are checked', () => {
+  const data = explainer();
+  data.model.layers[0].name = 'x'.repeat(37);
+  data.model.layers[0].accent = true;
+  data.operation.steps = [{ name: 'One' }];
+  data.operation.reads[0].colour = 'red';
+  data.fit.parts[0].name = 'not-a-skill';
+  data.useCases = [{ ask: 'Only one', get: 'x' }];
+  const errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  for (const pattern of [/layers\[0\].name is longer/, /more than one accent layer/, /operation.steps must be a list of 2/, /reads\[0\] has unknown key "colour"/, /marked as a skill but is not/, /useCases must be a list of 2/]) {
+    assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
+  }
+});

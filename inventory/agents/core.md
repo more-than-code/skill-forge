@@ -407,6 +407,13 @@ in the task block (§13) so it survives context compaction.
 Method, per-phase brief structure, and the acceptance ladder: activate
 `external-worker-delegation`. Process mechanics belong to the worker CLI's own transport skill.
 
+### Closing threads, sessions and subagents
+
+- Close, resolve or archive a thread, session or subagent only when the owner names it, or when its work is done with nothing pending and it is not recurring work. When unsure, leave it open and ask.
+- Never close one that is waiting on the owner: an open question or decision, a spec awaiting approval, an open PR or one in review, or a promised follow-up. That holds even when its result is reported and its work is pushed.
+- A parent may close a child session, thread or subagent it started, without asking, once the child's result has reached the parent, its work is pushed (or it changed nothing), and it is not waiting on the owner. Do not close one that another session started: tell that session or the owner.
+- Recurring work is marked by a line in the Project instructions, or for a local session in the repository's AGENTS.md or CLAUDE.md, such as `Recurring threads: job search, deploys`. Never close a thread that line covers.
+
 ---
 
 ## 8) Autonomous Bug Fixing

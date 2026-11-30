@@ -970,7 +970,7 @@
     },
     "inventory/agents": {
       "name": "agents-core",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "type": "agents",
       "scope": "source",
       "installable": false,
@@ -982,7 +982,7 @@
     },
     "inventory/agents/codex": {
       "name": "codex-agents",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "type": "agents",
       "scope": "codex",
       "installable": false,
@@ -994,7 +994,7 @@
     },
     "inventory/agents/copilot-cli": {
       "name": "copilot-cli-agents",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "type": "agents",
       "scope": "copilot-cli",
       "installable": false,
@@ -1006,7 +1006,7 @@
     },
     "inventory/agents/claude-code": {
       "name": "claude-code-agents",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "type": "agents",
       "scope": "claude-code",
       "installable": false,
@@ -1018,7 +1018,7 @@
     },
     "inventory/agents/grok": {
       "name": "grok-agents",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "type": "agents",
       "scope": "grok",
       "installable": false,

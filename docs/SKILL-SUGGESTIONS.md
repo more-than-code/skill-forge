@@ -117,3 +117,10 @@ doctor JSON version bump.
 
 Projects follow `main`, so no pin move: the change reaches a Project at its next
 environment rebuild after `dev` is fast-forwarded to `main`. Rollback: revert the commit.
+
+## Follow-up: the steward's skill gap report (2026-11-30)
+
+The steward acts on this note through its diagnose checklist (item 4): it reports, per repo, the
+candidates that fit and the declared skills with no evidence of use, each with its evidence and a
+confidence, and opens the declaration PR only for the skills the owner says yes to. Doctor and this
+note are unchanged.

@@ -386,10 +386,20 @@ SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads
 export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
 export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
 curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
-  && node /tmp/skf-cloud.mjs install || true
+  && node /tmp/skf-cloud.mjs install || SKF_FAILED=1
 # <<< skill-forge <<<
+# (the owner's own setup lines, if any)
+exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
 ```
 
+- The block reports a total failure: `install` exits 1 only when nothing could be installed
+  and no earlier install is recorded, and its last line says whether the cause is the network
+  (save the script again or start a new session to retry) or the declaration (`SKF_REF`, a
+  name). A failed setup script still lets sessions start: the session shows "Setup script
+  Failed" to the owner, the platform tells the agent, and a failed build is not cached, so the
+  next session runs setup again (tested 2026-11-30, issue #81). Any other failure exits 0 and
+  shows on the thread's skills line. `exit ${SKF_FAILED:-0}` must stay the script's last line,
+  after the owner's own lines.
 - `SKF_REF` follows `main` by default: the `ls-remote` line resolves it to a full commit sha
   at every environment build, and `skf-cloud.mjs` receives and records that sha. A change
   merged to `main` reaches every Project at its next environment rebuild (a setup-script save,
@@ -517,7 +527,8 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   (`D-refresh-hook-missing`) even when nothing is behind, and ends every report, a clean one
   too, by saying it covers only this machine and environment (`coverage`;
   [docs/INSTALL-COVERAGE.md](docs/INSTALL-COVERAGE.md)). With `--setup-script`, it checks the
-  environment's setup script: the Skill Forge block, the exact `awk` match for main and a
+  environment's setup script: the Skill Forge block, the exact `awk` match for main, an install
+  line that reports failure (`D-setup-script-exit` for an old `|| true`) and a
   fallback `SKF_REF` of 658baf1 or newer (`D-setup-script-*`; quoting no line of the script)
   and, with `--context`, the Project-instructions text (missing or empty, length, missing PR
   base, restated workflow rules) and, unless `--offline`, whether each repo's `origin` has the

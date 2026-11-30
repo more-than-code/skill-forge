@@ -128,6 +128,9 @@ and passes it in. Doctor never prints lines from the file, only the fallback sha
 - `D-setup-script-no-block` (note, `owner-paste`): no `skf-cloud.mjs install` line.
 - `D-setup-script-ref-match` (note, `owner-paste`): `ls-remote` piped to `cut -f1`, not the
   exact `awk '$2=="refs/heads/main"{print $1}'` match.
+- `D-setup-script-exit` (note, `owner-paste`, added by issue #81): the install line ends in
+  `|| true`, so a run that installs nothing looks like a success. Fix: `|| SKF_FAILED=1` and
+  `exit ${SKF_FAILED:-0}` as the script's last line.
 - `D-setup-script-fallback` (issue, `owner-paste`): the fallback `SKF_REF=` sha is not 40 hex
   characters, or its `bin/skf-cloud.mjs` lacks `SKF_DEFAULT_SKILLS` or `async function
   runRefresh(`. Fix: use the current main commit as the fallback.

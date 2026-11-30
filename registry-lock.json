@@ -34,13 +34,13 @@
     },
     "inventory/skills/api-contracts": {
       "name": "api-contracts",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-49RjFOkIjO4LhrwrHrXWJbjZXGYh/zdk/Gi2Hpo4TqY=",
+      "integrity": "sha256-X0iGQHYMIncKVuDGQgP7C8AQ3y+/q2Dj6/uogib9GE0=",
       "files": {
-        "SKILL.md": "sha256-qkkGfblJz4dUpFarOQqBT3gzXlr7U28XIn1z9FxgIiw="
+        "SKILL.md": "sha256-S9+bw2R5/OO79sm75sropXuoFXdo2e+Bl8A1dJccDfQ="
       }
     },
     "inventory/skills/audio-webkit-cleanup": {
@@ -224,6 +224,17 @@
       "files": {
         "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
         "SKILL.md": "sha256-F/C/1TZQKpHHYKzKoa5sDHbDgSlzVxcpZkEz4oLF3e0="
+      }
+    },
+    "inventory/skills/contract-change": {
+      "name": "contract-change",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-mcaa06exEtWbIMEXcy6wWgHNMCmffHPkvZfxHOgzP3Y=",
+      "files": {
+        "SKILL.md": "sha256-o2zXx4plaIJKZshSpwDb1VV1wyGZofSCb/EBBUXVJ8k="
       }
     },
     "inventory/skills/dark-pattern-check": {
@@ -461,14 +472,14 @@
     },
     "inventory/skills/frontend-engineering": {
       "name": "frontend-engineering",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-R9UAVoL1cf3CW4IsLCe+Wz8psedEwsYlp+5u/HSEsLw=",
+      "integrity": "sha256-n3yx4LscM6/Pi67+o7JFZbQWtyFVNZiVY67Bic4rG6M=",
       "files": {
         "react.md": "sha256-eUQ+eaye6m1J1CQC2qiHzTTcO60WZHEf5DqbkqKZq8E=",
-        "SKILL.md": "sha256-io8goD8PPxTWAiUkHMBUlyTup3U4B17dpq+XooHJXcs=",
+        "SKILL.md": "sha256-PpcKaLLD+u2lT70e/7SAfq+rGLHFBZNnZuDS3EYNS/w=",
         "svelte.md": "sha256-EAu4+OnkWChtcXHGI7mfrcS58An5iswaS6utgCYuKgQ=",
         "sveltekit.md": "sha256-82VRhPK97Pkw5lsux5e2wRsv068cnYvDNWZ8LqBx7Vg="
       }
@@ -555,13 +566,13 @@
     },
     "inventory/skills/migration-deprecation": {
       "name": "migration-deprecation",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-Dp9FsMz9+8dqDt+F5ZKOJZ2T3uF9vzxYm7vSvcSfulk=",
+      "integrity": "sha256-j6gWjBcy/+JIw7Ir/8YMwzjLj4lPV4gmQwk8xoyZ2Xc=",
       "files": {
-        "SKILL.md": "sha256-OYYA3g///k+/Za8rzEWtrz8Tx2Vuw9/2RjTLb3nhRfg="
+        "SKILL.md": "sha256-hVP78N4hkDor4m/7sE0fLpHzAbDuMkUx8tApR8WCH4U="
       }
     },
     "inventory/skills/performance-analysis": {
@@ -669,13 +680,13 @@
     },
     "inventory/skills/production-readiness": {
       "name": "production-readiness",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-RvzyXYtNUwHgqUIVyx9xXD/MoB5XKz//0NiHWetkyPg=",
+      "integrity": "sha256-jFY9AOwkoflfi9N2tfukrbBUWhDI0cRn+qrS+LJOz14=",
       "files": {
-        "SKILL.md": "sha256-hoA12WYCsn+PYTm5kcB+5B616uOi1qy9XKxGmadlrtg="
+        "SKILL.md": "sha256-Ddbx96YzIl0A+c/J60dT4RHx7vM9LEZZA8IgngtmOpI="
       }
     },
     "inventory/skills/quiet-ui-style-guide": {
@@ -980,19 +991,19 @@
     },
     "inventory/agents": {
       "name": "agents-core",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-HXyl8KukmUV1XmDrPvBWIF8VVBSC3gDy4y8wVcJrWYg=",
+      "integrity": "sha256-urL1XXE0TGaLZMLpPHbwJ9Z0l89Vc88Y9M+CamPpBH8=",
       "files": {
-        "core.md": "sha256-IqiHOWMelLn/FZhZEqSeAGwCwWXwisX5zkfonJ4jImU="
+        "core.md": "sha256-xgXdK2cMclsR2EZN3oKc+OaMS/uDg8tqlvBY1kb0+Yo="
       },
       "sourceOnly": true
     },
     "inventory/agents/codex": {
       "name": "codex-agents",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "type": "agents",
       "scope": "codex",
       "installable": false,
@@ -1004,7 +1015,7 @@
     },
     "inventory/agents/copilot-cli": {
       "name": "copilot-cli-agents",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "type": "agents",
       "scope": "copilot-cli",
       "installable": false,
@@ -1016,7 +1027,7 @@
     },
     "inventory/agents/claude-code": {
       "name": "claude-code-agents",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "type": "agents",
       "scope": "claude-code",
       "installable": false,
@@ -1028,7 +1039,7 @@
     },
     "inventory/agents/grok": {
       "name": "grok-agents",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "type": "agents",
       "scope": "grok",
       "installable": false,
@@ -1131,11 +1142,11 @@
     },
     "instructions:full": {
       "name": "full",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "type": "instructions",
-      "integrity": "sha256-+7SAH7jFlOPQ1y/+RH8sgv7GM7yl44spK0dLXeYE090=",
+      "integrity": "sha256-f9rBu22Fh0j0dNX1fC385UEJQxd7N/uEo4qZkAsftm4=",
       "files": {
-        "AGENTS.md": "sha256-znJJbGsCV4BVnUlyRcUoz2o8b4IHHb963CLDKv9Jd5I=",
+        "AGENTS.md": "sha256-EVQfmJ8KTKmQupVF3s2LItVTphMEveFfrR7FvlPL0xc=",
         "CLAUDE.md": "sha256-kSbNXa6J3kiZ1heAdQE8WFNWO6HEkJlEmcV/JA2RQfI="
       }
     },

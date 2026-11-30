@@ -14,7 +14,7 @@ description: >
 - **deployment-strategy:** Rollout strategy and rollback triggers.
 - **failure-analysis:** Intermediate state safety and partial failure scenarios.
 - **data-migration:** Database schema changes and backfill strategies.
-- **api-contracts:** Contract versioning when multiple services consume an API.
+- **contract-change:** Contract versioning and migration when multiple services consume an API.
 
 ## Gotchas
 

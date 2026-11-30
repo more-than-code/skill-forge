@@ -25,7 +25,7 @@ Domain expertise is packaged as Agent Skills in project and home-profile skill d
    - Strong task/domain match from skill metadata.
    - Default implementation skills for code changes: `security-baseline`, `coding-discipline`, and `code-quality`.
    - Default UI/frontend implementation or review skill: `ui-portability-baseline` when full design-system governance is not required.
-   - Risk-tier conditional skills from §3, such as `api-contracts`, `data-migration`, `production-readiness`, `failure-analysis`, `llm-integration`, or `audit-trail`.
+   - Risk-tier conditional skills from §3, such as `contract-change`, `data-migration`, `production-readiness`, `failure-analysis`, `llm-integration`, or `audit-trail`.
    - Review-lens skills from §6, such as `testing-strategy`, `security-baseline`, `code-quality`, `frontend-engineering`, or `ui-portability-baseline`.
    - File-format, plugin, or tool-specific skills when the artifact or user request clearly calls for them.
 6. **Container runtime activation:** Activate `podman-utilization` when a task involves Docker, Podman, Compose, containers, local service dependencies, image builds, container logs, port checks, or any Docker-like command. Use it as guidance for detecting the available runtime and translating Docker-style workflows to Podman when appropriate.
@@ -191,11 +191,11 @@ Include in the spec when the change involves these concerns. Activate the releva
 | Concern | When to include | Skill | Phase |
 |---------|----------------|-------|-------|
 | Coding discipline | All implementation tasks (overengineering, assumptions, surgical changes) | `coding-discipline` | Implementation |
-| Migration / deprecation | Changing a contract with active consumers | `migration-deprecation` | Exploration |
+| Migration / deprecation | Changing a contract with active consumers | `contract-change` | Exploration |
 | Data migration | Schema, format, or storage changes | `data-migration` | Exploration |
 | Cross-service coordination | Multiple services must update | `production-readiness` | Exploration |
 | Deployment strategy | Can't deploy atomically or carries prod risk | `deployment-strategy` | Spec |
-| Backward compatibility | Consumers can't all update simultaneously | `api-contracts` | Exploration |
+| Backward compatibility | Consumers can't all update simultaneously | `contract-change` | Exploration |
 | Infrastructure | DB, queues, networking, config changes | `production-readiness` | Exploration |
 | Observability | Production behavior needs monitoring | `production-readiness` | Spec |
 | Failure mode analysis | Partial rollout, async, distributed changes | `failure-analysis` | Exploration |
@@ -501,7 +501,7 @@ Hard rules (always apply):
 
 ## 11) Policies
 
-**Migration/deprecation:** Same-change alignment across runtime, modules, tests, docs, contracts, commands, baselines. Remove deprecated paths once new is accepted. Activate: `migration-deprecation`
+**Migration/deprecation:** Same-change alignment across runtime, modules, tests, docs, contracts, commands, baselines. Remove deprecated paths once new is accepted. Activate: `contract-change`
 
 **Cleanup/deletion:** Scope allowlist → preservation set → verify no collateral → execute. Never outside approved scope.
 
@@ -651,7 +651,7 @@ If gates are waived, explicitly state waiver text + timestamp + risk.
 | Task | Tier | Required Skills | Spec Approval? |
 |------|------|-----------------|----------------|
 | Fix typo in error message | 1 | security-baseline, coding-discipline, code-quality | No |
-| Add new API endpoint | 3 | api-contracts, security-baseline, coding-discipline, code-quality | Yes |
+| Add new API endpoint | 3 | contract-change, security-baseline, coding-discipline, code-quality | Yes |
 | Refactor shared utility | 2 | security-baseline, coding-discipline, code-quality | No |
 | Database schema change | 3 | data-migration, failure-analysis, security-baseline, coding-discipline, code-quality | Yes |
 | Local services with containers or Compose | 2 | podman-utilization, security-baseline, coding-discipline, code-quality | No |

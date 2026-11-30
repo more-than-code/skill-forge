@@ -23,13 +23,14 @@
     {
       "type": "skill",
       "name": "api-contracts",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/api-contracts",
       "installable": true,
       "tags": [
         "contracts",
-        "tier-3"
+        "tier-3",
+        "retired"
       ]
     },
     {
@@ -107,7 +108,7 @@
     {
       "type": "skill",
       "name": "frontend-engineering",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "scope": "custom",
       "path": "inventory/skills/frontend-engineering",
       "installable": true,
@@ -131,13 +132,14 @@
     {
       "type": "skill",
       "name": "migration-deprecation",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/migration-deprecation",
       "installable": true,
       "tags": [
         "contracts",
-        "tier-3"
+        "tier-3",
+        "retired"
       ]
     },
     {
@@ -169,7 +171,7 @@
     {
       "type": "skill",
       "name": "production-readiness",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/production-readiness",
       "installable": true,
@@ -1244,13 +1246,25 @@
         "documentation",
         "diagrams"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "contract-change",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/contract-change",
+      "installable": true,
+      "tags": [
+        "contracts",
+        "tier-3"
+      ]
     }
   ],
   "managedAgents": [
     {
       "type": "agents",
       "name": "agents-core",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "scope": "source",
       "path": "inventory/agents/core.md",
       "installable": false,
@@ -1259,7 +1273,7 @@
     {
       "type": "agents",
       "name": "codex-agents",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "scope": "codex",
       "path": "inventory/agents/codex/AGENTS.md",
       "installable": false,
@@ -1272,7 +1286,7 @@
     {
       "type": "agents",
       "name": "copilot-cli-agents",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "scope": "copilot-cli",
       "path": "inventory/agents/copilot-cli/agents.instructions.md",
       "installable": false,
@@ -1285,7 +1299,7 @@
     {
       "type": "agents",
       "name": "claude-code-agents",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "scope": "claude-code",
       "path": "inventory/agents/claude-code/CLAUDE.md",
       "installable": false,
@@ -1298,7 +1312,7 @@
     {
       "type": "agents",
       "name": "grok-agents",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "scope": "grok",
       "path": "inventory/agents/grok/AGENTS.md",
       "installable": false,
@@ -1312,7 +1326,7 @@
   "instructionVariants": [
     {
       "name": "full",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "description": "Today's full process instructions (core.md) for AGENTS.md, plus the Claude Code overlay for CLAUDE.md; delivered per project by skf sync.",
       "core": "inventory/agents/core.md",
       "claude": "inventory/agents/claude-code/CLAUDE.md",

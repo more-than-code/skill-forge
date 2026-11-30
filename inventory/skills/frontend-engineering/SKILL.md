@@ -22,7 +22,7 @@ load the matching companion file in this directory:
 - **code-quality:** General code structure, naming, and refactoring.
 - **performance-analysis:** Profiling and optimization strategies.
 - **security-baseline:** Input validation, XSS prevention, CSP headers.
-- **api-contracts:** API shape consumed by the frontend.
+- **contract-change:** API shape consumed by the frontend, and changing it safely.
 - **testing-strategy:** Component and integration testing.
 - **ui-portability-baseline:** Lightweight UI primitive reuse, tokens, themes, and basic accessibility.
 

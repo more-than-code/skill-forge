@@ -1,6 +1,6 @@
 # Hide unneeded skills from a Project's threads (spec)
 
-Status: draft for Joe's decision. Tier 3: it adds a setup-script declaration variable, makes
+Status: PARKED by Joe 2026-11-30 (not a priority: the account is down to 9 built-in skills, about 1,900 tokens; revisit if skills pile up again). Tracked as DD DEF-20261130-hide-unneeded-skills-per-project-skillov-sgu5 (P3). Tier 3: it adds a setup-script declaration variable, makes
 `bin/skf-cloud.mjs` write a new key in `~/.claude/settings.json`, and adds a `state.json` field.
 No code yet.
 

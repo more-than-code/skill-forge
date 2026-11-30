@@ -181,14 +181,14 @@
     },
     "inventory/skills/coding-discipline": {
       "name": "coding-discipline",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-jS3r/aYrv7m5msRqm8PkAZqwyuVXNNTrNfMRiK1zMBg=",
+      "integrity": "sha256-gdKQGZZBFpIpUKb2PEOI1k7N/AK25K3XCZjOUzRdD7Q=",
       "files": {
-        "EXAMPLES.md": "sha256-LmcMHC3qrvAVpL81cPyg/Ff85fm2obcvHd1N9to4whE=",
-        "SKILL.md": "sha256-lwDN5zA4HH2gq7vc8cfApqQciRJI+oHGiUTN5/c0Cno="
+        "EXAMPLES.md": "sha256-RZIjX7DwxRRvx4CLMIWR9fyBoVJFIOZwtdbe8vC8kRk=",
+        "SKILL.md": "sha256-8bMX8+e2pgMqTFEieepMLYn5HRLyWKFglE/cgvv7COc="
       }
     },
     "inventory/skills/competitive-brief": {

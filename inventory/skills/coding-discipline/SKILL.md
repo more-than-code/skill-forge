@@ -77,9 +77,9 @@ Owning documentation is part of the implementation unit whenever behavior is loa
 ### When docs are required (non-exhaustive)
 
 - Public or chat-facing **contracts** (API fields, tool result shapes, CLI)
-- User-visible **flows** (composer panels, inventoring, recap, nav)
-- Agent/tool **harness** narrative (`agentic-chat`, skills that describe tools)
-- Cross-repo **glossary / naming** when terms or inventory units change
+- User-visible **flows** (screens, panels, navigation)
+- Agent/tool **harness** narrative (docs and skills that describe tools)
+- Cross-repo **glossary / naming** when shared terms change
 - Architecture or design decisions that future agents must not re-discover from code alone
 
 ### When docs are N/A
@@ -94,13 +94,13 @@ Owning documentation is part of the implementation unit whenever behavior is loa
 2. **Same commit as code** when the user asks to commit that intent. Do not land code-only commits and a later docs-only commit for the same feature/fix unless the user explicitly asks to split.
 3. **Identify owners first.** Prefer the repo's documented SSOT:
    - **`docs/docs-owners.md`** (domain → paths) when the project maintains one
-   - else `docs/agentic-chat.md`, API contract, `docs/README.md` index, umbrella glossary
+   - else the API contract, the `docs/README.md` index, the docs that describe the changed flow, and the umbrella glossary when the workspace has one
    - Touch only docs that must stay true
 4. **Completeness, not presence.** Editing *some* related prose earlier is insufficient. Before commit, each owning surface must still match the **final** behavior (search rules, field shapes, UI affordances).
 5. **Status-driven staging is not enough.** `git status` only lists files already modified. If docs were never edited, open owners, update, then stage — do not skip because status is empty of docs.
 6. **No ceremony dumps.** Short, surgical doc edits that match the code delta. No unsolicited README novels.
 7. **Multi-repo:** each child repo that changes contracts/UX updates its own docs in **that** repo's intent commit.
-8. **Umbrella / unversioned glossary:** when shared naming or inventory units change, update the umbrella glossary path used by the workspace (e.g. `docs/naming-glossary.md` at umbrella root). If that path is **not** inside a git repo, still update it on disk and state in the Docs commit report: `Umbrella glossary: unversioned path only (…)`. Do **not** pretend child-repo commits version it. Prefer a child-repo pointer or copy only when the project already has one as SSOT.
+8. **Umbrella / unversioned glossary:** when shared naming changes, update the umbrella glossary path used by the workspace (e.g. `docs/naming-glossary.md` at umbrella root). If that path is **not** inside a git repo, still update it on disk and state in the Docs commit report: `Umbrella glossary: unversioned path only (…)`. Do **not** pretend child-repo commits version it. Prefer a child-repo pointer or copy only when the project already has one as SSOT.
 9. **Commit gate:** if docs were required and are missing from the staged set **or** Completeness is N → **stop**, fix docs, then commit once. Never answer "I'll document next" after a code commit for the same intent.
 
 ## Patterns
@@ -223,7 +223,7 @@ Explaining a runtime failure from source, repeatedly, without observing it. Ever
 **Right:** Resolve owners, open them even if clean, update if final behavior drifted, then stage with code.
 
 ### Partial Docs = Done
-**Wrong:** Updated glossary mid-session; left API contract saying "headword only" after form search shipped; commit code.
+**Wrong:** Updated the glossary mid-session; left the API contract describing the old search after the new one shipped; commit code.
 **Right:** Completeness re-read of **each** owner against final behavior before commit.
 
 ### Commit Outside Workspace

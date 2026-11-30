@@ -1,6 +1,6 @@
 ---
 name: claude-project-steward
-description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; also when a thread notices its workflow rules, skills or subagents missing or duplicated, or when a local session finds a repo's declared skills missing.
+description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; also when a thread notices its workflow rules, skills or subagents missing or duplicated, when the owner asks which skills a Project's repos are missing or no longer use, or when a local session finds a repo's declared skills missing.
 ---
 
 # Claude Project steward
@@ -106,7 +106,7 @@ Three layers are not on disk. Write what you received at start into a file and c
 Then read [diagnose.md](diagnose.md) in this skill and work its checklist on doctor's report
 (`doctor --context <file> --json`, with `$DOCTOR` from above). It judges what doctor cannot:
 personal preferences in shared files, instructions that try to outrank others, repo rules that
-clash with the Project instructions, which suggested skills fit each repo's stack, and repo
+clash with the Project instructions, a skill gap report for each repo, and repo
 findings only on other active branches; it also covers doctor's prompt-only notes.
 
 Report doctor's and the checklist's findings together, grouped by who fixes them, with the exact fix.
@@ -130,9 +130,12 @@ confirm the finding is gone, and tell the owner the next environment rebuild mak
 for every thread. If it exits non-zero, report the `FAILED` lines from `~/skf-setup.log`
 (usually the network or the `SKF_REF`) instead of retrying.
 
-`D-skill-suggest` lists registry skills that nothing installs or declares; the diagnose.md checklist matches
-them to each repo's stack (`SD-skill-fit`). Open a PR adding only clear fits to that repo's
-`skill-forge.json` (in another Project's repo, tell the owner).
+`D-skill-suggest` lists registry skills that nothing installs or declares; the diagnose.md
+checklist turns them into a skill gap report (item 4): per repo, the skills to add and the
+declared ones to drop, each with its evidence (stack, recent PRs, defect items, repeated review
+feedback) and a confidence. It only proposes. Open a PR for the skills the owner says yes to (in
+another Project's repo, tell the owner). Run the report on its own when the owner asks which
+skills their repos are missing or no longer use.
 When the project needs a skill the registry does not have, use skill-forge-import's discovery
 (its step 5). It searches the registry's trusted sources only, never the open web, and the owner
 picks what to import.

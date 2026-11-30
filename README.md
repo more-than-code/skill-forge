@@ -526,7 +526,7 @@ curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_RE
   `main` (`--offline` skips that; with the refresh hook the next thread start fixes it, otherwise with the default block re-saving the setup script does), and
   lists the registry skills at `SKF_REF` that nothing installs and no repo declares, keeps
   locally or commits, as a prompt for the thread's agent to match against the repos' stacks
-  and propose in a PR (`D-skill-suggest`; `--offline` skips it, a failed registry read is a
+  and propose to the owner, with a PR only for the skills they accept (`D-skill-suggest`; `--offline` skips it, a failed registry read is a
   `D-skill-suggest-unchecked` note; see `docs/SKILL-SUGGESTIONS.md`). Each finding names who fixes it: an owner paste, an owner account
   setting, a thread PR, or the thread itself. Not built: a branch-drift check for instruction
   files (the steward skill gives the manual `git diff`), and the "this repository" phrasing

@@ -92,8 +92,8 @@ Work the owner asks for in a thread gets a DD item before you start, so the cons
 
 1. Push the branch (or open the PR). Name the DD item id in the PR body.
 2. `submit_fix` with one item per repo changed: `{repo, branch}` or `{repo, pr_url}`, and a
-   `summary` that can stand as the resolution. End the summary with a **Skills used** line
-   (below).
+   `summary` that can stand as the resolution. End the summary with the **Skills used**
+   timeline (below).
 3. `partial: true` only when this PR is part of the fix and someone else does the rest; the
    defect then stays open after merge.
 4. DD pins the commit, runs the project's checks and its reviewer on a worker, and on a pass
@@ -101,28 +101,42 @@ Work the owner asks for in a thread gets a DD item before you start, so the cons
 
 ### Skills used
 
-Every item records which skills resolved it, so the owner can see which skills earn their
-place. Set it in the same call that resolves the item, never as a separate note afterwards:
-end that call's resolution text with one line.
+Each item keeps a dated timeline of the skills that worked on it, by round and stage, so the
+owner can see which skills earn their place and where. A fix may take several rounds, or the
+item may be reopened; earlier rounds stay on the record. One entry per skill per stage:
 
 ```text
-Skills used: defect-drainer-workflow@0.2.0, coding-discipline@0.3.1, security-baseline@0.1.0
+Skills used:
+- 2026-11-30T10:42Z r2 diagnose coding-discipline@0.3.1: reproduced the failure before reading code
+- 2026-11-30T11:05Z r2 fix security-baseline@0.1.0: checked the new input path for injection
 ```
 
-| The item ends with | Put the line in |
+- **Format:** `- <at> r<round> <stage> <name@version>: <purpose>`. `at` is UTC to the
+  minute. `round` is this attempt's number: 1 for the first, one more than the highest round
+  already in the item's notes and summaries for a reopened or re-claimed item (`get_defect`).
+  `stage` is one of `diagnose`, `fix`, `test`, `verify`, `review`. `purpose` is one short
+  line on what the skill did for this item.
+- **What counts:** only skills you actually loaded while working this item: each Skill tool
+  call (or, where the harness has no Skill tool, each SKILL.md you read). Skills only listed
+  as available, or loaded for other work before this item, do not count. A skill used in two
+  stages gets two entries.
+- **Version:** from the session's installed-skills list (Skill Forge's thread-start context,
+  `skf-cloud doctor`, or the repo's `skill-forge.lock.json`); SKILL.md carries none. Unknown:
+  the bare name rather than a guess.
+- **As you go:** add the entries for a stage to the `report_progress` call at that milestone
+  (§3), so the timeline builds up on the item. Not claimed (a requirement answered in notes):
+  `add_note`.
+- **At the end:** the call that resolves the item repeats this round's entries at the end of
+  its text, so the resolution carries them; never rewrite or drop an earlier round's. None at
+  all this round: `Skills used: none`.
+
+| The item ends with | Put the timeline in |
 |---|---|
 | `submit_fix` (DD verifies and resolves) | `summary` |
 | `resolve_defect` after merge (§7) | `reason` |
 | `update_defect` with `status: wontfix` | `reason` |
 
-- Name only the skills you actually loaded while working this item: each Skill tool call you
-  made (or, where the harness has no Skill tool, each SKILL.md you read), as `name@version`.
-  Skills that were only listed as available, or loaded for other work before this item, do
-  not count. None: `Skills used: none`.
-- Take the version from the session's installed-skills list (Skill Forge's thread-start
-  context, `skf-cloud doctor`, or the repo's `skill-forge.lock.json`). SKILL.md carries none.
-  Version unknown: give the bare name rather than guess.
-- If the resolving call has a skills-used field, fill it as well; the line stays for readers.
+If DD's tools take a structured skills-used field, fill it with the same entries as well.
 
 ### Parked: Submitted, unverified
 
@@ -142,7 +156,7 @@ The owner merges; you never do.
   base branch resolves the defect by itself (unless `partial`).
 - `resolve_defect` is for when that can't happen: verification can't run, or the merge came
   before DD watched the repo. Give the **merged** `pr_url` (or `commit_url` for a direct
-  commit) and a reason saying what you checked, ending with the Skills used line (§6). Pass
+  commit) and a reason saying what you checked, ending with the Skills used timeline (§6). Pass
   only the merged PR or commit that carries the fix you submitted with `submit_fix`; DD checks
   that it contains your submitted commit and refuses otherwise.
 - Do not resolve on an open PR, a PR that only mentions the item, or "it works locally".

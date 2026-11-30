@@ -1,0 +1,189 @@
+{
+  "value": "Every thread in a Project starts with the same rules, skills and subagents, each loaded once. When one is missing or doubled, the steward names the layer at fault and drafts the exact fix for whoever can make it.",
+  "model": {
+    "title": "A thread loads five layers at start, and every line belongs in exactly one",
+    "layers": [
+      {
+        "name": "Topic line",
+        "holds": "what the Project is, in 1 or 2 sentences",
+        "owner": "Owner pastes"
+      },
+      {
+        "name": "Project instructions",
+        "holds": "how it works across repos: base branch, who merges",
+        "owner": "Owner pastes"
+      },
+      {
+        "name": "~/.claude from the setup script",
+        "holds": "workflow rules, subagents, each declared skill once",
+        "owner": "Owner pastes the declaration",
+        "ownerNote": "repos declare skills by PR",
+        "accent": true
+      },
+      {
+        "name": "Each repo's CLAUDE.md = @AGENTS.md",
+        "holds": "that repo's facts and gates, from its default branch",
+        "owner": "Threads, by PR"
+      },
+      {
+        "name": "Account connectors and plugins",
+        "holds": "tools, in every chat of the account",
+        "owner": "Owner, in claude.ai"
+      }
+    ],
+    "caption": "From the skill's layer table, tested in Project threads 2026-11-24 to 11-28. The steward checks all five; repo hooks never run in a thread."
+  },
+  "operation": {
+    "title": "It reads the whole setup, then hands each fix to whoever can make it",
+    "reads": [
+      {
+        "name": "Doctor report",
+        "lines": [
+          "skf-cloud.mjs doctor: setup,",
+          "repos, skills, SKF_REF"
+        ]
+      },
+      {
+        "name": "Start-up context",
+        "lines": [
+          "Project instructions and the",
+          "setup-script block received"
+        ]
+      },
+      {
+        "name": "Each repo",
+        "lines": [
+          "CLAUDE.md, AGENTS.md,",
+          "skill-forge.json, branches"
+        ]
+      },
+      {
+        "name": "Its own tool list",
+        "lines": [
+          "connectors and skills the",
+          "Project never uses"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "name": "Diagnose",
+        "lines": [
+          "doctor, then the diagnose.md",
+          "checklist; skill gap report"
+        ]
+      },
+      {
+        "name": "Draft",
+        "lines": [
+          "exact text the owner pastes"
+        ]
+      },
+      {
+        "name": "Fix repos by PR",
+        "lines": [
+          "one per repo, into the base"
+        ]
+      },
+      {
+        "name": "Verify",
+        "lines": [
+          "a new thread runs doctor:",
+          "no issues, each skill once"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "Thread fixes now",
+        "lines": [
+          "install --top-up adds missing",
+          "skills; --refresh updates",
+          "this thread to main"
+        ]
+      },
+      {
+        "name": "Owner pastes",
+        "lines": [
+          "setup-script block, topic",
+          "line, Project instructions",
+          "(it cannot edit settings)"
+        ]
+      },
+      {
+        "name": "Thread opens PRs",
+        "lines": [
+          "CLAUDE.md = @AGENTS.md, drop",
+          "vendored copies, add or drop",
+          "declared skills; never merges"
+        ]
+      }
+    ],
+    "caption": "doctor is read-only. Pasted settings and merged PRs reach new threads; a top-up or refresh also reaches the current one."
+  },
+  "fit": {
+    "title": "It runs Skill Forge's cloud installer and calls on two other skills",
+    "parts": [
+      {
+        "name": "skf-cloud.mjs",
+        "lines": [
+          "runs its doctor, install",
+          "--top-up and --refresh"
+        ]
+      },
+      {
+        "name": "skill-forge-import",
+        "lines": [
+          "finds skills the registry",
+          "lacks, trusted sources only"
+        ],
+        "skill": true
+      },
+      {
+        "name": "Thread-start refresh hook",
+        "lines": [
+          "brings each new thread to",
+          "main; setup installs it"
+        ]
+      },
+      {
+        "name": "skill-forge-project",
+        "lines": [
+          "proposes skills in local",
+          "sessions without the report"
+        ],
+        "skill": true
+      }
+    ],
+    "caption": "It also recommends each repo's opt-in ensure hook, so local sessions on any machine install the declared skills."
+  },
+  "useCases": [
+    {
+      "ask": "Set up Skill Forge for this Project.",
+      "get": "The setup-script block, topic line and Project instructions to paste, and one PR per repo."
+    },
+    {
+      "ask": "Why does this thread miss rules or skills?",
+      "get": "Doctor's findings grouped by who fixes them; a declared skill added now with install --top-up."
+    },
+    {
+      "ask": "Why do rules load twice?",
+      "get": "The duplicated managed block or vendored copy, and the PR that removes it."
+    },
+    {
+      "ask": "Which skills are my repos missing or not using?",
+      "get": "A gap report per repo: skills to add and drop, each with its evidence and a confidence."
+    },
+    {
+      "ask": "A local session lacks the repo's skills.",
+      "get": "ensure installs or upgrades the declared skills, on any OS."
+    }
+  ],
+  "workflow": [
+    "Run doctor (read-only), also on the Project instructions and setup-script block the thread received, then work the diagnose checklist.",
+    "Report findings grouped by who fixes them, each with the exact fix, and fix the thread-owned ones now.",
+    "Draft the setup-script block, topic line and Project instructions for the owner to paste.",
+    "Fix each repo with one pull request into the Project's base branch.",
+    "Verify: a new thread runs doctor and shows no issues, one rules file and each skill once."
+  ]
+}

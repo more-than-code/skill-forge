@@ -801,6 +801,17 @@
         "SKILL.md": "sha256-7xh8HodRHlR2AlaVv0HMBFO/GRtPEt2RJjwEmCH19e4="
       }
     },
+    "inventory/skills/skill-explainer": {
+      "name": "skill-explainer",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-IW1ekSEcP0h+tKdBDuL89jQuL6zGAKIjS/EBjEyc7og=",
+      "files": {
+        "SKILL.md": "sha256-lhVe7N8VFIy+2Bk26YuycIjOMuOzlvMXKGqNJyVTCdo="
+      }
+    },
     "inventory/skills/skill-forge-authoring": {
       "name": "skill-forge-authoring",
       "version": "0.5.1",

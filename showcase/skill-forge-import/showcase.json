@@ -1,0 +1,143 @@
+{
+  "value": "Projects get the skills they need from plugins and public repos without loading whole plugins account-wide, and every imported skill keeps its source, commit and licence so updates and credit stay traceable.",
+  "operation": {
+    "title": "It checks for overlap first, copies only what a licence allows, and records the source",
+    "reads": [
+      {
+        "name": "The inventory",
+        "lines": [
+          "skf skill list: same name",
+          "or overlapping purpose"
+        ]
+      },
+      {
+        "name": "Trusted sources",
+        "lines": [
+          "trustedSources repos, or an",
+          "installed plugin copy"
+        ]
+      },
+      {
+        "name": "Licence and files",
+        "lines": [
+          "root and skill licences;",
+          "every file before copying"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "name": "Check overlap",
+        "lines": [
+          "owner decides on clashes",
+          "before any copy"
+        ]
+      },
+      {
+        "name": "Pin the source",
+        "lines": [
+          "40-character commit;",
+          "permissive licences only"
+        ]
+      },
+      {
+        "name": "Read, then copy",
+        "lines": [
+          "skills folders only; mark",
+          "every change made"
+        ]
+      },
+      {
+        "name": "Register",
+        "lines": [
+          "skf skill write, upstream",
+          "block, NOTICE, gates, PR"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "Inventory PR",
+        "lines": [
+          "the skills, their licence",
+          "files and NOTICE entries"
+        ]
+      },
+      {
+        "name": "Project profiles",
+        "lines": [
+          "skills declared in each",
+          "repo's skill-forge.json"
+        ]
+      },
+      {
+        "name": "Owner decides",
+        "lines": [
+          "what to import, overlaps,",
+          "when a plugin can go"
+        ]
+      }
+    ],
+    "caption": "Connectors, commands, hooks and agents never move; only skills/<name>/ folders are copied."
+  },
+  "fit": {
+    "title": "The steward calls its discovery, and a weekly Action keeps imports current",
+    "parts": [
+      {
+        "name": "claude-project-steward",
+        "lines": [
+          "calls its discovery when a",
+          "project needs a new skill"
+        ],
+        "skill": true
+      },
+      {
+        "name": "skill-forge-authoring",
+        "lines": [
+          "the skf skill CLI it writes",
+          "through; own skills go here"
+        ],
+        "skill": true
+      },
+      {
+        "name": "Weekly upstream Action",
+        "lines": [
+          "opens one update PR per",
+          "changed upstream skill"
+        ]
+      },
+      {
+        "name": "skill-forge-project",
+        "lines": [
+          "declares skills from the",
+          "inventory per project"
+        ],
+        "skill": true
+      }
+    ]
+  },
+  "useCases": [
+    {
+      "ask": "Add this plugin's design skills to our registry.",
+      "get": "An inventory PR with each skill's source, commit, licence and NOTICE, after overlaps are settled."
+    },
+    {
+      "ask": "Is there a skill for this in a trusted source?",
+      "get": "A short list from the inventory and trusted sources, each with its licence, fit and overlap."
+    },
+    {
+      "ask": "Are our imported skills behind upstream?",
+      "get": "Per skill: current, changed with its files, or removed, from upstream-check.mjs."
+    },
+    {
+      "ask": "Can I remove this plugin now?",
+      "get": "A yes only when every wanted skill is merged and declared, plus what leaves with the plugin."
+    }
+  ],
+  "workflow": [
+    "Check the inventory for each wanted skill: same name, or overlapping purpose, with a recommendation the owner decides on.",
+    "Find the source in trustedSources, pin its commit and check the licence allows copying.",
+    "Read every file, then copy the skill folder, changing only what has to change and marking each change.",
+    "Write each skill with the skf CLI, add its upstream block and NOTICE entry, run the gates and open one PR."
+  ]
+}

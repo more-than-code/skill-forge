@@ -1,0 +1,148 @@
+{
+  "value": "Every piece of work a session does shows up in Defect Drainer, from filing to resolution, and is verified by DD's own checks and reviewer before it counts as fixed, with a record of which skills did the work.",
+  "operation": {
+    "title": "A session files, claims and fixes an item, and DD verifies before it resolves",
+    "reads": [
+      {
+        "name": "The owner's request",
+        "lines": [
+          "work asked for in a thread",
+          "or a DD item id"
+        ]
+      },
+      {
+        "name": "DD project",
+        "lines": [
+          "get_project: repos, base",
+          "branches, verify commands"
+        ]
+      },
+      {
+        "name": "Job brief",
+        "lines": [
+          "get_job_brief: the brief",
+          "DD gives its own agents"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "name": "File first",
+        "lines": [
+          "find it or report_defect;",
+          "features need direction"
+        ]
+      },
+      {
+        "name": "Claim",
+        "lines": [
+          "keep the claim_token; a",
+          "call every 4 hours or less"
+        ]
+      },
+      {
+        "name": "Fix and show",
+        "lines": [
+          "repo's own gates; after",
+          "screenshots or no-visual"
+        ]
+      },
+      {
+        "name": "Submit",
+        "lines": [
+          "submit_fix with branch or PR,",
+          "summary and skills used"
+        ]
+      },
+      {
+        "name": "Resolve after merge",
+        "lines": [
+          "the merged PR resolves it;",
+          "the owner merges"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "DD item",
+        "lines": [
+          "progress, evidence and a",
+          "skills-used timeline"
+        ]
+      },
+      {
+        "name": "Pushed branch or PR",
+        "lines": [
+          "DD pins the commit and",
+          "opens the PR on a pass"
+        ]
+      },
+      {
+        "name": "Owner decides",
+        "lines": [
+          "direction for requirements,",
+          "settings, workers, merges"
+        ]
+      }
+    ],
+    "caption": "DD's tool schemas are the contract and win over the skill; call whats_new when a tool is missing."
+  },
+  "fit": {
+    "title": "It drives DD's tools and leaves each repo's workflow in charge",
+    "parts": [
+      {
+        "name": "Defect Drainer MCP tools",
+        "lines": [
+          "report, claim, progress,",
+          "evidence, submit, resolve"
+        ]
+      },
+      {
+        "name": "Repo workflow and gates",
+        "lines": [
+          "branch, tier, gates and PR",
+          "base; DD verifies on top"
+        ]
+      },
+      {
+        "name": "DD verifier and reviewer",
+        "lines": [
+          "run the project's checks",
+          "on a worker, then review"
+        ]
+      },
+      {
+        "name": "Project instructions",
+        "lines": [
+          "name the DD project id and",
+          "the PR base, not the skill"
+        ]
+      }
+    ]
+  },
+  "useCases": [
+    {
+      "ask": "File this bug in Defect Drainer.",
+      "get": "A DD item in the project's own DD project, with similar open items named so duplicates are not worked twice."
+    },
+    {
+      "ask": "Work DEF-123.",
+      "get": "A claimed item with progress at each milestone, a pushed fix, evidence, and a submit DD verifies."
+    },
+    {
+      "ask": "Can you build this feature from DD?",
+      "get": "Open questions put to the owner first; it is claimed as a requirement only once they give direction."
+    },
+    {
+      "ask": "Why was my DD call refused?",
+      "get": "What the refusal code means and the next step: claim again, take over, wait for a merge, or ask the owner."
+    }
+  ],
+  "workflow": [
+    "Look the item up, or file it in the project's own DD project before starting work.",
+    "Claim it, keep the claim token private, and report progress at each milestone.",
+    "Fix in your own checkout under the repo's workflow, and attach after screenshots or say why nothing is visible.",
+    "Push and submit the fix with a summary that ends in the skills-used timeline.",
+    "Let the merged PR resolve the item; use resolve_defect only when DD cannot see the merge."
+  ]
+}

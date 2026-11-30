@@ -291,13 +291,13 @@
     },
     "inventory/skills/defect-drainer-workflow": {
       "name": "defect-drainer-workflow",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-LWwf6KEDMUSJGDALQ1gbR1ibizZ/eLAGoSEWY67BleE=",
+      "integrity": "sha256-kgTsVs3SZVfbk5wrswVY5HAByQvkaQvyKwstcgxAPLg=",
       "files": {
-        "SKILL.md": "sha256-LY8zeXypS4BhdO7kL8i23qYOdVgSxWMqZCXysYBgcD8="
+        "SKILL.md": "sha256-tnYMoJfc8RiQa0NwCeK4cSmLssGeYRlqFccHGN3zcXM="
       }
     },
     "inventory/skills/deployment-strategy": {

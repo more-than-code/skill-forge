@@ -39,13 +39,14 @@ So the hook tells the agent, and the agent tells the user in its first reply.
    `updated` or `failed`), build a short skills summary from local files only (`state.json`
    and the cloned repos' `skill-forge.json`; no network, no extra time budget):
    - `Skills in use: <repo>: name version, …; <repo>: …; environment: name version, …`
-   - `Changed this start: …`, only when the refresh updated something.
    - `Declared but not installed: <name> (<reason>)`, using the reasons doctor already
      records in `state.skipped` and `state.failed`. Workstation-only skips are left out:
      they are not installed in threads by design.
-   - A closing instruction to the agent: "Tell the user these lines in your first reply only
-     when a line other than Skills in use is present; otherwise mention them only if asked."
-     (Joe chose this on 2026-11-30: "Only when something's wrong or new".)
+   - A closing instruction to the agent: "If a Declared but not installed line is present,
+     tell the user in your first reply which skills are missing and why. Otherwise say
+     nothing about skills unless asked." Skills that are installed fine, including ones
+     updated or newly installed at this start, are never mentioned unprompted.
+     (Joe, 2026-11-30: mention only skills still missing or that could not install.)
 2. Print it as `hookSpecificOutput.additionalContext` (with `hookEventName: "SessionStart"`,
    and `reloadSkills: true` as today when something changed). Keep `systemMessage` too, so
    CLI sessions still show the notice.
@@ -63,10 +64,11 @@ So the hook tells the agent, and the agent tells the user in its first reply.
 
 ## Acceptance criteria
 
-1. In a thread where nothing changed, the agent's context holds one `Skills in use` line,
-   and the thread shows nothing unless the user asks.
-2. When a skill was updated or a declared skill couldn't be installed, the agent's first
-   reply names it.
+1. When every declared skill is installed (including ones updated or added at this start),
+   the agent's context holds one `Skills in use` line and the thread shows nothing about
+   skills unless the user asks.
+2. When a declared skill is still missing or couldn't be installed, the agent's first reply
+   names it with the reason.
 3. The hook never names a skill that no repo or environment declares.
 4. The hook's total time is unchanged within noise (local reads only).
 

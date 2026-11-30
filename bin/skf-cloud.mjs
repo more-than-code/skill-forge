@@ -1596,9 +1596,13 @@ const THREAD_LIMITS_PROMPT = 'Read each repository\'s CLAUDE.md and the files it
   + 'files (.claude/launch.json), tools not installed here, and rules that rely on .claude/settings.json hooks. Do not follow them. Report each with '
   + 'file:line to the owner and propose moving it under a "## Local sessions only" heading that names the machine, or into that developer\'s own local '
   + 'profile (CLAUDE.local.md or ~/.claude/CLAUDE.md); open that PR only if the thread\'s task covers repository changes and the repo is this Project\'s.';
-const CONNECTORS_PROMPT = 'From this session\'s own list of MCP servers, report to the owner in one grouped note: servers that failed to connect, split into '
-  + 'network blocks (such as a proxy 403) and ones that need sign-in, and connected servers this Project has no use for. Name each once. Say these are '
-  + 'account settings only the owner can change (claude.ai connector settings) and that switching one off affects all their chats. Do not try to fix them.';
+const CONNECTORS_PROMPT = 'From this session\'s own lists of MCP servers and skills, report to the owner in one grouped note: servers that failed to connect, split into '
+  + 'network blocks (such as a proxy 403) and ones that need sign-in; connected servers this Project has no use for; and account, claude.ai and plugin skills '
+  + 'listed in this session that this Project has no use for (not the skills Skill Forge installed). Judge "no use" from the Project instructions, the repos\' '
+  + 'stacks and the work the Project\'s threads do. Give each unused server or skill a rough per-session cost: the characters its skill description, tool names '
+  + 'and server instructions add to every session, divided by 4, as "about N tokens". For each, recommend removing it from the account or, where some projects '
+  + 'need it, declaring it per project in skill-forge.json instead (a skill not yet in the Skill Forge registry would first need importing). Name each once. Say these '
+  + 'are account settings only the owner can change (claude.ai connector, plugin and skill settings) and that switching one off affects all their chats. Do not try to fix them.';
 
 // D-skill-suggest's fix: what the thread's agent does with the listed skills.
 const SUGGEST_PROMPT = 'Check whether any of these skills fits a cloned repository\'s stack. Look at each repo\'s dependency and config files '
@@ -2640,7 +2644,7 @@ function checkThreadPrompts(findings, repos, contextGiven) {
   if (loading.length > 0) {
     findings.push(finding('D-repo-thread-limits', 'note', 'thread', `${loading.map((repo) => repo.name).join(', ')} load${loading.length === 1 ? 's' : ''} instructions in every thread; doctor matches only some lines a thread cannot follow`, THREAD_LIMITS_PROMPT));
   }
-  findings.push(finding('D-connectors-unchecked', 'note', 'owner-account', 'doctor cannot see this session\'s connectors (MCP servers)', CONNECTORS_PROMPT));
+  findings.push(finding('D-connectors-unchecked', 'note', 'owner-account', 'doctor cannot see this session\'s connectors (MCP servers) or account and plugin skills', CONNECTORS_PROMPT));
 }
 
 async function runDoctor(args) {

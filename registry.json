@@ -1278,6 +1278,23 @@
         "license": "Apache-2.0",
         "modified": true
       }
+    },
+    {
+      "type": "skill",
+      "name": "product-family-stack",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/product-family-stack",
+      "installable": true,
+      "tags": [
+        "architecture",
+        "frontend",
+        "svelte",
+        "api",
+        "security",
+        "sessions",
+        "roles"
+      ]
     }
   ],
   "managedAgents": [

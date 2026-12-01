@@ -1261,6 +1261,26 @@
     },
     {
       "type": "skill",
+      "name": "product-competitive-brief",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/product-competitive-brief",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "product",
+        "research"
+      ],
+      "upstream": {
+        "source": "github:anthropics/knowledge-work-plugins",
+        "path": "product-management/skills/competitive-brief",
+        "commit": "0f9465302d18cc503f46846404d270678dc2e971",
+        "license": "Apache-2.0",
+        "modified": true
+      }
+    },
+    {
+      "type": "skill",
       "name": "product-family-stack",
       "version": "0.1.0",
       "scope": "custom",

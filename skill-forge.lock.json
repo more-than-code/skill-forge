@@ -3,8 +3,8 @@
   "registry": {
     "name": "skill-forge",
     "version": "1.4.0",
-    "commit": "d9eac312f24197fe01981a589c446cdcfe7fce03",
-    "lockIntegrity": "sha256-1ql6GnsXEVMkuEY4c7Z2hU+Hzx0qScCd+mdqgIKW+Zk="
+    "commit": "8849636804c3853d89cc417de58570181b597a36",
+    "lockIntegrity": "sha256-DwshCpaMhMq2+F82HG7Ws/YqxAFqaReiwFNzXwosd6s="
   },
   "skills": {
     "code-quality": {

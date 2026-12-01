@@ -648,6 +648,18 @@
         "SKILL.md": "sha256-SLv6wAK7c4yGvh6xU6vk7xKoARKNJGVouzBz0wGwprY="
       }
     },
+    "inventory/skills/product-competitive-brief": {
+      "name": "product-competitive-brief",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-B/5LFOBLQclA2yUIOKMK3t3vDBAIAAP4RdthjQRu0e0=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-jSfj4hAfNXMtbuacD8ARBd+BQDhJsRO+7lQ+zBpRfB4="
+      }
+    },
     "inventory/skills/product-family-stack": {
       "name": "product-family-stack",
       "version": "0.1.0",

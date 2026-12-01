@@ -1,0 +1,67 @@
+# Sending a thread's usage to SKF Cloud
+
+Spec: [issue #83](https://github.com/more-than-code/skill-forge/issues/83), approved by Joe on 2026-12-01. The
+receiving side is SKF Cloud's usage store (skill-forge-platform `docs/API-V1.md`, `docs/CLOUD-DESIGN.md`). Status:
+built, **off** until an environment sets both variables below.
+
+## Turning it on
+
+Sign in to the Console, create an ingest token for the environment, then in the cloud environment's settings:
+
+| Variable | Value |
+|---|---|
+| `SKF_CLOUD_URL` | The API's base URL, for example `https://api.skillforgecloud.com` (https; plain http only to `127.0.0.1`/`localhost`) |
+| `SKF_CLOUD_TOKEN` | The ingest token (`skfi_` and 43 characters). Paste it there yourself, never into an agent chat |
+| `SKF_CLOUD` | Optional: `0` turns it off without removing the token |
+
+Also add the URL's host under **Allowed domains** in the environment's Network access settings. A host that is not
+allowed fails as "did not resolve" (`ENOTFOUND`) or a proxy `403`, and doctor reports `D-usage-push-blocked`.
+
+The token is read from the process environment only. It is never written to a file, printed or logged; doctor says
+only whether it is present and well formed. It can only add records to its own environment, never read.
+
+## What runs
+
+- **Hooks:** `install` and `install --refresh` add a `Stop` and a `SessionEnd` entry to `~/.claude/settings.json`,
+  each running `node "$HOME/.claude/skill-forge/skf-cloud.mjs" usage --push --hook` (timeout 5 s), and remove them when
+  the variables are unset. Like the DD usage hook, they are written only while the kept copy has the push mode.
+- **The hook** reads nothing itself: in an interactive session (`CLAUDE_CODE_ENTRYPOINT` on the same allowlist as
+  [THREAD-USAGE.md](THREAD-USAGE.md)) with the variables set, it starts a detached
+  `usage --push --transcript <file>` and returns at once with no output. `SessionEnd` adds `--end <time>`.
+- **The push** reads the session transcript and its `subagents/` transcripts from the cursor
+  (`~/.claude/skill-forge/usage-cursor.json`, lines read per file), and posts `POST /ingest/v1/usage` in batches of at
+  most 2,000 records and about 200 KB, 5 s per request. The cursor moves only when every batch was accepted; a failed
+  push is retried whole by the next `Stop`, which is safe because the server keeps each record once. One push runs at a
+  time (`usage-push.lock`). Records older than 7 days are not sent.
+- **Install state:** after `install` (`trigger: setup`) and each `install --refresh` (`trigger: refresh`), one
+  `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `repo`
+  with `declared_by` as the clone's GitHub `owner/name`), and state (`current`, `edited` when its files differ from what
+  was installed, `missing`). A failure is logged and never fails the install.
+
+## Records (metadata only)
+
+| Record | Fields | From |
+|---|---|---|
+| Turn | `id` (message id), `at`, `model`, `effort`, `sidechain`, tokens by type, `repo`, `work_ref`, `stage` | Assistant lines, de-duplicated by message id. `repo` is the GitHub `owner/name` of the line's working directory's clone. `work_ref` (`dd:<item>`) and `stage` only inside a DD claim (claim to resolving call); stage is the latest `report_progress` mark, else `diagnose` |
+| Skill load | `id` (tool_use id), `at` (the loading turn), `skill`, `origin`, `version`, `load_bytes` | `Skill` calls. Plugin prefixes are dropped. `registry` with its version when Skill Forge installed it, `account` when another copy is under `~/.claude/skills`, else `other`. `load_bytes` is the installed `SKILL.md` size |
+| Boundary | `id` (line uuid), `at`, `kind` | `ask`: a user line that is not meta, a tool result or a compaction summary (in a Project thread, every wake). `compact`: a `compact_boundary` system line. `end`: `SessionEnd` |
+
+Never sent: prompt, response or tool text, file paths, the working directory itself.
+
+## Doctor
+
+| Finding | When |
+|---|---|
+| `D-usage-token-missing` | One variable set without the other, a token that is not an ingest token, or a URL that is not https |
+| `D-usage-push-blocked` | The last push since the last success failed as "host not allowed" |
+| `D-usage-token-rejected` | The server answered `401`, or its own `403` (wrong scope) |
+| `D-usage-push-failed` | Any other failure, or records the server rejected |
+
+Failures go to `~/.claude/skill-forge/usage.log` as one JSON line with `sink: "cloud"` (time, kind, reason, HTTP
+status), capped at 256 KB. `D-usage-failed` (the DD hook) ignores these lines.
+
+## Commands
+
+- `usage --push --dry-run [--transcript <file>]` prints the batches a push would send now, without sending or moving the
+  cursor (newest transcript by default).
+- `usage --push --transcript <file> [--end <at>]` sends them.

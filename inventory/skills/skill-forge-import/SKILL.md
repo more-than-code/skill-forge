@@ -183,7 +183,7 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
 1. **Check the name.** It must be an inventory skill (`skf skill list --json`, or doctor's
    `D-skill-suggest`) or a skill from a `trustedSources` repository. If
    `~/.claude/skills/<name>` already exists, stop: it is installed or declared, so load it.
-2. **Install** (a branch or commit in place of `main` for a skill whose PR has not merged):
+2. **Install** (for a skill whose PR has not merged, its branch in place of `main`; `--branch` takes a branch or tag, not a commit):
 
    ```bash
    name=<skill>; ref=main

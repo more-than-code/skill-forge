@@ -648,6 +648,29 @@
         "SKILL.md": "sha256-SLv6wAK7c4yGvh6xU6vk7xKoARKNJGVouzBz0wGwprY="
       }
     },
+    "inventory/skills/product-competitive-brief": {
+      "name": "product-competitive-brief",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-B/5LFOBLQclA2yUIOKMK3t3vDBAIAAP4RdthjQRu0e0=",
+      "files": {
+        "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
+        "SKILL.md": "sha256-jSfj4hAfNXMtbuacD8ARBd+BQDhJsRO+7lQ+zBpRfB4="
+      }
+    },
+    "inventory/skills/product-family-stack": {
+      "name": "product-family-stack",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-/ARhLEPUiVqb6Istr26ETNR0iTc7sCAAOj0NKOozDZE=",
+      "files": {
+        "SKILL.md": "sha256-NBY8y/HLXTGmRsGegJnc6o1kgwNJ/v4tUXkVAw02NCA="
+      }
+    },
     "inventory/skills/product-parity": {
       "name": "product-parity",
       "version": "0.14.2",
@@ -842,10 +865,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-Ozo1bcvxh7vDwrQ5OpIHnYVbRHu2BbSlIScV5T0FJfE=",
+      "integrity": "sha256-FipUzCzS0HJZemBMtiMO2TDtiEt3antyC+4Cpan/vtY=",
       "files": {
         "scripts/upstream-check.mjs": "sha256-hr9pSsneqkfUyK39IYIJVBLEaLm/iEXSnzKYLyomJ8c=",
-        "SKILL.md": "sha256-3xkY8j7O1g7aXgVLtw7HL+GaHJ0Ia++nhq3DRwc22ss="
+        "SKILL.md": "sha256-Hz8tL+EJ8z935MS45y3UJCOvDJkvMkOgVcJd0b3qlww="
       }
     },
     "inventory/skills/skill-forge-project": {

@@ -32,6 +32,10 @@
 //            The PreToolUse hook install writes when SKF_USAGE is on: adds the round's token usage, read from
 //            the session transcript, to the Defect Drainer call that resolves an item, in interactive sessions
 //            only (docs/THREAD-USAGE.md). --item prints what it would send now. Never blocks a call.
+//   usage --cloud [--gaps] [--json] [filters]
+//            Read-only. This environment's usage read back from SKF Cloud with SKF_CLOUD_READ_TOKEN:
+//            the per-skill table, or with --gaps the install gaps the steward's report uses
+//            (docs/CLOUD-USAGE.md). Exit 1 with one line when it cannot read.
 //   doctor   Read-only. Checks the setup, the cloned repositories and (optionally) the
 //            Project-instructions text and the setup script (--setup-script <file>), and prints
 //            findings with who fixes them and how, each repo's local-session hook, and what the
@@ -3361,6 +3365,10 @@ async function runUsage(args) {
     await (args.includes('--hook') ? runCloudPushHook() : runCloudPush(args));
     return;
   }
+  if (args.includes('--cloud')) {
+    await runCloudRead(args);
+    return;
+  }
   if (args.includes('--hook')) {
     await runUsageHook();
     return;
@@ -3801,6 +3809,141 @@ function checkCloud(findings) {
   }
 }
 
+// --- cloud read ---
+//
+// Reads this environment's usage back from SKF Cloud (spec issue #86, phase 1c): `usage --cloud` shows the per-skill
+// table (GET /v1/skills) and `usage --cloud --gaps` the install gaps (GET /v1/skills/gaps), which the steward's gap
+// report uses. It needs a read token (usage:read, skfr_) in SKF_CLOUD_READ_TOKEN, separate from the ingest token so a
+// leaked ingest token never exposes data. The token is read from the environment only, never written or printed.
+
+const CLOUD_READ_TOKEN = /^skfr_[A-Za-z0-9_-]{43}$/;
+const CLOUD_READ_TIMEOUT_MS = 10000;
+const CLOUD_READ_SORTS = ['loads', 'usd', 'work', 'context', 'reach'];
+
+/** { url, token } for reads, else { error } with the one line to print. */
+function cloudReadConfig(env = process.env) {
+  const url = String(env.SKF_CLOUD_URL ?? '').trim().replace(/\/+$/, '');
+  const token = String(env.SKF_CLOUD_READ_TOKEN ?? '').trim();
+  if (!token) return { error: 'set SKF_CLOUD_READ_TOKEN: create a read token in the Console and paste it into the environment\'s settings yourself' };
+  if (CLOUD_TOKEN.test(token)) return { error: 'SKF_CLOUD_READ_TOKEN holds an ingest token (skfi_), not a read token: create a read token in the Console' };
+  if (!CLOUD_READ_TOKEN.test(token)) return { error: 'SKF_CLOUD_READ_TOKEN is not a read token (skfr_ and 43 characters)' };
+  if (!url) return { error: 'SKF_CLOUD_URL is not set' };
+  if (!/^https:\/\/[^/@\s]+(\/[^\s]*)?$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/.test(url)) {
+    return { error: 'SKF_CLOUD_URL is not an https URL' };
+  }
+  return { url, token };
+}
+
+/** GET one read route; { ok, body } or { ok: false, line }. The line never contains the token. */
+async function getCloud(config, route) {
+  const allow = `add ${new URL(config.url).host} under Allowed domains in the environment's Network access settings`;
+  let status = null;
+  let parsed = null;
+  try {
+    const response = await fetch(`${config.url}${route}`, {
+      headers: { authorization: `Bearer ${config.token}`, accept: 'application/json', 'user-agent': 'skf-cloud' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(CLOUD_READ_TIMEOUT_MS)
+    });
+    status = response.status;
+    try {
+      parsed = JSON.parse(await response.text());
+    } catch {
+      // Not JSON: a proxy page.
+    }
+    if (response.ok && parsed && typeof parsed === 'object') return { ok: true, body: parsed };
+  } catch (error) {
+    const { kind, reason } = classifyCloud(error, null, null);
+    return { ok: false, line: kind === 'blocked' ? `${reason}: ${allow}` : `could not reach ${new URL(config.url).host}: ${reason}` };
+  }
+  if (status === 401) return { ok: false, line: 'the read token was refused (401): revoked or expired? Create a new one in the Console' };
+  if (status === 403) {
+    return { ok: false, line: parsed && typeof parsed.error === 'string' ? 'the token lacks the usage:read scope (403)' : `the network refused the host (403): ${allow}` };
+  }
+  const detail = parsed && typeof parsed.error === 'string' ? `: ${parsed.error.slice(0, 200)}` : '';
+  return { ok: false, line: `HTTP ${status}${detail}` };
+}
+
+const readNumber = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+const tokensText = (value) => {
+  const n = readNumber(value);
+  return n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n));
+};
+const usdText = (usd, unpriced) => (typeof usd === 'number' ? `$${usd.toFixed(2)}` : '-') + (readNumber(unpriced) > 0 ? ` (+${readNumber(unpriced)} unpriced turns)` : '');
+
+/** The /v1/skills body as a plain table. */
+function cloudSkillsText(body, query) {
+  const head = body.headline ?? {};
+  const first = `skf-cloud usage --cloud: ${query.get('from')} to ${query.get('to') ?? 'now'}: ${readNumber(head.sessions)} sessions, ${tokensText(head.tokens?.total)} tokens, ${usdText(head.usd, head.unpriced_turns)}`;
+  const rows = Array.isArray(body.skills) ? body.skills : [];
+  if (rows.length === 0) return `${first}\nno usage in this range\n`;
+  const table = [['skill', 'loads', 'sessions', 'envs', 'repos', 'work tokens', 'context est', 'usd']];
+  for (const row of rows) {
+    table.push([
+      typeof row.skill === 'string' ? row.skill : '(no skill)',
+      row.use ? String(readNumber(row.use.loads)) : '',
+      row.use ? String(readNumber(row.use.sessions)) : '',
+      row.reach ? String(readNumber(row.reach.environments)) : '',
+      row.reach ? String(readNumber(row.reach.repos)) : '',
+      tokensText(row.cost?.work?.total),
+      row.cost?.context_tokens_est == null ? '' : tokensText(row.cost.context_tokens_est),
+      usdText(row.cost?.usd, row.cost?.unpriced_turns)
+    ]);
+  }
+  const widths = table[0].map((_, column) => Math.max(...table.map((cells) => cells[column].length)));
+  const lines = table.map((cells) => cells.map((cell, column) => (column === 0 ? cell.padEnd(widths[column]) : cell.padStart(widths[column]))).join('  ').trimEnd());
+  return `${[first, ...lines].join('\n')}\n`;
+}
+
+/** The /v1/skills/gaps body as plain lists, one block per environment. */
+function cloudGapsText(body) {
+  const envs = Array.isArray(body.environments) ? body.environments : [];
+  const out = [`skf-cloud usage --cloud --gaps: ${body.from ?? ''} to ${body.to ?? 'now'}`];
+  if (envs.length === 0) out.push('no installs reported for this environment yet');
+  const names = (list, withLoads) => (Array.isArray(list) && list.length > 0
+    ? list.map((item) => `${item.skill}${withLoads ? ` (${readNumber(item.loads)} loads)` : item.version ? `@${item.version}` : ''}${item.declared_by ? ` [${item.declared_by}]` : ''}`).join(', ')
+    : 'none');
+  for (const env of envs) {
+    out.push(`environment ${env.environment}:`,
+      `  installed, never loaded: ${names(env.installed_never_loaded)}`,
+      `  installed, behind: ${names(env.installed_behind)}`,
+      `  loaded, not installed: ${names(env.loaded_not_installed, true)}`);
+  }
+  return `${out.join('\n')}\n`;
+}
+
+/** `usage --cloud [--gaps] [--from] [--to] [--model] [--effort] [--repo] [--sort] [--json]`. Read-only. */
+async function runCloudRead(args) {
+  const fail = (line, code = 1) => {
+    process.stderr.write(`skf-cloud usage --cloud: ${line}\n`);
+    process.exitCode = code;
+  };
+  const gaps = args.includes('--gaps');
+  const query = new URLSearchParams();
+  query.set('from', new Date(Date.now() - (gaps ? 30 : 7) * 24 * 3600 * 1000).toISOString().slice(0, 10));
+  const flags = gaps ? ['--from', '--to'] : ['--from', '--to', '--model', '--effort', '--repo', '--sort'];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (['--cloud', '--gaps', '--json'].includes(arg)) continue;
+    const value = args[i + 1];
+    if (!flags.includes(arg) || value === undefined || value.startsWith('--')) return fail(`unknown or incomplete option ${quote(arg)}`, 2);
+    i++;
+    if ((arg === '--from' || arg === '--to') && !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/.test(value)) return fail(`${arg} takes a date (YYYY-MM-DD) or an RFC 3339 time`, 2);
+    if (arg === '--sort' && !CLOUD_READ_SORTS.includes(value)) return fail(`--sort takes one of ${CLOUD_READ_SORTS.join(', ')}`, 2);
+    if (value.length > 200) return fail(`${arg} is too long`, 2);
+    query.set(arg.slice(2), value);
+  }
+  const config = cloudReadConfig();
+  if (config.error) return fail(config.error);
+  const result = await getCloud(config, `${gaps ? '/v1/skills/gaps' : '/v1/skills'}?${query}`);
+  if (!result.ok) return fail(result.line);
+  if (args.includes('--json')) {
+    process.stdout.write(`${JSON.stringify(result.body, null, 2)}\n`);
+    return;
+  }
+  process.stdout.write(gaps ? cloudGapsText(result.body) : cloudSkillsText(result.body, query));
+}
+
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
 export { bootstrapCommand, buildUsage, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, samePath };
@@ -3821,7 +3964,7 @@ try {
   } else if (command === 'usage') {
     await runUsage(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--sort loads|usd|work|context|reach] [--json]\n');
     process.exitCode = 2;
   }
 } catch (error) {

@@ -66,3 +66,28 @@ status), capped at 256 KB. `D-usage-failed` (the DD hook) ignores these lines.
 - `usage --push --dry-run [--transcript <file>]` prints the batches a push would send now, without sending or moving the
   cursor (newest transcript by default).
 - `usage --push --transcript <file> [--end <at>]` sends them.
+
+## Reading usage back
+
+Spec: [issue #86](https://github.com/more-than-code/skill-forge/issues/86) (phase 1c), approved by Joe on 2026-12-01.
+Off until the environment also sets a read token:
+
+| Variable | Value |
+|---|---|
+| `SKF_CLOUD_READ_TOKEN` | A read token (`usage:read`, `skfr_` and 43 characters) created in the Console for the same environment. Paste it there yourself, never into an agent chat |
+
+Reads use `SKF_CLOUD_URL`. The ingest token is never used to read, so a leaked ingest token exposes nothing. Like the
+ingest token, the read token is read from the process environment only, never written, printed or logged. Reads write
+nothing: no cursor, state or `usage.log` line.
+
+- `usage --cloud [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--sort loads|usd|work|context|reach] [--json]`
+  prints the per-skill table from `GET /v1/skills`: a headline (sessions, tokens, USD), then per skill its loads,
+  sessions, environments and repos it is installed in, work tokens, estimated context tokens and USD. The last row,
+  `(no skill)`, is the turns outside every skill's window. Default: the last 7 days.
+- `usage --cloud --gaps [--from <date>] [--to <date>] [--json]` prints `GET /v1/skills/gaps`: skills installed but
+  never loaded, installed but behind, and loaded but not installed. Default: the last 30 days. The steward's skill gap
+  report reads its `--json` form as "real use" evidence.
+
+`--json` prints the API's body as it came. On failure the command prints one line to stderr and exits 1: no read token,
+an ingest token in its place, a refused token (`401`), a host the network refuses (`403` or not resolving: add it under
+Allowed domains), or the host not reachable. A bad option exits 2.

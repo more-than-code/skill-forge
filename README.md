@@ -475,7 +475,9 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
 - `SKF_CLOUD_URL` and `SKF_CLOUD_TOKEN` (an ingest token, pasted into the environment's settings by a
   person, never through an agent) send the thread's usage records and the install state to SKF Cloud:
   `Stop` and `SessionEnd` hooks start a detached push from the transcript; interactive sessions only.
-  `SKF_CLOUD=0` turns it off. `skf-cloud.mjs usage --push --dry-run` shows what it would send. See
+  `SKF_CLOUD=0` turns it off. `skf-cloud.mjs usage --push --dry-run` shows what it would send. With
+  `SKF_CLOUD_READ_TOKEN` (a separate read token) as well, `skf-cloud.mjs usage --cloud` reads the environment's
+  per-skill usage back and `usage --cloud --gaps` the install gaps the steward's gap report uses. See
   [docs/CLOUD-USAGE.md](docs/CLOUD-USAGE.md).
 - `install --top-up [--repos-dir <dir>]` (default `SKF_REPOS_DIR`, then `/home/user`, like
   `doctor`) runs inside a thread when a repository declared a skill

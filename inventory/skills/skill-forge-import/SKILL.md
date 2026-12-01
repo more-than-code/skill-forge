@@ -6,10 +6,12 @@ description: >
   declare them per project instead of loading a plugin account-wide. Also finds skills a project
   needs in the inventory and the registry's trusted sources (discovery, called by
   claude-project-steward), checks imported skills for upstream updates, and says when a plugin is
-  safe to remove. Activate when the owner wants a plugin's skills, or any skill written by someone
-  else, added to the registry or updated, or asks whether a plugin can go. Not for writing your
-  own skill (skill-forge-authoring) or choosing a repo's skills from the inventory alone
-  (skill-forge-project).
+  safe to remove, and installs a skill for one cloud thread only, without declaring it, for a
+  one-off task. Activate when the owner wants a plugin's skills, or any skill written by someone
+  else, added to the registry or updated, asks whether a plugin can go, or wants a skill for this
+  thread only (a one-off task outside the repo's work, such as competitor research). Not for
+  writing your own skill (skill-forge-authoring) or choosing a repo's skills from the inventory
+  alone (skill-forge-project).
 ---
 
 # Import third-party skills
@@ -163,3 +165,50 @@ Tell the owner a plugin can go only when both of these are true:
 
 List what leaves with the plugin and was not imported (connectors, commands, skills they
 skipped). Removing the plugin is the owner's step, in their account settings.
+
+## 9. This thread only (one-off tasks)
+
+For a task outside the repo's own work, such as competitor research, install a skill into this
+thread without declaring it anywhere. Use it when the owner, or the note that started the thread,
+asks for a skill for this thread or this task only; the steward's task check (its section 6)
+also sends its "this task only" answers here. Asking is the prompt: never install a skill no one
+asked for.
+
+**Cloud threads only.** Each Claude Project thread or cloud session has its own container, so
+`~/.claude/skills/` there is this thread's alone: no repo file, no `skill-forge.json`, no
+`state.json` and no other thread sees the copy, and the thread-start refresh leaves a skill it
+did not install alone. In a local session `~/.claude/skills/` is shared by every session on the
+machine, so do not install: read the skill's `SKILL.md` and follow it.
+
+1. **Check the name.** It must be an inventory skill (`skf skill list --json`, or doctor's
+   `D-skill-suggest`) or a skill from a `trustedSources` repository. If
+   `~/.claude/skills/<name>` already exists, stop: it is installed or declared, so load it.
+2. **Install** (a branch or commit in place of `main` for a skill whose PR has not merged):
+
+   ```bash
+   name=<skill>; ref=main
+   dest="$HOME/.claude/skills/$name"; tmp=$(mktemp -d)
+   git clone -q --depth 1 --filter=blob:none --sparse --branch "$ref" \
+       https://github.com/more-than-code/skill-forge "$tmp" \
+     && git -C "$tmp" sparse-checkout set "inventory/skills/$name" \
+     && test -f "$tmp/inventory/skills/$name/SKILL.md" && test ! -e "$dest" \
+     && cp -R "$tmp/inventory/skills/$name" "$dest" \
+     && echo "installed $name @ $(git -C "$tmp" rev-parse --short HEAD)"
+   rm -rf "$tmp"
+   ```
+
+   A skill from a trusted source that is not in the inventory: clone that source instead, read
+   every file first (step 3's stop list applies), then copy only its skill folder the same way.
+3. **Load it** with the Skill tool. The thread picks up a new skill folder by itself, but not at
+   once: tested 2026-12-01, it took from a few seconds to about 90 seconds. Install at the start
+   of the work so it is ready when needed. If the Skill tool still answers "Unknown skill",
+   read `~/.claude/skills/<name>/SKILL.md` and follow it; the work is the same, only the
+   thread's skill-use record misses it.
+4. **Report it** in one line: the skill, its version or commit, "this thread only, not
+   declared". If it proves useful beyond this task, offer to declare it (step 6) or, for a
+   trusted-source skill, to import it (steps 1 to 4).
+5. **Remove it** only when the owner asks, or before the same thread moves on to work the skill
+   should not steer: `rm -rf ~/.claude/skills/<name>` (the thread drops it after a moment, like
+   an install). Otherwise leave it: the container goes when the thread does.
+
+A skill cannot be set before a thread starts: the thread's first step installs it, as above.

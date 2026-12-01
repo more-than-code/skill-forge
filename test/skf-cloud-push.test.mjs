@@ -249,6 +249,8 @@ test('install --refresh adds the Stop and SessionEnd hooks and reports installs 
 
   const { stdout } = await refresh({});
   assert.deepEqual((await settings()).hooks, { Stop: [other, ours], SessionEnd: [ours] });
+  // The report runs detached, after the refresh has returned.
+  for (let i = 0; i < 100 && api.requests.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   const installs = api.requests.filter((entry) => entry.url === '/ingest/v1/installs');
   assert.equal(installs.length, 1);
   assert.equal(installs[0].body.trigger, 'refresh');
@@ -262,4 +264,15 @@ test('install --refresh adds the Stop and SessionEnd hooks and reports installs 
   assert.deepEqual((await settings()).hooks, { Stop: [other, ours], SessionEnd: [ours] }, 'a second refresh adds no second hook');
   await refresh({ SKF_CLOUD_TOKEN: undefined });
   assert.deepEqual((await settings()).hooks, { Stop: [other] });
+});
+
+test('a hanging API never delays install --refresh (the install report is detached)', async () => {
+  const { homeDir } = await fixture();
+  const hanging = http.createServer(() => {});
+  await new Promise((resolve) => hanging.listen(0, '127.0.0.1', resolve));
+  servers.push(hanging);
+  const started = Date.now();
+  await run('node', [CLOUD, 'install', '--refresh'], { env: envFor(homeDir, { SKF_REFRESH_FAILED: 'offline test', SKF_CLOUD_URL: `http://127.0.0.1:${hanging.address().port}` }) });
+  assert.ok(Date.now() - started < 3000, `refresh took ${Date.now() - started} ms`);
+  hanging.closeAllConnections();
 });

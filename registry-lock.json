@@ -842,10 +842,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-X85C80HWpSPMXgWx2dneMeLdejoJmSynYigMewdJ+pw=",
+      "integrity": "sha256-Ozo1bcvxh7vDwrQ5OpIHnYVbRHu2BbSlIScV5T0FJfE=",
       "files": {
         "scripts/upstream-check.mjs": "sha256-hr9pSsneqkfUyK39IYIJVBLEaLm/iEXSnzKYLyomJ8c=",
-        "SKILL.md": "sha256-P529nYhOLdXaQdW35AE6ZwtzlrC3l7Pa3aGdMxzhhLQ="
+        "SKILL.md": "sha256-3xkY8j7O1g7aXgVLtw7HL+GaHJ0Ia++nhq3DRwc22ss="
       }
     },
     "inventory/skills/skill-forge-project": {

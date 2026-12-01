@@ -188,7 +188,7 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
    ```bash
    name=<skill>; ref=main
    dest="$HOME/.claude/skills/$name"; tmp=$(mktemp -d)
-   git clone -q --depth 1 --filter=blob:none --sparse --branch "$ref" \
+   [[ "$name" =~ ^[a-z0-9][a-z0-9-]*$ ]] && git clone -q --depth 1 --filter=blob:none --sparse --branch "$ref" \
        https://github.com/more-than-code/skill-forge "$tmp" \
      && git -C "$tmp" sparse-checkout set "inventory/skills/$name" \
      && test -f "$tmp/inventory/skills/$name/SKILL.md" && test ! -e "$dest" \

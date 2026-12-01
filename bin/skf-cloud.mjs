@@ -1132,7 +1132,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir()) {
   else if (caughtUp) asks.push('pass on the Snapshot request to the user in one sentence');
   if (retired.length > 0) asks.push('tell the user which declared skills are retired and what replaces them');
   if (asks.length === 0) {
-    lines.push('Every declared skill is installed: say nothing about skills unless the user asks.');
+    lines.push('Every declared skill is installed: do not list or report installed skills.');
   } else {
     const offer = retired.length > 0 || gone
       ? ' Ask whether to run the claude-project-steward skill to migrate the retired or unknown declarations to their replacements, and change nothing until they say yes.'

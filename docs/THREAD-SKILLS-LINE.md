@@ -64,10 +64,13 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      (Issue #74, approved by Joe 2026-11-30.)
    - A closing instruction to the agent: "If a Declared but not installed or Not updated line
      is present, tell the user in your first reply which skills are missing or could not be
-     updated, and why. Otherwise say
-     nothing about skills unless asked." Skills that are installed fine, including ones
+     updated, and why. Otherwise do
+     not list or report installed skills." Skills that are installed fine, including ones
      updated or newly installed at this start, are never mentioned unprompted.
      (Joe, 2026-11-30: mention only skills still missing or that could not install.)
+     Until 2026-12-01 the all-clear said "say nothing about skills unless the user asks";
+     it was reworded so it no longer silences the no-match question of the workflow rules
+     (`docs/NO-MATCH-SKILL-PROMPT.md`, approved by Joe 2026-12-01).
 2. Print it as `hookSpecificOutput.additionalContext` (with `hookEventName: "SessionStart"`,
    and `reloadSkills: true` as today when something changed). Keep `systemMessage` too, so
    CLI sessions still show the notice.
@@ -86,8 +89,8 @@ So the hook tells the agent, and the agent tells the user in its first reply.
 ## Acceptance criteria
 
 1. When every declared skill is installed (including ones updated or added at this start),
-   the agent's context holds one `Skills in use` line and the thread shows nothing about
-   skills unless the user asks.
+   the agent's context holds one `Skills in use` line and the thread does not list or report
+   installed skills.
 2. When a declared skill is still missing, couldn't be installed, or is installed but couldn't
    be updated, the agent's first reply names it with the reason.
 3. The hook never names a skill that no repo or environment declares.

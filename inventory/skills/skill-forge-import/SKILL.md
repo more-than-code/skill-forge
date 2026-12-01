@@ -170,13 +170,15 @@ skipped). Removing the plugin is the owner's step, in their account settings.
 ## 9. Session install (one-off tasks)
 
 Skill Forge installs a skill in two ways. A **declared install** comes from a repo's
-`skill-forge.json` (step 6) and reaches every thread of the Project. A **session install** puts a
+`skill-forge.json` (step 6) or the environment (`SKF_SKILLS`) and reaches every thread of the
+Project. A **session install** puts a
 skill into this one cloud session or thread only and declares it nowhere. For a task outside the
 repo's own work, such as competitor research, do a session install of a skill from the **SKF
 catalog**. The SKF catalog is every skill in
 the registry (`registry.json`): Skill Forge's own skills and the third-party skills imported
 through steps 1 to 4. Nothing outside it gets a session install. Use it when the owner, or the note that started the
-thread, asks for a session install (or a skill for this thread or this task only); the steward's
+thread, asks for a session install (or a skill for this thread or this task only; in that note
+`session install: <skill>`, or the older `this thread only: <skill>`); the steward's
 task check (its section 6) also sends its "this task only" answers here. Asking is the prompt: never install a skill no one
 asked for.
 

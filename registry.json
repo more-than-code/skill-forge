@@ -1212,7 +1212,7 @@
     {
       "type": "skill",
       "name": "skill-forge-import",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "scope": "custom",
       "path": "inventory/skills/skill-forge-import",
       "installable": true,

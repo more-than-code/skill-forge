@@ -151,10 +151,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-fdwhPwsvyNr2ZltfuZ0CH5mJG9K6itBezZja87X6kL0=",
+      "integrity": "sha256-tBePvbNbtZH4B8QTepW7hIz9HhVAzXzgwzLPWY1ZdWs=",
       "files": {
         "diagnose.md": "sha256-quBPyyIcntvemt95hpeBO53MIqn8EBeBHQ3W7uIw0K8=",
-        "SKILL.md": "sha256-9ap/Qw1PzpPsU32UFICFvP7LIuYIlHWnPsSUmfheLBQ="
+        "SKILL.md": "sha256-Iq1F9+UwXzN9SVqijFdAEAzQ2XucUe/Tgw9wrYnlm9c="
       }
     },
     "inventory/skills/code-quality": {
@@ -861,14 +861,14 @@
     },
     "inventory/skills/skill-forge-import": {
       "name": "skill-forge-import",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-+u/QK7sz+00VDSNUh8+yNpRf7mFFoqZeq+yirww/50I=",
+      "integrity": "sha256-tCXmSZLcP8xk1xXKOGvuiOCLocDYWpISvRddulCCF8Y=",
       "files": {
         "scripts/upstream-check.mjs": "sha256-hr9pSsneqkfUyK39IYIJVBLEaLm/iEXSnzKYLyomJ8c=",
-        "SKILL.md": "sha256-qSjwl9xNx/iEYiLJIL9y/qCcBFpbOo/MbwJ6FMVNbwM="
+        "SKILL.md": "sha256-BKV5RX3Sx39oMxGn5hAb4hpz/DW93erFTnGDdj2dww0="
       }
     },
     "inventory/skills/skill-forge-project": {

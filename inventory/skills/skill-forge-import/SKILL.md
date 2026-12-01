@@ -187,7 +187,7 @@ did not install alone. In a local session `~/.claude/skills/` is shared by every
 machine, so do not install: read the skill's `SKILL.md` and follow it.
 
 1. **Check the name.** It must be in the SKF catalog (`skf skill list --json`, or doctor's
-   `D-skill-suggest`), or in an open registry PR, which counts once it is reviewed. A skill
+   `D-skill-suggest`), or in an open registry PR that has an approving review (its branch). A skill
    outside the catalog, even from a `trustedSources` repository, is imported first (steps 1 to
    4, the owner's call); offer that and stop. If `~/.claude/skills/<name>` already exists,
    stop: it is installed or declared, so load it.

@@ -147,7 +147,7 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.10.1",
+      "version": "0.10.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
@@ -861,14 +861,14 @@
     },
     "inventory/skills/skill-forge-import": {
       "name": "skill-forge-import",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-17sNHTYrSozVAcboJpsJJ4/HcqzHKgP/D7t+otAnIIM=",
+      "integrity": "sha256-ZuRzQ3LiWtvClt2bCSZ0CjNQMoKffTbJ0zwOXlVeIS8=",
       "files": {
         "scripts/upstream-check.mjs": "sha256-hr9pSsneqkfUyK39IYIJVBLEaLm/iEXSnzKYLyomJ8c=",
-        "SKILL.md": "sha256-+AVm/nG0VlxhVEokVxgeIfRqhLkK/yDLM7qLGW2edzo="
+        "SKILL.md": "sha256-rq/BxxRcUaBOYIOz4DLHGKNvu3SSwmXzDUDoAdREcSc="
       }
     },
     "inventory/skills/skill-forge-project": {

@@ -6,8 +6,8 @@ description: >
   declare them per project instead of loading a plugin account-wide. Also finds skills a project
   needs in the inventory and the registry's trusted sources (discovery, called by
   claude-project-steward), checks imported skills for upstream updates, and says when a plugin is
-  safe to remove, and installs a skill from the SKF catalog (the registry's own and imported
-  skills) for one cloud thread only, without declaring it, for a one-off task. Activate when the
+  safe to remove, and does a session install: a skill from the SKF catalog (the registry's own
+  and imported skills) for one cloud thread only, declared nowhere, for a one-off task. Activate when the
   owner wants a plugin's skills, or any skill written by someone else, added to the registry or
   updated, asks whether a plugin can go, or wants a skill for this thread only (a one-off task
   outside the repo's work, such as competitor research). Not for
@@ -167,14 +167,16 @@ Tell the owner a plugin can go only when both of these are true:
 List what leaves with the plugin and was not imported (connectors, commands, skills they
 skipped). Removing the plugin is the owner's step, in their account settings.
 
-## 9. This thread only (one-off tasks)
+## 9. Session install: this thread only (one-off tasks)
 
-For a task outside the repo's own work, such as competitor research, install a skill from the
-**SKF catalog** into this thread without declaring it anywhere. The SKF catalog is every skill in
+For a task outside the repo's own work, such as competitor research, do a **session install**:
+install a skill from the **SKF catalog** into this thread without declaring it anywhere (a
+**declared install** is one a `skill-forge.json` or the environment declares). The SKF catalog is every skill in
 the registry (`registry.json`): Skill Forge's own skills and the third-party skills imported
 through steps 1 to 4. Nothing outside it is installed this way. Use it when the owner, or the note that started the thread,
-asks for a skill for this thread or this task only; the steward's task check (its section 6)
-also sends its "this task only" answers here. Asking is the prompt: never install a skill no one
+asks for a skill for this thread or this task only (`session install: <skill>`, or the older
+`this thread only: <skill>`, in that note); the steward's task check (its section 6) also sends
+its "this task only" answers here. Asking is the prompt: never install a skill no one
 asked for.
 
 **Cloud threads only.** Each Claude Project thread or cloud session has its own container, so
@@ -207,8 +209,8 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
    of the work so it is ready when needed. If the Skill tool still answers "Unknown skill",
    read `~/.claude/skills/<name>/SKILL.md` and follow it; the work is the same, only the
    thread's skill-use record misses it.
-4. **Report it** in one line: the skill, its version or commit, "this thread only, not
-   declared". If it proves useful beyond this task, offer to declare it (step 6).
+4. **Report it** in one line: the skill, its version or commit, "session install, this
+   thread only". If it proves useful beyond this task, offer to declare it (step 6).
 5. **Remove it** only when the owner asks, or before the same thread moves on to work the skill
    should not steer: `rm -rf ~/.claude/skills/<name>` (the thread drops it after a moment, like
    an install). Otherwise leave it: the container goes when the thread does.

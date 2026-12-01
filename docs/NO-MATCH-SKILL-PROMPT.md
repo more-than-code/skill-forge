@@ -1,6 +1,7 @@
 # Ask for a skill when no installed skill fits the task (spec)
 
-Status: draft, waiting for Joe's approval. Tier 3: it changes the composed agent
+Status: approved by Joe 2026-12-01 ("yes", confirming it refines the steward-only matching
+rule, the reworded thread-start line, and the coordinator line in Project instructions). Tier 3: it changes the composed agent
 instructions (the `cloud` and `full` instruction variants) and one line of the thread-start
 hook output (`docs/THREAD-SKILLS-LINE.md`).
 
@@ -15,6 +16,10 @@ hook output (`docs/THREAD-SKILLS-LINE.md`).
 
 Joe confirmed the first two names on 2026-12-01. This PR also moves the existing text
 (skill-forge-import section 9, the steward) to these terms.
+
+Versions as built: `claude-project-steward` 0.11.0 (minor: new triggers and the coordinator
+line), `skill-forge-import` 0.1.5 (patch: terms only; a minor would leave this repo's own
+`^0.1.0` declaration behind).
 
 ## Problem
 
@@ -135,8 +140,8 @@ and Joe adds it in Project settings:
    section 9 use the terms session install and declared install, and accept
    `session install: <skill>` in a spawn note as well as the older `this thread only: <skill>`.
 5. **Versions:** `cloud` 0.1.6 → 0.1.7, `full` 0.1.11 → 0.1.12, managed agents built from
-   `core.md` patch-bumped, `claude-project-steward` and `skill-forge-import` minor bumps. Lock
-   and validate.
+   `core.md` patch-bumped, `claude-project-steward` minor bump, `skill-forge-import` patch bump.
+   Lock and validate.
 6. **DESIGN.md** decision log: one entry.
 
 If PR #91 is still open when this is built, this branch builds on it and the PR says so.

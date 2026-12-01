@@ -1888,7 +1888,7 @@ test('the hook tells the agent the skills in use, and says nothing more when eve
   assert.match(context, /\nSkills in use: environment: alpha 0\.1\.0, claude-project-steward 0\.1\.0; one: beta 0\.1\.0\n/);
   assert.doesNotMatch(context, /podman/, 'a workstation-only skip is not reported');
   assert.doesNotMatch(context, /Declared but not installed|Not updated/);
-  assert.match(context, /say nothing about skills unless the user asks\.$/);
+  assert.match(context, /do not list or report installed skills\.$/);
 });
 
 test('the hook names declared skills that are missing or kept at an old version, with the reason', async () => {
@@ -2011,7 +2011,7 @@ test('a commit to main that changes no package refreshes silently', async () => 
   const out = JSON.parse(stdout);
   assert.equal(out.systemMessage, undefined, 'no notice');
   assert.equal(out.hookSpecificOutput.reloadSkills, undefined);
-  assert.match(out.hookSpecificOutput.additionalContext, /say nothing about skills unless the user asks\.$/);
+  assert.match(out.hookSpecificOutput.additionalContext, /do not list or report installed skills\.$/);
   assert.equal((await readStateFile(homeDir)).ref, next);
 });
 
@@ -2241,7 +2241,7 @@ test('the refresh hook command, run as Claude Code runs it: downloads skf-cloud 
     assert.match(await read(path.join(homeDir, '.claude/skill-forge/skf-cloud.mjs')), /\/\/ main's copy\n$/);
     const current = JSON.parse((await hook()).stdout);
     assert.equal(current.systemMessage, undefined, 'already current: no notice');
-    assert.match(current.hookSpecificOutput.additionalContext, /say nothing about skills unless the user asks\.$/, 'the skills context passes through the hook');
+    assert.match(current.hookSpecificOutput.additionalContext, /do not list or report installed skills\.$/, 'the skills context passes through the hook');
 
     // Main moves to a commit the server does not have: one notice, exit 0, nothing changed.
     serve = false;
@@ -2554,7 +2554,7 @@ test('a stale snapshot: the skills line asks for a rebuild after a long catch-up
   // Already current (main has not moved since the snapshot): nothing to say.
   const current = JSON.parse((await refreshRun(homeDir, env, ['--hook'])).stdout).hookSpecificOutput.additionalContext;
   assert.doesNotMatch(current, /Snapshot:/);
-  assert.match(current, /say nothing about skills unless the user asks\.$/);
+  assert.match(current, /do not list or report installed skills\.$/);
   // A failure says how old the snapshot is.
   const failed = JSON.parse((await refreshRun(homeDir, { ...env, SKF_REFRESH_FAILED: 'could not read main' }, ['--hook'])).stdout).hookSpecificOutput.additionalContext;
   assert.match(failed, /\nSnapshot: this thread could not catch up from the setup snapshot, 10 days old\. /);
@@ -2686,7 +2686,7 @@ test('a declared retired skill is recorded, named on the skills line with its re
   await fs.writeFile(path.join(reposDir, 'one/skill-forge.json'), manifest({ alpha: '^0.1.0' }));
   const after = await currentRefresh(homeDir, mirror, reposDir);
   assert.doesNotMatch(after, /Retired:/);
-  assert.match(after, /say nothing about skills unless the user asks\.$/);
+  assert.match(after, /do not list or report installed skills\.$/);
   assert.equal(byId(await doctor(homeDir, reposDir), 'D-skill-retired').length, 0);
 });
 
@@ -2707,7 +2707,7 @@ test('a retired name in SKF_SKILLS is the owner\'s to replace; no retired skill 
   assert.deepEqual((await readStateFile(plain)).retired, []);
   assert.equal(await currentRefresh(plain, mirror, reposDir), 'Skill Forge, skills at thread start (from local files):\n'
     + 'Skills in use: environment: alpha 0.1.0, claude-project-steward 0.1.0\n'
-    + 'Every declared skill is installed: say nothing about skills unless the user asks.');
+    + 'Every declared skill is installed: do not list or report installed skills.');
 });
 
 test('a refresh records a retired skill a repo declares after setup; a deleted stub gets the steward offer', async () => {

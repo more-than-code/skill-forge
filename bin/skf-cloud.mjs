@@ -984,10 +984,14 @@ async function runRefresh(args) {
     // Existing Projects get (or lose) the usage hook from main's script, with no rebuild.
     syncUsageHook(readState() ?? previous, log);
     syncCloudHooks(log);
-    try {
-      await reportInstalls('refresh', log);
-    } catch (error) {
-      log(`FAILED sending the install state to SKF Cloud: ${error.message}`);
+    // Detached, so a slow or hanging API never delays the thread's start; failures go to usage.log.
+    if (cloudConfig().url) {
+      try {
+        const { spawn } = await import('node:child_process');
+        spawn(process.execPath, [process.argv[1], 'usage', '--report-installs', 'refresh'], { detached: true, stdio: 'ignore' }).unref();
+      } catch (error) {
+        log(`FAILED starting the install report: ${error.message}`);
+      }
     }
   }
   try {
@@ -3349,6 +3353,10 @@ function newestTranscript() {
 
 /** `usage --item <id> [--transcript <file>] [--json]`: what the hook would send for that item now. Read-only. */
 async function runUsage(args) {
+  if (args.includes('--report-installs')) {
+    await reportInstalls(args.includes('setup') ? 'setup' : 'refresh', () => {});
+    return;
+  }
   if (args.includes('--push')) {
     await (args.includes('--hook') ? runCloudPushHook() : runCloudPush(args));
     return;
@@ -3813,7 +3821,7 @@ try {
   } else if (command === 'usage') {
     await runUsage(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh\n');
     process.exitCode = 2;
   }
 } catch (error) {

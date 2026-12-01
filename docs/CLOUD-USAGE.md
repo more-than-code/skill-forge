@@ -36,7 +36,8 @@ only whether it is present and well formed. It can only add records to its own e
 - **Install state:** after `install` (`trigger: setup`) and each `install --refresh` (`trigger: refresh`), one
   `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `repo`
   with `declared_by` as the clone's GitHub `owner/name`), and state (`current`, `edited` when its files differ from what
-  was installed, `missing`). A failure is logged and never fails the install.
+  was installed, `missing`). After a refresh the report runs detached (`usage --report-installs refresh`), so a slow
+  API never delays a thread's start. A failure is logged and never fails the install.
 
 ## Records (metadata only)
 

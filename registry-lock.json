@@ -648,6 +648,17 @@
         "SKILL.md": "sha256-SLv6wAK7c4yGvh6xU6vk7xKoARKNJGVouzBz0wGwprY="
       }
     },
+    "inventory/skills/product-family-stack": {
+      "name": "product-family-stack",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-/ARhLEPUiVqb6Istr26ETNR0iTc7sCAAOj0NKOozDZE=",
+      "files": {
+        "SKILL.md": "sha256-NBY8y/HLXTGmRsGegJnc6o1kgwNJ/v4tUXkVAw02NCA="
+      }
+    },
     "inventory/skills/product-parity": {
       "name": "product-parity",
       "version": "0.14.2",

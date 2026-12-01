@@ -1,0 +1,195 @@
+---
+name: product-family-stack
+description: The conventions that must match across the owner's family of SaaS products (SKF Cloud, Deploybot, Defect Drainer; Go back ends with SvelteKit consoles), so people, code and agents move between them without relearning anything. Pinned stack versions, the organization → project → repo model and roles, sign-in and sessions, machine and MCP tokens, API shape, the console's build and the per-brand theme contract. Activate when building or reviewing auth, members and roles, a new API route or error, a token type, the console shell or theme, a dependency upgrade, or a new product in that family, even if the task does not mention the other products. Not for public landing pages (landing-page), token values and contrast (ui-design-tokens), or general Svelte and SvelteKit practice (frontend-engineering).
+---
+
+# Product family stack
+
+The owner runs several SaaS products on one stack. Write ordinary, idiomatic Go, Svelte 5 and
+SvelteKit from your own knowledge: that is faster and better than copying from a sibling repo.
+This skill lists only the few things that **must be the same** in every product, because a
+person signs in to all of them, an agent works across all of them, and stage 2 and 3 of the
+plan below will share code between them. Everything not listed here is the product's own choice.
+
+**Your repo's own docs win on its existing contracts.** A frozen API contract, a shipped cookie
+name or a migration is not changed to match this skill without a spec: report the difference
+(see "Drift" at the end) and change it only when the owner asks, through `contract-change`.
+Code that is new (a new product, a new route, a new API version) follows this skill.
+
+## The family
+
+| Product | Back end and console repo | Console shape | Sign-in |
+|---|---|---|---|
+| SKF Cloud | `skill-forge-platform` (`api/`, `console/`) | SPA embedded in the Go binary | GitHub OAuth |
+| Deploybot | `bot-control-plane` (`api/`, `mcp/`, `console/`) | SvelteKit Node server, a BFF in front of the API | Google OIDC |
+| Defect Drainer | `defect-drainer-control-plane` (`internal/`, `console/`) | SPA embedded in the Go binary | Google OIDC |
+
+Each product's public landing Site is a separate static repo; Sites follow `landing-page`, not this skill.
+
+## 1. Stack baseline
+
+Pin exact versions (no `^` or `~`) in `package.json`, and move every product together: an
+upgrade lands in this table first, then in each product. Upgrading one product past the table is
+drift.
+
+| Layer | Pinned (2026-12-01) |
+|---|---|
+| Go | 1.27.x (`go` line in `go.mod`), `CGO_ENABLED=0` builds |
+| Postgres driver | `github.com/jackc/pgx/v5` v5.11.0 |
+| OIDC and OAuth clients | `github.com/coreos/go-oidc/v3` v3.21.0, `golang.org/x/oauth2` v0.36.0 |
+| MCP server | `github.com/modelcontextprotocol/go-sdk` v1.8.0 |
+| WebSocket | `github.com/coder/websocket` v1.8.15 |
+| Node (build only, except Deploybot's console) | 22 or newer (`engines.node` `>=22`), pnpm |
+| SvelteKit | `@sveltejs/kit` 2.70.3 (SvelteKit 2, not 3), `@sveltejs/vite-plugin-svelte` 6.2.4, `vite` 7.3.7 |
+| Svelte | `svelte` 5.57.2, runes mode forced for every project component (`compilerOptions.runes`, `node_modules` exempt), `svelte-check` 4.7.6 with `--fail-on-warnings` |
+| Styling | `tailwindcss` and `@tailwindcss/vite` 4.3.2, `tw-animate-css` 1.4.0, `tailwind-merge` 3.6.0, `tailwind-variants` 3.3.1, `clsx` 2.1.1 |
+| Components | `shadcn-svelte` 1.3.0 (copied into `src/lib/components/ui/`), `bits-ui` 2.18.1, `@lucide/svelte` 1.23.0, `svelte-sonner` 1.2.1 for toasts, `@internationalized/date` 3.12.2 |
+| TypeScript | 5.9.3 |
+
+Standard library first in Go: `net/http` with method patterns (`mux.HandleFunc("GET /x", …)`),
+`log/slog`, `crypto/rand`. Add a Go or npm dependency only when the standard library or the
+table above has nothing for the job, and name it in the PR.
+
+## 2. Organizations, projects and repos
+
+- **Organization** is the tenant and the billing and ownership boundary. It has exactly one
+  owner. A user may belong to several organizations; any signed-in user may create one they own.
+- **Project** belongs to one organization and is the unit of work (a product, a business
+  scenario). It holds the repos and everything product-specific (defects, deploy entries,
+  skill usage). Everything else reaches its organization through its project.
+- **Repo** is linked to a project by its GitHub `owner/name` slug. Products link to each other's
+  projects by id and repo slug; they never mirror each other's data.
+- **Organization roles:** `owner` > `admin` > `member`. Owner: transfer ownership, delete the
+  organization, move a project between organizations they own. Admin: projects, members,
+  invites, tokens, settings. Member: the day-to-day work in every project of the organization.
+- **Project-only access:** a person can be invited to one project instead of the whole
+  organization. They see only that project and nothing of the organization's settings.
+- **Not a member → 404, member with too low a role → 403.** Never reveal that another
+  organization's resource exists.
+- Org slugs are global and permanent; names are display text and can change. Refer to
+  everything by id.
+- Invites are to the organization (with a role) or to one project, by email or by a share link
+  with a use limit and an expiry. Store only a hash of the invite secret.
+
+## 3. Sign-in and sessions
+
+- One identity provider per product is fine (GitHub for developer products, Google otherwise),
+  through the authorization code flow with PKCE S256 (and a nonce for OIDC). Key the user by the
+  provider's stable id (`issuer` + `subject`, or GitHub's numeric user id), never by email or
+  login; require `email_verified` from Google; never link accounts by email.
+- The round-trip state (state, PKCE verifier, nonce, `next`) lives in a short-lived signed or
+  server-checked cookie, `__Host-<product>_oauth`, 10 minutes, so a restart does not break a
+  sign-in in progress.
+- **Session:** an opaque token of 32 random bytes in `__Host-<product>_session` (HttpOnly,
+  Secure, SameSite=Lax, Path=/). Store only its SHA-256. 7 days absolute, 24 hours idle, with
+  `last_seen_at` written at most once a minute. Sign-out deletes the row; "sign out everywhere"
+  deletes all of the user's rows. No JWT sessions.
+- **CSRF on cookie writes:** a non-GET request must carry `Origin` equal to the product's public
+  origin and a custom header (`X-<Product>-CSRF: 1` or the product's existing name), which a
+  cross-site form cannot send. Bearer requests are exempt.
+- `next` after sign-in accepts only a same-origin path: starts with `/`, not `//`, no backslash.
+- A platform admin is a flag on the user, bootstrapped from one configured email on that
+  verified account's first sign-in, never an organization role.
+- A Node console (Deploybot) keeps the API's session token in its own `__Host-` cookie and calls
+  the API server-side; the browser never calls the API directly.
+
+## 4. Machine tokens and MCP
+
+- A token is a product prefix plus base64url of 32 random bytes (`dd_ing_…`, `skfi_…`). The
+  prefix says the product and the kind, so secret scanners can find a leaked one. Store the
+  SHA-256 and a short display hint only; show the token once, at creation. Every token has a
+  scope, an owner (`created_by`), `last_used_at`, an optional expiry and `revoked_at`. Allow two
+  live tokens per binding so callers can rotate without downtime.
+- A request with `Authorization: Bearer` is judged on the token alone, never on a cookie.
+- **MCP:** the product is its own OAuth 2.1 authorization server for its MCP host: dynamic client
+  registration (public clients, fixed redirect URI allowlist), code flow with PKCE S256 and
+  `resource` bound to the MCP URL, consent on the console with the user's session (choose an
+  organization, then scopes), short access tokens and rotating refresh tokens where reusing a
+  spent refresh token revokes the family. An MCP token works only on the MCP endpoint, and the
+  API refuses privileged steps (secrets, members, host access, settings) to MCP sessions: return
+  a console link for the person instead.
+
+## 5. API shape
+
+- Every route is registered from one table with its auth kind (`public`, `session`, bearer
+  kinds, `platform`) and the capability it needs, so a route cannot exist without a policy.
+  Tests fail when a write route is `public` or a `session` route has no capability.
+- Every handler that takes an `{id}` loads it through one scoped loader that resolves its
+  project, then its organization, then checks membership (404 otherwise). No raw store reads in
+  handlers.
+- JSON in and out, RFC 3339 UTC times, UUID or prefixed string ids. Lists return
+  `{"items": […], "next_cursor": …}` with `limit` and `cursor`.
+- Errors for new APIs: the HTTP status plus `{"error": "<snake_case_code>"}`, with optional
+  extra fields (a `message` for people, the field name for a 400). Clients branch on the code,
+  never on the message. An existing contract keeps its own error shape (Deploybot's api-v1
+  envelope `{code, msg, payload}` is frozen).
+- Version in the path (`/v1`, `/console/v1`); changes within a version are additive only.
+- `GET /health` (public, unversioned) answers `{"status": "ok"}` and nothing else.
+- Responses on API and auth routes carry `Cache-Control: no-store` (`private, no-store` where a
+  CDN sits in front), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `X-Frame-Options: DENY`.
+- Append-only audit log for sign-in, membership, token, invite and delete actions, including
+  refusals. A failed audit write is logged and never fails the request.
+- Per-IP rate limits on sign-in, invite accept and token endpoints; trust `X-Forwarded-For`
+  only from configured proxy CIDRs.
+- Postgres through pgx, numbered migrations, one database role per application at run time (no
+  superuser, no DDL from the serving process). Never log secrets, tokens, query strings or bodies.
+
+## 6. Console build
+
+- **SPA in Go** (the default for a new product): `@sveltejs/adapter-static` with
+  `fallback: 'index.html'` and `strict: true`, `ssr = false` in the root layout, embedded with
+  `//go:embed all:dist`. The Go handler serves `index.html` for route paths only, 404s misses
+  under `_app/`, caches `_app/immutable/` for a year and revalidates the rest, and sends
+  `frame-ancestors 'none'` as a header. CSP through SvelteKit `kit.csp` in hash mode. The
+  mechanics and their traps are in `frontend-engineering` (`sveltekit.md`, "SPA Build Served by
+  Another Backend"); read it rather than re-deriving them.
+- **Node BFF** (Deploybot only, existing): `@sveltejs/adapter-node`, server loads and form
+  actions call the API, private env through `$env/dynamic/private`.
+- Gates in every console: `pnpm check` (svelte-check, `--fail-on-warnings`), `pnpm test`
+  (`node --test`), `pnpm build`.
+
+## 7. UI and brand theming
+
+The products look like one family and differ only in brand colour and name.
+
+- **The contract between components and brands is the shadcn-svelte role variables**
+  (`--background`, `--foreground`, `--card`, `--primary`, `--primary-foreground`, `--secondary`,
+  `--muted`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`, `--radius`, `--chart-1`
+  to `--chart-5`, `--sidebar-*`), plus the status tones `--success`, `--info`, `--warning` and
+  `--destructive`, which carry meaning, never decoration. A component reads only these names,
+  through Tailwind (`bg-primary`, `text-muted-foreground`). A brand sets only their values.
+- Values live in one place per product (`src/app.css`, or a `tokens.css` it imports). No colour
+  literal or inline colour style in a route or a non-`ui/` component; a test greps for them.
+  Define, change and contrast-check values with `ui-design-tokens`; every tone passes WCAG AA as
+  text on the card and the page background, in both modes.
+- **Dark mode:** a three-state switch (system, light, dark; system by default), shown in the
+  account menu. It sets `class="dark"` on `<html>` for dark and `color-scheme` to match, so both
+  shadcn's `@custom-variant dark (&:is(.dark *))` and `light-dark()` token values follow it.
+  Apply the saved choice before first paint (a static script file, not inline, so the CSP needs no
+  hash).
+- bits-ui 2 marks state as `data-state="open"` and `data-orientation="horizontal"`; declare the
+  `data-active`, `data-open`, `data-closed`, `data-horizontal` and `data-vertical` custom variants
+  in `app.css` so shadcn's state styles apply.
+- Do not edit `src/lib/components/ui/**` beyond small, deliberate changes; add primitives with
+  the shadcn-svelte CLI. Icons are `@lucide/svelte` only; toasts are `svelte-sonner` only.
+- Build pages from the product's shared components, not repeated markup. Deploybot and Defect
+  Drainer already have the same set under `src/lib/components/` (`PageHeader`, `DataTable`,
+  `SearchField`, `StatusBadge`, `RowAction`, `RowMenu`, `ConfirmAction`, `NotificationsBell`):
+  give a new product's equivalents the same names and roles, since they are what stage 2 extracts.
+
+## Drift
+
+When you find this product different from the rules above, do not align it silently. In your
+reply or PR, list each difference as `rule → this product → the change it would take`, say
+whether the change touches a public contract (then it is Tier 3 and needs the owner's approval
+first), and propose it as a follow-up. Fix it in the same change only when the task is already
+touching that code and the fix is local.
+
+## The sharing plan
+
+Stage 1 is this skill. Stage 2 is a shared UI package (the shadcn components, a per-brand
+Tailwind preset, the shell and the sign-in pages). Stage 3 is a shared Go module (auth, sessions,
+organization membership, tokens, health). Code moves into a shared package only once it is
+already identical in two or more products. Until then, write to the rules above so it can be.
+The plan and its status are in the skill-forge `docs/DESIGN.md` decision log.

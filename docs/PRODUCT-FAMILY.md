@@ -1,6 +1,6 @@
 # Product family: one stack, shared code later
 
-Status: stage 1 built (the `product-family-stack` skill); stages 2 and 3 proposed, not started.
+Status: stage 1 built (the `product-family-stack` skill); stages 2 and 3 proposed, not started. Licence and roles decided (below).
 Owner decision 2026-12-01: standardize SKF Cloud, Deploybot and Defect Drainer in stages.
 
 ## Why
@@ -19,7 +19,7 @@ shape, console build and the per-brand theme contract. Each product repo declare
 `skill-forge.json`. Where a product differs today, the skill says to report the difference
 rather than change a shipped contract; each product's own Project decides what to align.
 
-## Stage 2: shared UI package (proposed)
+## Stage 2: shared UI package (proposed; public, Apache-2.0)
 
 - **What:** the shadcn-svelte components as the family uses them, one Tailwind preset per brand
   (the role variables from the skill's section 7), the shell components that are already the
@@ -45,13 +45,20 @@ rather than change a shipped contract; each product's own Project decides what t
 - **Order:** sessions and tokens first (smallest, most alike), then the route table and
   membership checks, then the sign-in flows.
 
-## Open question for the owner: licence and visibility
+## Decided: licence and visibility (Joe, 2026-12-01)
 
 Deploybot (`bot-control-plane`) is public and AGPL-3.0-only, and Defect Drainer is
-AGPL-3.0-only too. A private shared package would break Deploybot's public builds and its
-source offer to network users. Recommendation: publish both shared packages publicly under
-Apache-2.0 in one `more-than-code` repo, which every product can use whatever its own licence.
-Until that is decided, stages 2 and 3 do not start.
+AGPL-3.0-only too, so a private shared package would break Deploybot's public builds and its
+source offer to network users. Both shared packages will be **public, under Apache-2.0**, in a
+`more-than-code` repo when stage 2 starts. Apache-2.0 code can be used from AGPL code (not the
+other way round), so every product stays compatible. Secrets, internal host names and product
+logic never go into the shared packages.
+
+## Decided: organization roles (Joe, 2026-12-01)
+
+All three products use organization roles `owner` > `admin` > `member`, plus project-only
+access, as the skill's section 2 says. SKF Cloud aligns to this in skill-forge-platform PR #13
+(it first proposed owner/member plus maintainer/viewer).
 
 ## Adoption
 

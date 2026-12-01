@@ -27,11 +27,14 @@ note which files were changed, and list it here.
   design/skills: accessibility-review, design-critique, design-handoff,
   design-system, research-synthesis, ux-copy; from data/skills:
   analyze, build-dashboard, data-visualization, explore-data, sql-queries,
-  statistical-analysis, validate-data. Each folder under inventory/skills/
-  keeps the upstream LICENSE. Files changed by Skill Forge carry a
+  statistical-analysis, validate-data; from product-management/skills:
+  competitive-brief, renamed product-competitive-brief. Each folder under
+  inventory/skills/ keeps the upstream LICENSE. Files changed by Skill Forge carry a
   "Modified by Skill Forge" note (the pointer to the plugin's CONNECTORS.md,
   which is not copied, is replaced by a one-line note; research-synthesis
-  also drops its pointer to user-research, which is not carried); registry.json
+  also drops its pointer to user-research, which is not carried;
+  product-competitive-brief is renamed, says when to use competitive-brief
+  instead and adds a rule to cite a source and date for every claim); registry.json
   marks them "modified": true.
 
 - Anthropic claude-plugins-official

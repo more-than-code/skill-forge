@@ -1,0 +1,265 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// skf-cloud usage --push (spec issue #83): a session's usage records and the install state, sent to SKF Cloud's
+// ingest API (skill-forge-platform docs/API-V1.md). A local HTTP server stands in for the API.
+
+const run = promisify(execFile);
+delete process.env.CLAUDE_CODE_REMOTE;
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');
+process.env.SKF_CLOUD_NO_MAIN = '1';
+const { cloudBatches, cloudConfig } = await import(pathToFileURL(CLOUD).href);
+delete process.env.SKF_CLOUD_NO_MAIN;
+
+const TOKEN = `skfi_${'A'.repeat(43)}`;
+const SECRET = 'PROMPT-TEXT-MUST-NOT-LEAK';
+const ITEM = 'DEF-20261201-item-aaaa';
+
+const tempDirs = [];
+async function tempDir(prefix) {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
+  tempDirs.push(dir);
+  return dir;
+}
+const servers = [];
+after(async () => {
+  for (const server of servers) server.close();
+  await Promise.all(tempDirs.map((dir) => fs.rm(dir, { recursive: true, force: true }).catch(() => {})));
+});
+
+/** A stand-in API: records each request; `answer` decides the status per call. */
+async function fakeApi(answer = () => 200) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      const entry = { method: req.method, url: req.url, auth: req.headers.authorization, body: JSON.parse(body || 'null') };
+      requests.push(entry);
+      const status = answer(entry, requests.length);
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(status === 200 ? { accepted: 1, duplicates: 0, rejected: [], status: 'applied' } : { error: 'nope' }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  servers.push(server);
+  return { url: `http://127.0.0.1:${server.address().port}`, requests };
+}
+
+const now = Date.now();
+const at = (minute) => new Date(now - (60 - minute) * 60000).toISOString();
+const usage = (out) => ({ input_tokens: 2, output_tokens: out, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 100 } });
+function call(id, minute, out, blocks, cwd) {
+  return blocks.map((block) => ({ type: 'assistant', uuid: `${id}-${block.type}`, cwd, timestamp: at(minute), effort: 'high', message: { id, model: 'claude-opus-5-5', usage: usage(out), content: [block] } }));
+}
+const text = (value) => ({ type: 'text', text: value });
+const tool = (id, name, input) => ({ type: 'tool_use', id, name, input });
+const ask = (minute, uuid, extra = {}) => ({ type: 'user', uuid, timestamp: at(minute), message: { content: SECRET }, ...extra });
+const result = (minute, id) => ({ type: 'user', uuid: `r-${id}`, timestamp: at(minute), message: { content: [{ type: 'tool_result', tool_use_id: id, content: SECRET }] } });
+
+/** A home with an installed registry skill, a clone with a GitHub remote, and a session transcript. */
+async function fixture() {
+  const homeDir = await tempDir('skf-push-home-');
+  const reposDir = await tempDir('skf-push-repos-');
+  const clone = path.join(reposDir, 'app');
+  await fs.mkdir(path.join(clone, '.git'), { recursive: true });
+  await fs.writeFile(path.join(clone, '.git', 'config'), '[core]\n\tbare = false\n[remote "origin"]\n\turl = https://github.com/acme/app.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n');
+  await fs.mkdir(path.join(homeDir, '.claude/skill-forge'), { recursive: true });
+  await fs.mkdir(path.join(homeDir, '.claude/skills/code-quality'), { recursive: true });
+  await fs.writeFile(path.join(homeDir, '.claude/skills/code-quality/SKILL.md'), 'x'.repeat(4000));
+  await fs.copyFile(CLOUD, path.join(homeDir, '.claude/skill-forge/skf-cloud.mjs'));
+  await fs.writeFile(path.join(homeDir, '.claude/skill-forge/state.json'), JSON.stringify({
+    version: 2, ref: 'a'.repeat(40), skills: ['code-quality'], skillSources: { 'code-quality': 'env' }, files: {},
+    versions: { 'skill:code-quality': '0.3.1' }, failed: [], reposDir
+  }));
+  const dir = path.join(homeDir, '.claude/projects/-home-user');
+  await fs.mkdir(dir, { recursive: true });
+  const transcript = path.join(dir, '0b8e3f6a-1111-2222-3333-444455556666.jsonl');
+  const records = [
+    ask(0, 'u0'),
+    ...call('msg_1', 1, 10, [text(SECRET), tool('toolu_1', 'Skill', { skill: 'code-quality' })], clone),
+    result(1, 'toolu_1'),
+    ...call('msg_2', 2, 20, [tool('toolu_2', 'mcp__Defect_Drainer__claim_defect', { defect_id: ITEM, session: SECRET })], clone),
+    result(2, 'toolu_2'),
+    ...call('msg_3', 3, 30, [tool('toolu_3', 'mcp__Defect_Drainer__report_progress', { defect_id: ITEM, stage: 'fix', note: SECRET })], clone),
+    ...call('msg_4', 4, 40, [text('fixing')], clone),
+    { type: 'system', subtype: 'compact_boundary', uuid: 'c1', timestamp: at(5), content: SECRET },
+    ask(5, 'summary', { isCompactSummary: true }),
+    ...call('msg_5', 6, 50, [tool('toolu_5', 'mcp__Defect_Drainer__submit_fix', { defect_id: ITEM })], clone),
+    ...call('msg_6', 7, 60, [tool('toolu_6', 'Skill', { skill: 'anthropic-skills:docx' })], clone),
+    ask(8, 'u1', { isMeta: true })
+  ];
+  await fs.writeFile(transcript, `${records.map((record) => JSON.stringify(record)).join('\n')}\n`);
+  const side = path.join(dir, '0b8e3f6a-1111-2222-3333-444455556666', 'subagents');
+  await fs.mkdir(side, { recursive: true });
+  await fs.writeFile(path.join(side, 'agent-1.jsonl'), `${JSON.stringify({ type: 'assistant', isSidechain: true, timestamp: at(4), message: { id: 'msg_s1', model: 'claude-haiku-5-5', usage: usage(7), content: [text(SECRET)] } })}\n`);
+  return { homeDir, reposDir, transcript };
+}
+
+const envFor = (homeDir, extra = {}) => {
+  const env = { ...process.env, HOME: homeDir, SKF_CLOUD_TOKEN: TOKEN, CLAUDE_CODE_ENTRYPOINT: 'remote_projects', ...extra };
+  for (const [key, value] of Object.entries(env)) if (value === undefined) delete env[key];
+  return env;
+};
+const push = (homeDir, url, transcript, extra = {}) => run('node', [CLOUD, 'usage', '--push', '--transcript', transcript], { env: envFor(homeDir, { SKF_CLOUD_URL: url, ...extra }) });
+const readLog = async (homeDir) => (await fs.readFile(path.join(homeDir, '.claude/skill-forge/usage.log'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+
+test('cloudConfig: on only with a well-formed URL and ingest token; SKF_CLOUD=0 turns it off', () => {
+  assert.deepEqual(cloudConfig({}), { off: null });
+  assert.deepEqual(cloudConfig({ SKF_CLOUD_URL: 'https://api.example.com/', SKF_CLOUD_TOKEN: TOKEN }), { url: 'https://api.example.com', token: TOKEN });
+  assert.deepEqual(cloudConfig({ SKF_CLOUD_URL: 'https://api.example.com', SKF_CLOUD_TOKEN: TOKEN, SKF_CLOUD: '0' }), { off: null });
+  assert.match(cloudConfig({ SKF_CLOUD_URL: 'https://api.example.com' }).off, /SKF_CLOUD_TOKEN is not/);
+  assert.match(cloudConfig({ SKF_CLOUD_TOKEN: TOKEN }).off, /SKF_CLOUD_URL is not/);
+  assert.match(cloudConfig({ SKF_CLOUD_URL: 'https://api.example.com', SKF_CLOUD_TOKEN: 'skfr_x' }).off, /not an ingest token/);
+  assert.match(cloudConfig({ SKF_CLOUD_URL: 'http://api.example.com', SKF_CLOUD_TOKEN: TOKEN }).off, /not an https URL/);
+  assert.ok(cloudConfig({ SKF_CLOUD_URL: 'http://127.0.0.1:9', SKF_CLOUD_TOKEN: TOKEN }).url, 'plain http only to this machine');
+});
+
+test('cloudBatches keeps each request within 2,000 records', () => {
+  const turns = Array.from({ length: 4500 }, (_, index) => ({ id: `m${index}`, at: 'x', model: 'm', in: 1, out: 1 }));
+  const batches = cloudBatches({ v: 1, session: 's' }, { turns, skill_loads: [], boundaries: [{ id: 'b', at: 'x', kind: 'ask' }] });
+  assert.deepEqual(batches.map((body) => body.turns.length + body.boundaries.length), [2000, 2000, 501]);
+  assert.ok(batches.every((body) => body.v === 1 && body.session === 's'));
+});
+
+test('usage --push sends turns, skill loads and boundaries once, with no content, and moves the cursor', async () => {
+  const { homeDir, transcript } = await fixture();
+  const api = await fakeApi();
+  await push(homeDir, api.url, transcript);
+  assert.equal(api.requests.length, 1);
+  const [request] = api.requests;
+  assert.equal(request.url, '/ingest/v1/usage');
+  assert.equal(request.auth, `Bearer ${TOKEN}`);
+  const body = request.body;
+  assert.equal(body.session, '0b8e3f6a-1111-2222-3333-444455556666');
+  assert.equal(body.harness, `skf@${'a'.repeat(40)}`);
+  assert.deepEqual(body.turns.map((turn) => turn.id), ['msg_1', 'msg_2', 'msg_3', 'msg_4', 'msg_5', 'msg_6', 'msg_s1']);
+  const byId = Object.fromEntries(body.turns.map((turn) => [turn.id, turn]));
+  assert.deepEqual(byId.msg_1, { id: 'msg_1', model: 'claude-opus-5-5', effort: 'high', sidechain: false, in: 2, out: 10, cache_w_5m: 0, cache_w_1h: 100, cache_r: 1000, at: at(1), repo: 'acme/app' });
+  assert.equal(byId.msg_2.work_ref, `dd:${ITEM}`);
+  assert.equal(byId.msg_2.stage, 'diagnose');
+  assert.equal(byId.msg_4.stage, 'fix', 'a stage mark applies to later turns of the claim');
+  assert.equal(byId.msg_6.work_ref, undefined, 'after the resolving call the turn is outside the item');
+  assert.equal(byId.msg_s1.sidechain, true);
+  assert.deepEqual(body.skill_loads, [
+    { id: 'toolu_1', at: at(1), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: 4000 },
+    { id: 'toolu_6', at: at(7), skill: 'docx', origin: 'other' }
+  ]);
+  assert.deepEqual(body.boundaries.map((entry) => [entry.id, entry.kind]), [['u0', 'ask'], ['c1', 'compact']], 'tool results, meta lines and the compact summary are not asks');
+  assert.ok(!JSON.stringify(body).includes(SECRET));
+
+  // Nothing new: no request. New lines: only those go.
+  await push(homeDir, api.url, transcript);
+  assert.equal(api.requests.length, 1);
+  await fs.appendFile(transcript, `${JSON.stringify(ask(9, 'u2'))}\n${call('msg_7', 9, 5, [text('more')]).map((record) => JSON.stringify(record)).join('\n')}\n`);
+  await push(homeDir, api.url, transcript);
+  assert.equal(api.requests.length, 2);
+  assert.deepEqual(api.requests[1].body.turns.map((turn) => turn.id), ['msg_7']);
+  assert.deepEqual(api.requests[1].body.boundaries.map((entry) => entry.id), ['u2']);
+  assert.equal(api.requests[1].body.skill_loads.length, 0);
+  assert.deepEqual(await readLog(homeDir), []);
+});
+
+test('a failed push keeps the cursor and is retried whole; failures are logged without the token', async () => {
+  const { homeDir, transcript } = await fixture();
+  const api = await fakeApi((entry, n) => (n === 1 ? 500 : 200));
+  await push(homeDir, api.url, transcript);
+  await push(homeDir, api.url, transcript);
+  assert.equal(api.requests.length, 2);
+  assert.deepEqual(api.requests[1].body, api.requests[0].body, 'the retry sends the same records (the server keeps each once)');
+  const log = await readLog(homeDir);
+  assert.deepEqual(log.map((entry) => [entry.sink, entry.kind, entry.reason, entry.status]), [['cloud', 'failed', 'HTTP 500', 500]]);
+  assert.ok(!JSON.stringify(log).includes(TOKEN));
+});
+
+test('doctor names a refused token, a blocked host and a missing token, and stays quiet after a success', async () => {
+  const { homeDir, reposDir, transcript } = await fixture();
+  const doctor = async (extra) => JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: envFor(homeDir, extra) })).stdout);
+  const cloudIds = (report) => report.findings.map((entry) => entry.id).filter((id) => /^D-usage-(push|token)/.test(id));
+
+  const refusing = await fakeApi(() => 401);
+  await push(homeDir, refusing.url, transcript);
+  const report = await doctor({ SKF_CLOUD_URL: refusing.url });
+  assert.deepEqual(cloudIds(report), ['D-usage-token-rejected']);
+  assert.ok(!report.findings.some((entry) => entry.id === 'D-usage-failed'), 'cloud lines are not DD resolving calls');
+  assert.ok(!JSON.stringify(report).includes(TOKEN));
+
+  // A host that does not resolve: what the thread proxy does for a host not on Allowed domains.
+  await push(homeDir, 'https://skf-cloud-test.invalid', transcript);
+  assert.deepEqual(cloudIds(await doctor({ SKF_CLOUD_URL: 'https://skf-cloud-test.invalid' })), ['D-usage-push-blocked']);
+  assert.match((await doctor({ SKF_CLOUD_URL: 'https://skf-cloud-test.invalid' })).findings.find((entry) => entry.id === 'D-usage-push-blocked').fix, /skf-cloud-test\.invalid under Allowed domains/);
+
+  const ok = await fakeApi();
+  await push(homeDir, ok.url, transcript);
+  assert.deepEqual(cloudIds(await doctor({ SKF_CLOUD_URL: ok.url })), []);
+  assert.deepEqual(cloudIds(await doctor({ SKF_CLOUD_URL: ok.url, SKF_CLOUD_TOKEN: undefined })), ['D-usage-token-missing']);
+  assert.deepEqual(cloudIds(await doctor({ SKF_CLOUD_URL: undefined, SKF_CLOUD_TOKEN: undefined })), []);
+});
+
+test('the push hook starts a detached push in interactive sessions only and returns at once', async () => {
+  const { homeDir, transcript } = await fixture();
+  const api = await fakeApi();
+  const hook = (env, event = { hook_event_name: 'Stop', transcript_path: transcript }) => new Promise((resolve, reject) => {
+    const started = Date.now();
+    const child = spawn('node', [path.join(homeDir, '.claude/skill-forge/skf-cloud.mjs'), 'usage', '--push', '--hook'], { env: envFor(homeDir, { SKF_CLOUD_URL: api.url, ...env }) });
+    let stdout = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, ms: Date.now() - started }));
+    child.stdin.end(JSON.stringify(event));
+  });
+  const waitFor = async (n) => {
+    for (let i = 0; i < 100 && api.requests.length < n; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  };
+
+  for (const entrypoint of ['sdk-cli', 'sdk-ts', 'unknown', undefined]) {
+    assert.deepEqual(await hook({ CLAUDE_CODE_ENTRYPOINT: entrypoint }).then(({ code, stdout }) => ({ code, stdout })), { code: 0, stdout: '' });
+  }
+  assert.deepEqual(await hook({ SKF_CLOUD: '0' }).then(({ stdout }) => stdout), '');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(api.requests.length, 0, 'headless runs and SKF_CLOUD=0 send nothing');
+
+  const stop = await hook({});
+  assert.deepEqual([stop.code, stop.stdout], [0, '']);
+  assert.ok(stop.ms < 2000, `the hook returns before the push (${stop.ms} ms)`);
+  await waitFor(1);
+  assert.equal(api.requests.length, 1);
+
+  await hook({}, { hook_event_name: 'SessionEnd', transcript_path: transcript });
+  await waitFor(2);
+  assert.deepEqual(api.requests[1].body.boundaries.map((entry) => entry.kind), ['end']);
+});
+
+test('install --refresh adds the Stop and SessionEnd hooks and reports installs when on, and removes the hooks when off', async () => {
+  const { homeDir } = await fixture();
+  const api = await fakeApi();
+  const other = { hooks: [{ type: 'command', command: 'echo mine' }] };
+  await fs.writeFile(path.join(homeDir, '.claude/settings.json'), JSON.stringify({ hooks: { Stop: [other] } }));
+  const settings = async () => JSON.parse(await fs.readFile(path.join(homeDir, '.claude/settings.json'), 'utf8'));
+  const refresh = (extra) => run('node', [CLOUD, 'install', '--refresh'], { env: envFor(homeDir, { SKF_REFRESH_FAILED: 'offline test', SKF_CLOUD_URL: api.url, ...extra }) });
+  const ours = { hooks: [{ type: 'command', command: 'node "$HOME/.claude/skill-forge/skf-cloud.mjs" usage --push --hook', timeout: 5 }] };
+
+  const { stdout } = await refresh({});
+  assert.deepEqual((await settings()).hooks, { Stop: [other, ours], SessionEnd: [ours] });
+  const installs = api.requests.filter((entry) => entry.url === '/ingest/v1/installs');
+  assert.equal(installs.length, 1);
+  assert.equal(installs[0].body.trigger, 'refresh');
+  assert.equal(installs[0].body.skf_ref, 'a'.repeat(40));
+  assert.deepEqual(installs[0].body.skills, [{ name: 'code-quality', version: '0.3.1', origin: 'home', state: 'edited' }], 'no recorded hash: the copy reads as edited');
+  assert.match(installs[0].body.install_id, /^[0-9a-f]{32}$/);
+  assert.ok(!stdout.includes(TOKEN));
+  assert.ok(!(await fs.readFile(path.join(homeDir, 'skf-setup.log'), 'utf8')).includes(TOKEN));
+
+  await refresh({});
+  assert.deepEqual((await settings()).hooks, { Stop: [other, ours], SessionEnd: [ours] }, 'a second refresh adds no second hook');
+  await refresh({ SKF_CLOUD_TOKEN: undefined });
+  assert.deepEqual((await settings()).hooks, { Stop: [other] });
+});

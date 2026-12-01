@@ -588,7 +588,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.10.1",
+      "version": "0.10.2",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -1212,7 +1212,7 @@
     {
       "type": "skill",
       "name": "skill-forge-import",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "scope": "custom",
       "path": "inventory/skills/skill-forge-import",
       "installable": true,

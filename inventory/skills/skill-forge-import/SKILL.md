@@ -6,13 +6,13 @@ description: >
   declare them per project instead of loading a plugin account-wide. Also finds skills a project
   needs in the inventory and the registry's trusted sources (discovery, called by
   claude-project-steward), checks imported skills for upstream updates, and says when a plugin is
-  safe to remove, and installs a skill from the SKF catalog (the registry's own and imported
-  skills) for one cloud thread only, without declaring it, for a one-off task. Activate when the
-  owner wants a plugin's skills, or any skill written by someone else, added to the registry or
-  updated, asks whether a plugin can go, or wants a skill for this thread only (a one-off task
-  outside the repo's work, such as competitor research). Not for
-  writing your own skill (skill-forge-authoring) or choosing a repo's skills from the inventory
-  alone (skill-forge-project).
+  safe to remove. Also does a session install: a skill from the SKF catalog (the registry's own
+  and imported skills) for one cloud session or thread only, not declared, for a one-off task.
+  Activate when the owner wants a plugin's skills, or any skill written by someone else, added to
+  the registry or updated, asks whether a plugin can go, or wants a session install (a skill for
+  this session or thread only, such as for competitor research). Not for writing your own skill
+  (skill-forge-authoring) or choosing a repo's skills from the inventory alone
+  (skill-forge-project).
 ---
 
 # Import third-party skills
@@ -167,14 +167,17 @@ Tell the owner a plugin can go only when both of these are true:
 List what leaves with the plugin and was not imported (connectors, commands, skills they
 skipped). Removing the plugin is the owner's step, in their account settings.
 
-## 9. This thread only (one-off tasks)
+## 9. Session install (one-off tasks)
 
-For a task outside the repo's own work, such as competitor research, install a skill from the
-**SKF catalog** into this thread without declaring it anywhere. The SKF catalog is every skill in
+Skill Forge installs a skill in two ways. A **declared install** comes from a repo's
+`skill-forge.json` (step 6) and reaches every thread of the Project. A **session install** puts a
+skill into this one cloud session or thread only and declares it nowhere. For a task outside the
+repo's own work, such as competitor research, do a session install of a skill from the **SKF
+catalog**. The SKF catalog is every skill in
 the registry (`registry.json`): Skill Forge's own skills and the third-party skills imported
-through steps 1 to 4. Nothing outside it is installed this way. Use it when the owner, or the note that started the thread,
-asks for a skill for this thread or this task only; the steward's task check (its section 6)
-also sends its "this task only" answers here. Asking is the prompt: never install a skill no one
+through steps 1 to 4. Nothing outside it gets a session install. Use it when the owner, or the note that started the
+thread, asks for a session install (or a skill for this thread or this task only); the steward's
+task check (its section 6) also sends its "this task only" answers here. Asking is the prompt: never install a skill no one
 asked for.
 
 **Cloud threads only.** Each Claude Project thread or cloud session has its own container, so
@@ -184,7 +187,7 @@ did not install alone. In a local session `~/.claude/skills/` is shared by every
 machine, so do not install: read the skill's `SKILL.md` and follow it.
 
 1. **Check the name.** It must be in the SKF catalog (`skf skill list --json`, or doctor's
-   `D-skill-suggest`), or in an open registry PR, which counts once it is reviewed. A skill
+   `D-skill-suggest`), or in an open registry PR that has an approving review (its branch). A skill
    outside the catalog, even from a `trustedSources` repository, is imported first (steps 1 to
    4, the owner's call); offer that and stop. If `~/.claude/skills/<name>` already exists,
    stop: it is installed or declared, so load it.
@@ -207,10 +210,11 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
    of the work so it is ready when needed. If the Skill tool still answers "Unknown skill",
    read `~/.claude/skills/<name>/SKILL.md` and follow it; the work is the same, only the
    thread's skill-use record misses it.
-4. **Report it** in one line: the skill, its version or commit, "this thread only, not
-   declared". If it proves useful beyond this task, offer to declare it (step 6).
+4. **Report it** in one line: the skill, its version or commit, "session install, not
+   declared". If it proves useful beyond this task, offer a declared install (step 6).
 5. **Remove it** only when the owner asks, or before the same thread moves on to work the skill
    should not steer: `rm -rf ~/.claude/skills/<name>` (the thread drops it after a moment, like
    an install). Otherwise leave it: the container goes when the thread does.
 
-A skill cannot be set before a thread starts: the thread's first step installs it, as above.
+A skill cannot be set before a thread starts: whoever starts it writes "session install:
+<skill>" in its first message, and the thread's first step installs it, as above.

@@ -521,13 +521,13 @@
     },
     "inventory/skills/landing-page": {
       "name": "landing-page",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-zIuRz8WnZ4NnZZnRIrnrkVznlXqitX0BHAaq/b5BtU0=",
+      "integrity": "sha256-/sfwBSusoxp5EfkEOAySHJLHwWfM0wnmZo8tD+YL7P4=",
       "files": {
-        "SKILL.md": "sha256-VZOFzcTrl+WuY8YGr8Sav9WAw0v07zf+5IXHkyirYdk="
+        "SKILL.md": "sha256-T/XubDpaKvW0C8s7zRjA0in8MrkxFsK1ceq4KOoGquc="
       }
     },
     "inventory/skills/llm-integration": {

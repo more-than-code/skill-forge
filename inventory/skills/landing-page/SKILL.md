@@ -4,9 +4,10 @@ description: >
   Create or refresh a product's public landing page (the Site) so it sells the
   product's business value, demonstrates rather than describes, stays true to the code
   that ships today, and belongs to the owner's family of sibling sites without copying
-  them. Covers inputs, the section order, the claims ledger, colour and contrast, gated
-  wording, Updated and Added dates from source history, a separate site repo with
-  previews, and visual checks before hand-off.
+  them. Covers inputs, ordering and weighting sections by the visitor's priorities, the
+  claims ledger, actions and icons, colour and contrast, gated wording, guides for people
+  and their AI agents (llms.txt, connect over MCP), Updated and Added dates from source
+  history, a separate site repo with previews, and visual checks before hand-off.
   Activate when building, redesigning or reviewing a landing or marketing page, or its
   comparison table.
 ---
@@ -25,13 +26,24 @@ tools vary per product; the doctrine and the checks below do not.
 3. **Don't overload.** A few key points, each about two lines plus a small visual. Cut
    repeated sections; put detail (full comparison tables, specs) lower down or behind an
    expander (`<details>`).
-4. **Section order.**
-   1. Value: what the team saves or wins, with simple diagrams.
-   2. See it in action: one end-to-end walkthrough.
-   3. Use cases: two or three short ones, limited to what ships today.
-   4. Components: what the product is made of.
-   5. Comparison: compact, with the full table behind an expander.
-   6. Call to action.
+4. **Order and weight by priority, not a template.** A stock section order turns the
+   page into a list of equal-weight sections and buries what matters. Instead:
+   - Rank the visitor's main paths (for example: try it, use it with your AI agent, see
+     how it works, compare) with the owner, and write the ranking in the spec.
+   - Order sections by meaning: introduce the product (value, overview or architecture)
+     before deeper sections that build on it, such as an agent guide.
+   - Key entry points sit at the top and link down: the top-ranked path gets a header
+     link and a secondary button beside the primary action in the hero, which jumps to
+     its section in its logical place. Do not move the section up to make it visible.
+   - Prominence follows rank: a highlight panel or a button for the top paths, plain
+     sections for the rest. Two sections of different importance never look the same.
+   - Safety and limits (what the product, or the agent using it, can and cannot do)
+     come before the feature list.
+   - No sidebar on a landing page; header anchors are enough.
+
+   A common starting point, to reorder by the ranking: value, see it in action, use
+   cases, components, comparison (compact, full table behind an expander), call to
+   action.
 5. **Siblings are references, not templates.** Learn principles from the owner's other
    product sites; keep this product's own logic, brand, colours and voice. Never mirror
    a sibling's layout or copy.
@@ -41,10 +53,19 @@ tools vary per product; the doctrine and the checks below do not.
 7. **Illustrative, never real.** Mocks are labelled "Illustrative interface" and use a
    made-up app and data. Real console screenshots leak customer, project and host names.
 8. **One place per action.** No duplicate navigation or calls to action on one screen:
-   - Header: section links plus a single persistent sign-in (if the product has one).
-   - Hero: one primary action that the header does not carry, plus at most one secondary
-     scroll link that the header also does not carry.
+   - Header: section links and other secondary links, plus a single persistent sign-in
+     (if the product has one).
+   - Hero: only the most important actions: one primary action that the header does not
+     carry, plus at most one secondary button, which may repeat the header link to the
+     top-ranked path (doctrine 4) and nothing else.
+   - Links that share a URL (Sign in and Get started going to the same page) keep one.
+     Pages without the primary action (privacy, terms, 404) keep the header's sign-in.
    - Closing band: may repeat the primary action; sign-in only as a small text link.
+   - One action style system: one primary button, the rest secondary buttons. No bare
+     text links mixed in among buttons.
+   - The header's source link points at the main product repo; the site's own repo goes
+     in the footer ("Site source"). An open-source section lists every product repo with
+     its licence.
 9. **No untrue legal claims.** No trademark, certification or compliance line without
    the registration or audit behind it.
 
@@ -116,7 +137,16 @@ the next round.
 ### Visuals and motion
 
 - One open-licence icon set across the owner's family of sites, inlined as SVG, with its
-  licence shipped in the site.
+  licence shipped in the site. Reuse the set the site already has; brand marks (GitHub
+  and the like) come separately from their owners' kits.
+- Icons only where they carry meaning, at card or item level. None on section headings,
+  internal header links or hero buttons; external links (GitHub) get their brand mark.
+  Never two levels of icons on one element.
+- Interactive diagrams (a hero flow, say): hover, tap or keyboard focus lifts one step,
+  in its own colour, and fades the rest; a fixed-height panel beside or under the
+  diagram explains that step in terms of real product behaviour, and its empty state is
+  a short hint, not repeated text. Keep that detail next to the diagram, not in the hero
+  text. CSS only, with a reduced-motion fallback.
 - Animation in CSS only, with a `prefers-reduced-motion` fallback. No client JavaScript
   unless the owner asks for it.
 - Reuse the product's design tokens; when the site palette changes, keep the product's
@@ -189,7 +219,32 @@ Show visitors how fresh the site and its contents are:
   the future, Added is later than Updated, or every item shares one date (a sign of a
   shallow clone or build-time dates).
 - Mirror the page's claims in `llms.txt` (or the site's equivalent) and keep it under
-  the same guards.
+  the same guards (section 5a).
+
+## 5a. Guides for people and their AI agents
+
+Every product site offers two ways in: one for the person reading, one for the agent
+they work with. Rank them with the other paths (doctrine 4); they usually sit right
+after the section on what the product or its agent can and cannot do.
+
+- **`llms.txt`** served at `/llms.txt`: what the product is and how to set it up, in
+  the same claims as the page. Make it visible to people: a section card with a
+  paste-ready prompt ("Read <site>/llms.txt and help me set up <Product>.") and a link,
+  plus a button and a footer link.
+- **Connect over MCP** (only if the product ships an MCP server): a second card with the
+  server URL, the transport (for example Streamable HTTP), how sign-in works (for
+  example OAuth, with any headless fallback) and a link to the full setup guide and
+  tool reference.
+- Keep the server URL and the prompt as constants shared by the page and its tests; a
+  test checks that the URL on the page equals the one in `llms.txt`.
+- Commands for one vendor's client or CLI go in `llms.txt` or the README, not on the
+  page, when the site's rules keep AI product names off it.
+- A static page with no JavaScript has no copy button: make the prompt and URL
+  selectable in one click (`user-select: all`) and let code blocks wrap, so a long
+  prompt is not cut off on a phone.
+- External links open in a new tab with a screen-reader note saying so.
+- Every line in both guides matches the shipped release, like any other claim. When
+  several threads edit `llms.txt`, coordinate through their branches.
 
 ## 6. Site repo and hosting
 
@@ -223,6 +278,10 @@ same settings under other names.
 - At phone width, `document.documentElement.scrollWidth` equals the viewport width:
   no horizontal scroll.
 - Check the header and hero together for duplicate actions (doctrine 8).
+- Check that each element's position and weight match its importance in the ranking
+  (doctrine 4): is the top path reachable from the first screen, and does nothing minor
+  look as prominent as it?
+- Check the copy against the released product, not the branch you are building on.
 - Remove CSS and components a restructure leaves unused.
 
 ## 8. Hand-off
@@ -234,12 +293,17 @@ review.
 
 ## Checklist
 
-- [ ] Value first; section order as in doctrine 4; each point has a visual
+- [ ] Value first; visitor paths ranked; position and weight match each element's
+      importance (doctrine 4); safety and limits before features; each point has a visual
 - [ ] Claims ledger complete; outcome claims have a dated owner source; planned items
       left out or owner-approved
 - [ ] Siblings used for principles only, viewed live or from the remote
 - [ ] Mocks labelled "Illustrative interface"; no real names
-- [ ] One place per action; no unbacked legal claims
+- [ ] One place per action; one primary button, the rest secondary; no unbacked legal
+      claims
+- [ ] Icons only at card or item level; brand marks on external links only
+- [ ] `llms.txt` visible to people with a paste-ready prompt; MCP connect card if the
+      product has a server; page and `llms.txt` URLs checked equal by a test
 - [ ] Palette with semantic status colours; WCAG AA in light and dark
 - [ ] Design skills loaded where they apply (tokens, brand palette, quiet UI for app-like pages)
 - [ ] Comparison rows are buyer questions, sourced and dated; full table behind an expander

@@ -643,7 +643,7 @@
     {
       "type": "skill",
       "name": "landing-page",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "scope": "custom",
       "path": "inventory/skills/landing-page",
       "installable": true,

@@ -239,8 +239,17 @@ test('landing-page skill carries the site doctrine and stays host-agnostic', asy
     'prefers-reduced-motion', '**CI checks, it never deploys:**', 'explicit yes', 'skipped is not passed', 'scrollWidth']) {
     assert.ok(skill.includes(marker), `landing-page lacks: ${marker}`);
   }
-  const order = ['Value:', 'See it in action:', 'Use cases:', 'Components:', 'Comparison:', 'Call to action.'].map((s) => skill.indexOf(s));
-  assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), 'section order');
+  // Sections follow the visitor's ranked paths, not a stock order (DD lt1e).
+  for (const marker of ['**Order and weight by priority, not a template.**', 'Rank the visitor\'s main paths',
+    'Safety and limits', 'position and weight match its importance', 'No sidebar on a landing page']) {
+    assert.ok(skill.includes(marker), `landing-page lacks: ${marker}`);
+  }
+  assert.doesNotMatch(skill, /\*\*Section order\.\*\*/, 'no fixed section order');
+  // Guides for people and their agents (DD lptr).
+  for (const marker of ['## 5a. Guides for people and their AI agents', '`/llms.txt`', 'Read <site>/llms.txt',
+    'Connect over MCP', 'equals the one in `llms.txt`', 'user-select: all']) {
+    assert.ok(skill.includes(marker), `landing-page lacks: ${marker}`);
+  }
   assert.match(skill, /Other hosts \(/, 'hosting must not be tied to one provider');
 });
 

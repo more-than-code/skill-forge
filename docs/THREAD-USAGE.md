@@ -1,5 +1,13 @@
 # Token usage for the Defect Drainer item a thread resolves
 
+> **Retired 2026-12-06** (spec [#109](https://github.com/more-than-code/skill-forge/issues/109), amendment 5). A
+> live probe in a Project thread showed that auto mode denies a Defect Drainer call a hook has changed, so this
+> transport cannot work in threads, and Joe then dropped task-level token usage ("token usage could be skipped
+> now"). Install and refresh no longer write the hook and remove one an older setup wrote; `usage --hook` answers
+> nothing and exits 0 until then; `usage --item`, `SKF_USAGE` and the `D-usage-hook-missing` / `D-usage-failed`
+> findings are gone. Defect Drainer keeps recording the skills used per task stage; SKF Cloud keeps its own usage
+> stats ([CLOUD-USAGE.md](CLOUD-USAGE.md)). The text below is the design as it was.
+
 Spec: [issue #79](https://github.com/more-than-code/skill-forge/issues/79), approved by Joe on 2026-11-30.
 Tracked as Skill Forge DD `9ro0`, with `lm4w` folded in. The Defect Drainer side is DD `dabg` (run records) and `87v3`
 (skills-used timeline). Status: built, **off by default** until DD's resolving tools accept the `usage` field.

@@ -147,6 +147,7 @@ test('usage --push sends turns, skill loads and boundaries once, with no content
   const body = request.body;
   assert.equal(body.session, '0b8e3f6a-1111-2222-3333-444455556666');
   assert.equal(body.harness, `skf@${'a'.repeat(40)}`);
+  assert.equal(body.agent, 'claude-code');
   assert.deepEqual(body.turns.map((turn) => turn.id), ['msg_1', 'msg_2', 'msg_3', 'msg_4', 'msg_5', 'msg_6', 'msg_s1']);
   const byId = Object.fromEntries(body.turns.map((turn) => [turn.id, turn]));
   assert.deepEqual(byId.msg_1, { id: 'msg_1', model: 'claude-opus-5-5', effort: 'high', sidechain: false, in: 2, out: 10, cache_w_5m: 0, cache_w_1h: 100, cache_r: 1000, at: at(1), repo: 'acme/app' });
@@ -156,8 +157,8 @@ test('usage --push sends turns, skill loads and boundaries once, with no content
   assert.equal(byId.msg_6.work_ref, undefined, 'after the resolving call the turn is outside the item');
   assert.equal(byId.msg_s1.sidechain, true);
   assert.deepEqual(body.skill_loads, [
-    { id: 'toolu_1', at: at(1), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: 4000 },
-    { id: 'toolu_6', at: at(7), skill: 'docx', origin: 'other' }
+    { id: 'toolu_1', at: at(1), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: 4000, source: 'declared', sidechain: false },
+    { id: 'toolu_6', at: at(7), skill: 'docx', origin: 'other', source: 'external', sidechain: false }
   ]);
   assert.deepEqual(body.boundaries.map((entry) => [entry.id, entry.kind]), [['u0', 'ask'], ['c1', 'compact']], 'tool results, meta lines and the compact summary are not asks');
   assert.ok(!JSON.stringify(body).includes(SECRET));
@@ -447,4 +448,78 @@ test('a proxy that refuses the host is logged as blocked, and doctor says to all
   assert.deepEqual((await readLog(homeDir)).map((entry) => [entry.kind, entry.reason, entry.status]), [['blocked', 'the network refused the host (403)', 403]]);
   const report = JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: envFor(homeDir, extra) })).stdout);
   assert.ok(report.findings.some((entry) => entry.id === 'D-usage-push-blocked'));
+});
+
+// Spec issue #105: agent, load source, sidechain and compaction trigger.
+const dryRun = async (homeDir, transcript) => JSON.parse((await run('node', [CLOUD, 'usage', '--push', '--dry-run', '--transcript', transcript], { env: envFor(homeDir) })).stdout).batches;
+
+test('usage --push --dry-run: every batch head names the agent', async () => {
+  const { homeDir, transcript } = await fixture();
+  const batches = await dryRun(homeDir, transcript);
+  assert.ok(batches.length > 0);
+  assert.ok(batches.every((body) => body.agent === 'claude-code' && body.v === 1));
+});
+
+/** A transcript that loads one skill, installed under ~/.claude/skills/<name> with no declaration. */
+async function loadOnly(name, marker) {
+  const { homeDir, transcript } = await fixture();
+  const dir = path.join(homeDir, '.claude/skills', name);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, 'SKILL.md'), 'y'.repeat(900));
+  if (marker) await marker(path.join(dir, '.skf-session-install'));
+  await fs.writeFile(transcript, `${[ask(0, 'u0'), ...call('msg_1', 1, 10, [tool('toolu_1', 'Skill', { skill: name })])].map((record) => JSON.stringify(record)).join('\n')}\n`);
+  const [body] = await dryRun(homeDir, transcript);
+  return body.skill_loads.find((load) => load.id === 'toolu_1');
+}
+
+test('a load is declared, a session install (marker) or external', async () => {
+  assert.deepEqual(await loadOnly('competitor-research', (file) => fs.writeFile(file, JSON.stringify({ version: '0.2.1', ref: 'b'.repeat(40), at: at(0) }))),
+    { id: 'toolu_1', at: at(1), skill: 'competitor-research', origin: 'registry', version: '0.2.1', load_bytes: 900, source: 'session', sidechain: false });
+  assert.deepEqual(await loadOnly('my-account-skill'),
+    { id: 'toolu_1', at: at(1), skill: 'my-account-skill', origin: 'account', load_bytes: 900, source: 'external', sidechain: false });
+});
+
+test('a bad marker never breaks a push: no version, or external when it is not a regular file', async () => {
+  const session = { origin: 'registry', load_bytes: 900, source: 'session' };
+  const pick = (load) => ({ origin: load.origin, version: load.version, load_bytes: load.load_bytes, source: load.source });
+  assert.deepEqual(pick(await loadOnly('big', (file) => fs.writeFile(file, JSON.stringify({ version: '1.0.0', pad: 'z'.repeat(2000) })))), { ...session, version: undefined });
+  assert.deepEqual(pick(await loadOnly('notjson', (file) => fs.writeFile(file, '{nope'))), { ...session, version: undefined });
+  assert.deepEqual(pick(await loadOnly('badversion', (file) => fs.writeFile(file, JSON.stringify({ version: '1.0.0; rm -rf /' })))), { ...session, version: undefined });
+  assert.deepEqual(pick(await loadOnly('empty', (file) => fs.writeFile(file, ''))), { ...session, version: undefined });
+  const linked = await loadOnly('linked', async (file) => {
+    await fs.writeFile(`${file}.real`, JSON.stringify({ version: '1.0.0' }));
+    await fs.symlink(`${file}.real`, file);
+  });
+  assert.deepEqual(pick(linked), { origin: 'account', version: undefined, load_bytes: 900, source: 'external' });
+  const folder = await loadOnly('folder', (file) => fs.mkdir(file));
+  assert.equal(folder.source, 'external');
+});
+
+test('a Skill call in a subagent transcript is sent with sidechain: true', async () => {
+  const { homeDir, transcript } = await fixture();
+  const side = path.join(path.dirname(transcript), path.basename(transcript, '.jsonl'), 'subagents', 'agent-2.jsonl');
+  await fs.writeFile(side, `${call('msg_s2', 4, 3, [tool('toolu_s2', 'Skill', { skill: 'code-quality' })]).map((record) => JSON.stringify({ ...record, isSidechain: true })).join('\n')}\n`);
+  const [body] = await dryRun(homeDir, transcript);
+  const load = body.skill_loads.find((entry) => entry.id === 'toolu_s2');
+  assert.equal(load.sidechain, true);
+  assert.equal(load.source, 'declared');
+  assert.equal(body.skill_loads.find((entry) => entry.id === 'toolu_1').sidechain, false);
+});
+
+test('a compact boundary carries its trigger when the transcript gives one, and none otherwise', async () => {
+  const { homeDir, transcript } = await fixture();
+  const lines = [
+    ask(0, 'u0'),
+    { type: 'system', subtype: 'compact_boundary', uuid: 'cm', timestamp: at(1), content: SECRET, compactMetadata: { trigger: 'manual', preTokens: 9 } },
+    { type: 'system', subtype: 'compact_boundary', uuid: 'ca', timestamp: at(2), compactMetadata: { trigger: 'auto' } },
+    { type: 'system', subtype: 'compact_boundary', uuid: 'cs', timestamp: at(3), compact_metadata: { trigger: 'manual' } },
+    { type: 'system', subtype: 'compact_boundary', uuid: 'cx', timestamp: at(4), compactMetadata: { trigger: 'other' } },
+    { type: 'system', subtype: 'compact_boundary', uuid: 'cn', timestamp: at(5) }
+  ];
+  await fs.writeFile(transcript, `${lines.map((record) => JSON.stringify(record)).join('\n')}\n`);
+  const [body] = await dryRun(homeDir, transcript);
+  assert.deepEqual(body.boundaries.map(({ id, kind, trigger }) => [id, kind, trigger]), [
+    ['u0', 'ask', undefined], ['cm', 'compact', 'manual'], ['ca', 'compact', 'auto'], ['cs', 'compact', 'manual'], ['cx', 'compact', undefined], ['cn', 'compact', undefined]
+  ]);
+  assert.ok(!JSON.stringify(body).includes(SECRET));
 });

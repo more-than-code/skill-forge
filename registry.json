@@ -1212,7 +1212,7 @@
     {
       "type": "skill",
       "name": "skill-forge-import",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "scope": "custom",
       "path": "inventory/skills/skill-forge-import",
       "installable": true,
@@ -1329,7 +1329,7 @@
     {
       "type": "agents",
       "name": "agents-core",
-      "version": "0.1.16",
+      "version": "0.1.17",
       "scope": "source",
       "path": "inventory/agents/core.md",
       "installable": false,
@@ -1338,7 +1338,7 @@
     {
       "type": "agents",
       "name": "codex-agents",
-      "version": "0.1.16",
+      "version": "0.1.17",
       "scope": "codex",
       "path": "inventory/agents/codex/AGENTS.md",
       "installable": false,
@@ -1351,7 +1351,7 @@
     {
       "type": "agents",
       "name": "copilot-cli-agents",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "scope": "copilot-cli",
       "path": "inventory/agents/copilot-cli/agents.instructions.md",
       "installable": false,
@@ -1364,7 +1364,7 @@
     {
       "type": "agents",
       "name": "claude-code-agents",
-      "version": "0.1.18",
+      "version": "0.1.19",
       "scope": "claude-code",
       "path": "inventory/agents/claude-code/CLAUDE.md",
       "installable": false,
@@ -1377,7 +1377,7 @@
     {
       "type": "agents",
       "name": "grok-agents",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "scope": "grok",
       "path": "inventory/agents/grok/AGENTS.md",
       "installable": false,
@@ -1391,7 +1391,7 @@
   "instructionVariants": [
     {
       "name": "full",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "description": "Today's full process instructions (core.md) for AGENTS.md, plus the Claude Code overlay for CLAUDE.md; delivered per project by skf sync.",
       "core": "inventory/agents/core.md",
       "claude": "inventory/agents/claude-code/CLAUDE.md",
@@ -1402,7 +1402,7 @@
     },
     {
       "name": "cloud",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "description": "Compact workflow rules (tiers, gates, independent review, git, security, docs-with-code) for repos worked by cloud sessions and Claude Project threads; no local-only facilities. Needs the claude-code shim.",
       "core": "inventory/agents/variants/cloud/core.md",
       "claude": "inventory/agents/variants/cloud/CLAUDE.md",

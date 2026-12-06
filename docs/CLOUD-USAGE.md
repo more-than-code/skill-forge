@@ -53,8 +53,19 @@ only whether it is present and well formed. It can only add records to its own e
 | Record | Fields | From |
 |---|---|---|
 | Turn | `id` (message id), `at`, `model`, `effort`, `sidechain`, tokens by type, `repo`, `work_ref`, `stage` | Assistant lines, de-duplicated by message id. `repo` is the GitHub `owner/name` of the line's working directory's clone. `work_ref` (`dd:<item>`) and `stage` only inside a DD claim (claim to resolving call); stage is the latest `report_progress` mark, else `diagnose` |
-| Skill load | `id` (tool_use id), `at` (the loading turn), `skill`, `origin`, `version`, `load_bytes` | `Skill` calls. Plugin prefixes are dropped. `registry` with its version when Skill Forge installed it, `account` when another copy is under `~/.claude/skills`, else `other`. `load_bytes` is the installed `SKILL.md` size |
-| Boundary | `id` (line uuid), `at`, `kind` | `ask`: a user line that is not meta, a tool result or a compaction summary (in a Project thread, every wake). `compact`: a `compact_boundary` system line. `end`: `SessionEnd` |
+| Head (each body) | `v`, `session`, `agent`, `harness` | `agent` is `claude-code`: this script reads Claude Code transcripts only. `harness` is `skf@<ref>` from `state.json` |
+| Skill load | `id` (tool_use id), `at` (the loading turn), `skill`, `origin`, `version`, `load_bytes`, `source`, `sidechain` | `Skill` calls. Plugin prefixes are dropped. `registry` with its version when Skill Forge installed it, `account` when another copy is under `~/.claude/skills`, else `other`. `load_bytes` is the installed `SKILL.md` size. `source`, first match wins: `declared` when `state.json` `skillSources` names the skill and its copy is installed; `session` when its folder holds a session-install marker (below), sent with `origin: registry` and the marker's version; else `external`. `sidechain` is `true` for a load read from a `subagents/` transcript |
+| Boundary | `id` (line uuid), `at`, `kind`, `trigger` | `ask`: a user line that is not meta, a tool result or a compaction summary (in a Project thread, every wake). `compact`: a `compact_boundary` system line, with `trigger` (`manual` or `auto`) from its `compactMetadata.trigger` when the line gives one. `end`: `SessionEnd` |
+
+**Session-install marker.** A session install (`skill-forge-import` section 9) writes
+`~/.claude/skills/<name>/.skf-session-install`, `{"version", "ref", "at"}`. The push reads it only as a regular file
+of at most 1 KiB and takes only `version`, and only when it is a well-formed version; a marker it cannot use sends the
+load as `session` with no version, and a marker that is not a regular file (a symlink, a folder) is ignored. A session
+install made before the marker existed is sent as `external`. Removing the skill's folder removes the marker.
+
+SKF Cloud measures a skill from its load to the end of the session, a manual compaction, or the next load of the same
+skill (skill-forge-platform issue #31). `ask` boundaries and automatic compactions are still sent but no longer end
+a skill's window there.
 
 Never sent: prompt, response or tool text, file paths, the working directory itself.
 
@@ -93,11 +104,11 @@ Reads use `SKF_CLOUD_URL`. The ingest token is never used to read, so a leaked i
 ingest token, the read token is read from the process environment only, never written, printed or logged. Reads write
 nothing: no cursor, state or `usage.log` line.
 
-- `usage --cloud [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--sort loads|usd|work|context|reach] [--json]`
+- `usage --cloud [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json]`
   prints the per-skill table from `GET /v1/skills`: a headline (sessions, tokens, USD), then per skill its loads,
   sessions, environments and repos it is installed in, work tokens, estimated context tokens and USD. The last row,
   `(no skill)`, is the turns outside every skill's window. Default: the last 7 days.
-- `usage --cloud --gaps [--from <date>] [--to <date>] [--json]` prints `GET /v1/skills/gaps`: skills installed but
+- `usage --cloud --gaps [--from <date>] [--to <date>] [--agent <name>] [--json]` prints `GET /v1/skills/gaps`: skills installed but
   never loaded, installed but behind, and loaded but not installed. Default: the last 30 days. The steward's skill gap
   report reads its `--json` form as "real use" evidence.
 

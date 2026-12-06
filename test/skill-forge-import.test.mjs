@@ -165,3 +165,31 @@ test('a conflict with a Skill Forge edit, a missing NOTICE entry and a frontmatt
   assert.match(notes, /NOTICE has no entry naming `one`/);
   assert.match(notes, /frontmatter now has a `version` line/);
 });
+
+// Section 9's install snippet, run against a local stand-in for the registry repo (spec issue #105): it copies the
+// skill and writes the session-install marker the usage hook reads.
+test('session install snippet copies the skill and writes the marker with the registry version', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'inventory', 'skills', 'skill-forge-import', 'SKILL.md'), 'utf8');
+  const section = text.slice(text.indexOf('## 9.'));
+  const snippet = /```bash\n([\s\S]*?)```/.exec(section)[1].replace(/^ {3}/gm, '');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skf-reg-'));
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'uploadpack.allowFilter', 'true');
+  write(repo, 'registry.json', JSON.stringify({ skills: [{ name: 'other', version: '9.9.9' }, { name: 'probe', version: '0.4.2' }] }));
+  write(repo, 'inventory/skills/probe/SKILL.md', SKILL_V1);
+  const sha = commit(repo, 'probe');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'skf-home-'));
+  fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
+  const script = snippet.replace('name=<skill>', 'name=probe').replace('https://github.com/more-than-code/skill-forge', `file://${repo}`);
+  assert.notEqual(script, snippet);
+  const out = execFileSync('bash', ['-c', script], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
+  assert.match(out, /installed probe @/);
+  const dest = path.join(home, '.claude', 'skills', 'probe');
+  assert.equal(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8'), SKILL_V1);
+  const marker = JSON.parse(fs.readFileSync(path.join(dest, '.skf-session-install'), 'utf8'));
+  assert.deepEqual({ version: marker.version, ref: marker.ref }, { version: '0.4.2', ref: sha });
+  assert.ok(!Number.isNaN(Date.parse(marker.at)));
+  assert.ok(fs.statSync(path.join(dest, '.skf-session-install')).size <= 1024);
+  fs.rmSync(repo, { recursive: true, force: true });
+  fs.rmSync(home, { recursive: true, force: true });
+});

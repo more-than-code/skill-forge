@@ -1298,15 +1298,16 @@
     },
     {
       "type": "skill",
-      "name": "product-gap-review",
+      "name": "product-completeness",
       "version": "0.1.0",
       "scope": "custom",
-      "path": "inventory/skills/product-gap-review",
+      "path": "inventory/skills/product-completeness",
       "installable": true,
       "tags": [
         "review",
         "ux",
-        "product"
+        "product",
+        "design"
       ]
     }
   ],

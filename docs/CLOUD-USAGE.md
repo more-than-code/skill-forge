@@ -40,8 +40,13 @@ only whether it is present and well formed. It can only add records to its own e
 - **Install state:** after `install` (`trigger: setup`) and each `install --refresh` (`trigger: refresh`), one
   `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `repo`
   with `declared_by` as the clone's GitHub `owner/name`), and state (`current`, `edited` when its files differ from what
-  was installed, `missing`). After a refresh the report runs detached (`usage --report-installs refresh`), so a slow
-  API never delays a thread's start. A failure is logged and never fails the install.
+  was installed, `missing`). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
+  left (one request, 5 s cap), else it runs detached (`usage --report-installs refresh`). A failure is logged and never
+  fails the install.
+- **Failures reach the thread** (spec issue #107): when the thread-start report fails, or only one of the two variables
+  is set (or the token or URL is malformed), the thread-start context gets a `Usage:` line with the reason and the fix,
+  and the agent tells the user in its first reply ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)). A push that starts
+  failing later in the thread is reported by doctor only.
 
 ## Records (metadata only)
 
@@ -64,6 +69,10 @@ Never sent: prompt, response or tool text, file paths, the working directory its
 
 Failures go to `~/.claude/skill-forge/usage.log` as one JSON line with `sink: "cloud"` (time, kind, reason, HTTP
 status), capped at 256 KB. `D-usage-failed` (the DD hook) ignores these lines.
+
+A host added to Allowed domains while a container runs reaches the session proxy at once but resolves directly only
+in containers started after the change, so `D-usage-push-blocked` and the thread-start `Usage:` line also say it
+works from the next new thread.
 
 ## Commands
 

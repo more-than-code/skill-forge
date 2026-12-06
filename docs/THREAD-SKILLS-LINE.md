@@ -62,6 +62,14 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      the user says yes. A declared name the registry no longer has (the stub deleted) gets the
      same offer. Once per thread, until the declaration changes; cloud threads only.
      (Issue #74, approved by Joe 2026-11-30.)
+   - `Usage: <reason>. <fix>` when usage cannot reach SKF Cloud (spec issue #107, approved by
+     Joe 2026-12-06): one of `SKF_CLOUD_URL` / `SKF_CLOUD_TOKEN` set without the other or
+     malformed (`not sent to SKF Cloud`), or the thread-start install report failed (`not
+     reaching SKF Cloud`: host not allowed, token refused, or another failure). This is the one
+     exception to "no network": the report is awaited, one request with a 5 s cap, only while at
+     least 10 s of the hook's 30 s budget are left; otherwise it runs detached and no line is
+     added. The closing instruction then also asks the agent to tell the user in one sentence,
+     with the fix. Nothing is stored in `state.json`.
    - A closing instruction to the agent: "If a Declared but not installed or Not updated line
      is present, tell the user in your first reply which skills are missing or could not be
      updated, and why. Otherwise do

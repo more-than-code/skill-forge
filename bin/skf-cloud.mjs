@@ -768,6 +768,9 @@ async function runTopUp(args) {
 const REFRESH_DEADLINE_MS = Number(process.env.SKF_DEADLINE_MS) || 10000;
 const REFRESH_GIT_TIMEOUT_MS = 5000;
 const REFRESH_HOOK_TIMEOUT_S = 30;
+// The thread-start install report is awaited only while at least this much of the hook's budget is left.
+const CLOUD_WAIT_SPARE_S = 10;
+const awaitInstallReport = (elapsedMs) => elapsedMs <= (REFRESH_HOOK_TIMEOUT_S - CLOUD_WAIT_SPARE_S) * 1000;
 // What the hook entry is recognised by, in this and later releases: a `node -e` program that runs `install --refresh`.
 const isRefreshHook = (command) => typeof command === 'string' && command.startsWith("node -e '") && command.includes('`install`,`--refresh`');
 // Values baked into the hook text: no quote, $, backtick or space, so the single-quoted program stays intact.
@@ -936,10 +939,12 @@ async function runRefresh(args) {
   const log = (line) => lines.push(line);
   const at = new Date().toISOString();
   log(`skf-cloud install --refresh ${at}`);
+  const started = Date.now();
   const previous = readState();
   let refresh;
   let notice = null;
   let reload = false;
+  let cloud = null;
   const bootstrapFailed = String(process.env.SKF_REFRESH_FAILED ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const release = previous?.ref ? takeRefreshLock() : null;
   if (!previous?.ref) {
@@ -992,8 +997,19 @@ async function runRefresh(args) {
     // Existing Projects get (or lose) the usage hook from main's script, with no rebuild.
     syncUsageHook(readState() ?? previous, log);
     syncCloudHooks(log);
-    // Detached, so a slow or hanging API never delays the thread's start; failures go to usage.log.
-    if (cloudConfig().url) {
+    // Awaited while the hook has time to spare, so a failure reaches the agent (spec #107); otherwise detached, so a
+    // slow refresh is never pushed past the hook's budget. Failures go to usage.log either way.
+    const config = cloudConfig();
+    if (config.off) cloud = { ok: false, kind: 'off', reason: config.off };
+    else if (config.url && awaitInstallReport(Date.now() - started)) {
+      try {
+        cloud = await reportInstalls('refresh', log);
+      } catch (error) {
+        log(`FAILED sending the install state to SKF Cloud: ${error.message}`);
+        logCloud('failed', error.message || String(error));
+        cloud = { ok: false, kind: 'failed', reason: String(error.message || error).slice(0, 120) };
+      }
+    } else if (config.url) {
       try {
         const { spawn } = await import('node:child_process');
         spawn(process.execPath, [process.argv[1], 'usage', '--report-installs', 'refresh'], { detached: true, stdio: 'ignore' }).unref();
@@ -1012,7 +1028,7 @@ async function runRefresh(args) {
     // A systemMessage never reaches a Project thread's user or agent; additionalContext reaches the agent.
     let context = null;
     try {
-      context = skillsContext();
+      context = skillsContext(undefined, claudeDir(), cloud);
     } catch {
       // Best effort: the hook output stays as it was without it.
     }
@@ -1023,6 +1039,26 @@ async function runRefresh(args) {
 }
 
 const SNAPSHOT_STALE_DAYS = 7;
+
+/** The thread-start `Usage:` line for a failed install report or half-set settings (spec #107). */
+function usageLine({ kind, reason }) {
+  const why = String(reason ?? 'unknown').replace(/\s+/g, ' ').slice(0, 200);
+  if (kind === 'off') {
+    return `Usage: not sent to SKF Cloud: ${why}. The fix is in the environment's settings: set SKF_CLOUD_URL and SKF_CLOUD_TOKEN (an ingest token from the Console); the user pastes the token there, never into a chat.`;
+  }
+  let host = 'the SKF Cloud ingest host';
+  try {
+    host = new URL(cloudConfig().url).host;
+  } catch {
+    // Keep the generic name.
+  }
+  const fix = kind === 'blocked'
+    ? `Add ${host} under Allowed domains in the environment's Network access settings; if it was added after this thread started, it works from the next new thread.`
+    : kind === 'rejected'
+      ? 'The server refused the token: create a new ingest token in the Console and the user pastes it into the environment\'s settings, never into a chat.'
+      : 'Records wait in the transcript and go with the next push; if it keeps failing, run the claude-project-steward check.';
+  return `Usage: not reaching SKF Cloud (${why}). ${fix}`;
+}
 
 /** A SKILL.md's frontmatter description on one line (plain, quoted, or a folded `>` / `|` block); '' if none. */
 function skillDescription(file) {
@@ -1058,7 +1094,7 @@ function snapshotAgeDays(now = Date.now()) {
  * the declared skills that are missing or could not be updated. Names only what repos or the environment declare,
  * never a suggestion. Null without a recorded install.
  */
-function skillsContext(reposDirFlag = undefined, root = claudeDir()) {
+function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = null) {
   const state = readState(root);
   if (!state?.ref) return null;
   const reposDir = reposDirOf(state, reposDirFlag);
@@ -1131,10 +1167,13 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir()) {
     lines.push(`Snapshot: ${failedRefresh ? `this thread could not catch up from the setup snapshot${age}` : `the setup snapshot is ${days} days old, so every thread repeats the catch-up to main`}. Ask the user to save the setup script once unchanged (Project settings, Environment), which rebuilds the snapshot.`);
   }
   if (retired.length > 0) lines.push(`Retired: ${retired.join('; ')}`);
+  const usage = cloud && cloud.ok === false ? usageLine(cloud) : null;
+  if (usage) lines.push(usage);
   const asks = [];
   if (problems) asks.push(`tell the user in one or two sentences which declared skills are missing or could not be updated, and why${failedRefresh || caughtUp ? ', and pass on the Snapshot request' : ''}`);
   else if (caughtUp) asks.push('pass on the Snapshot request to the user in one sentence');
   if (retired.length > 0) asks.push('tell the user which declared skills are retired and what replaces them');
+  if (usage) asks.push('tell the user in one sentence that this thread\'s skill usage is not reaching SKF Cloud, and the fix the Usage line names');
   if (asks.length === 0) {
     lines.push('Every declared skill is installed: do not list or report installed skills.');
   } else {
@@ -3787,7 +3826,8 @@ async function runCloudPush(args) {
   const transcript = option('--transcript') ?? (dryRun ? newestTranscript() : undefined);
   if (!config.url && !dryRun) return;
   if (!transcript) {
-    if (dryRun) process.stderr.write('skf-cloud usage --push: no transcript found under ~/.claude/projects\n');
+    process.stderr.write(dryRun ? 'skf-cloud usage --push: no transcript found under ~/.claude/projects\n'
+      : 'skf-cloud usage --push: sent nothing: give --transcript <session .jsonl> (or --dry-run to preview the newest session)\n');
     return;
   }
   const file = path.resolve(transcript);
@@ -3852,11 +3892,14 @@ async function runCloudPushHook() {
   }
 }
 
-/** After install or refresh: the environment's installed skills, once. A failure is logged, never fatal. */
+/**
+ * After install or refresh: the environment's installed skills, once. A failure is logged, never fatal. Returns
+ * { ok: true }, { ok: false, kind, reason } or null when nothing was sent (sink off, no install recorded).
+ */
 async function reportInstalls(trigger, log) {
   const config = cloudConfig();
   const state = readState();
-  if (!config.url || !state?.ref) return;
+  if (!config.url || !state?.ref) return null;
   const failed = state.failed ?? [];
   const slugs = new Map(findRepos(state.reposDir ?? DEFAULT_REPOS_DIR).map((repo) => [repo.name, githubSlugOf(repo.dir)]));
   const skills = Object.entries(state.skillSources).filter(([name]) => isSafeName(name)).map(([name, source]) => {
@@ -3878,11 +3921,13 @@ async function reportInstalls(trigger, log) {
     v: 1, install_id: crypto.randomBytes(16).toString('hex'), at: new Date().toISOString(),
     ...(/^[0-9a-f]{40}$/.test(state.ref) ? { skf_ref: state.ref } : {}), trigger, skills
   });
-  if (sent.ok) log(`install state -> SKF Cloud (${skills.length} skill(s))`);
-  else {
-    log(`FAILED sending the install state to SKF Cloud: ${sent.reason}`);
-    logCloud(sent.kind, sent.reason, sent.status);
+  if (sent.ok) {
+    log(`install state -> SKF Cloud (${skills.length} skill(s))`);
+    return { ok: true };
   }
+  log(`FAILED sending the install state to SKF Cloud: ${sent.reason}`);
+  logCloud(sent.kind, sent.reason, sent.status);
+  return { ok: false, kind: sent.kind, reason: sent.reason };
 }
 
 /** Doctor: a malformed or half-set cloud configuration, and the last push failure since the last success. */
@@ -3900,7 +3945,7 @@ function checkCloud(findings) {
   const evidence = `${lines.length} SKF Cloud push failure(s) since the last success; last at ${quote(String(last.at))}: ${quote(String(last.reason ?? 'unknown'))}`;
   if (last.kind === 'blocked') {
     findings.push(finding('D-usage-push-blocked', 'note', 'owner-paste', evidence,
-      `Add ${quote(new URL(config.url).host)} under Allowed domains in the environment's Network access settings. Records wait in the transcript and go with the next push.`));
+      `Add ${quote(new URL(config.url).host)} under Allowed domains in the environment's Network access settings; if it was added after this thread's container started, it works from the next new thread. Records wait in the transcript and go with the next push.`));
   } else if (last.kind === 'rejected') {
     findings.push(finding('D-usage-token-rejected', 'note', 'owner-paste', evidence,
       'The token is revoked, expired, for another host or not an ingest token. Create a new ingest token in the Console and paste it into the environment\'s settings yourself.'));
@@ -4047,7 +4092,7 @@ async function runCloudRead(args) {
 
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { bootstrapCommand, buildUsage, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
+export { awaitInstallReport, bootstrapCommand, buildUsage, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {

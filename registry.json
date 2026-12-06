@@ -1295,6 +1295,19 @@
         "sessions",
         "roles"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "product-gap-review",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/product-gap-review",
+      "installable": true,
+      "tags": [
+        "review",
+        "ux",
+        "product"
+      ]
     }
   ],
   "managedAgents": [

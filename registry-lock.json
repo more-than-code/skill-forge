@@ -671,6 +671,17 @@
         "SKILL.md": "sha256-NBY8y/HLXTGmRsGegJnc6o1kgwNJ/v4tUXkVAw02NCA="
       }
     },
+    "inventory/skills/product-gap-review": {
+      "name": "product-gap-review",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-3tDHHcjXvcXcgC9frrkMpdrgE77awvIf2ix0d2R5IpM=",
+      "files": {
+        "SKILL.md": "sha256-6VMlm2CCwY+tsc1YLBA25D6YxjqgBeLC+uMOkoW2Qas="
+      }
+    },
     "inventory/skills/product-parity": {
       "name": "product-parity",
       "version": "0.14.2",

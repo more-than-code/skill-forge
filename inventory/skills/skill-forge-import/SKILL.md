@@ -203,9 +203,18 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
      && git -C "$tmp" sparse-checkout set "inventory/skills/$name" \
      && test -f "$tmp/inventory/skills/$name/SKILL.md" && test ! -e "$dest" \
      && cp -R "$tmp/inventory/skills/$name" "$dest" \
+     && node -e 'const fs = require("fs"); const [reg, name, ref, out] = process.argv.slice(1); let version;
+         try { version = JSON.parse(fs.readFileSync(reg, "utf8")).skills.find((s) => s.name === name).version; } catch {}
+         fs.writeFileSync(out, JSON.stringify({ ...(version ? { version } : {}), ref, at: new Date().toISOString() }) + "\n");' \
+         "$tmp/registry.json" "$name" "$(git -C "$tmp" rev-parse HEAD)" "$dest/.skf-session-install" \
      && echo "installed $name @ $(git -C "$tmp" rev-parse --short HEAD)"
    rm -rf "$tmp"
    ```
+
+   The last step writes a marker, `~/.claude/skills/<name>/.skf-session-install` (the version
+   from the clone's `registry.json`, the commit and the time). The usage hook reads it to send
+   this skill's loads to SKF Cloud as a session install with its version; without it they count
+   as External. Removing the skill removes the marker.
 
 3. **Load it** with the Skill tool. The thread picks up a new skill folder by itself, but not at
    once: tested 2026-12-01, it took from a few seconds to about 90 seconds. Install at the start

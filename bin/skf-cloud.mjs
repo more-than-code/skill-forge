@@ -3616,25 +3616,49 @@ function githubSlugOf(dir) {
   return match ? `${match[1]}/${match[2]}` : null;
 }
 
-/** A skill's installed SKILL.md and where it came from: registry (ours), account, or other. */
-function skillOrigin(name, versions, cwd) {
+/**
+ * A session install's marker, ~/.claude/skills/<name>/.skf-session-install (skill-forge-import section 9): null
+ * when it is not a regular file, else its version when that is a well-formed one. Nothing else in it is read.
+ */
+function sessionInstallOf(name) {
+  const file = path.join(claudeDir(), 'skills', name, '.skf-session-install');
+  const stat = lstatOf(file);
+  if (!stat?.isFile()) return null;
+  if (stat.size > 1024) return {};
+  try {
+    const version = JSON.parse(fs.readFileSync(file, 'utf8'))?.version;
+    return SEMVER.test(String(version)) ? { version } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A skill's installed SKILL.md, where it came from (origin: registry (ours), account, or other) and how it got
+ * there (source: declared by a repo or the environment, a session install, or external to Skill Forge).
+ */
+function skillOrigin(name, versions, cwd, skillSources = {}) {
   const own = path.join(claudeDir(), 'skills', name, 'SKILL.md');
   const version = versions[`skill:${name}`];
   const size = (file) => {
     const stat = lstatOf(file);
     return stat?.isFile() ? stat.size : null;
   };
-  if (typeof version === 'string' && size(own) !== null) return { origin: 'registry', version, load_bytes: size(own) };
-  if (size(own) !== null) return { origin: 'account', load_bytes: size(own) };
+  const ownSize = size(own);
+  const declared = Object.hasOwn(skillSources, name) && ownSize !== null;
+  if (typeof version === 'string' && ownSize !== null) return { origin: 'registry', version, load_bytes: ownSize, source: declared ? 'declared' : 'external' };
+  const session = ownSize !== null && !declared ? sessionInstallOf(name) : null;
+  if (session) return { origin: 'registry', ...session, load_bytes: ownSize, source: 'session' };
+  if (ownSize !== null) return { origin: 'account', load_bytes: ownSize, source: declared ? 'declared' : 'external' };
   const local = cwd ? size(path.join(repoRootOf(cwd), '.claude', 'skills', name, 'SKILL.md')) : null;
-  return { origin: 'other', ...(local !== null ? { load_bytes: local } : {}) };
+  return { origin: 'other', ...(local !== null ? { load_bytes: local } : {}), source: 'external' };
 }
 
 /**
  * The records to send from one session's transcript: lines from `from` on (the cursor), and its subagents'.
  * DD claims and stage marks are read from the whole transcript, so a turn inside a claim gets work_ref and stage.
  */
-function cloudRecords({ transcript, cursor = {}, versions = {}, now = Date.now(), end = null }) {
+function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {}, now = Date.now(), end = null }) {
   const lines = readTranscriptLines(transcript);
   const from = Number.isInteger(cursor[transcript]) && cursor[transcript] <= lines.length ? cursor[transcript] : 0;
   const records = lines.map(parseLine);
@@ -3669,18 +3693,18 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, now = Date.now()
       out.turns.push({ ...rest, at: new Date(at).toISOString(), ...(repo ? { repo } : {}), ...workAt(at) });
     }
   };
-  const addLoads = (newRecords) => {
+  const addLoads = (newRecords, sidechain) => {
     for (const call of toolCallsOf(newRecords)) {
       if (call.name !== 'Skill' || typeof call.input.skill !== 'string' || !fresh(call.at)) continue;
       const name = call.input.skill.split(':').at(-1);
       if (!isSafeName(name) || typeof call.id !== 'string') continue;
       const cwd = newRecords.find((record) => Array.isArray(record?.message?.content) && record.message.content.some((block) => block?.id === call.id))?.cwd;
-      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: name, ...skillOrigin(name, versions, cwd) });
+      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: name, ...skillOrigin(name, versions, cwd, skillSources), sidechain });
     }
   };
   const mainNew = records.slice(from).filter(Boolean);
   addTurns(mainNew, false);
-  addLoads(mainNew);
+  addLoads(mainNew, false);
   for (const record of mainNew) {
     const at = timeOf(record);
     if (!fresh(at) || typeof record.uuid !== 'string') continue;
@@ -3688,7 +3712,9 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, now = Date.now()
     const ask = record.type === 'user' && record.isMeta !== true && record.isSidechain !== true && record.isCompactSummary !== true
       && !(Array.isArray(content) && content.some((block) => block?.type === 'tool_result'));
     const kind = ask ? 'ask' : record.type === 'system' && record.subtype === 'compact_boundary' ? 'compact' : null;
-    if (kind) out.boundaries.push({ id: record.uuid, at: new Date(at).toISOString(), kind });
+    // The compaction's trigger: compactMetadata.trigger in transcripts (compact_metadata in the SDK's stream).
+    const trigger = kind === 'compact' ? (record.compactMetadata ?? record.compact_metadata)?.trigger : undefined;
+    if (kind) out.boundaries.push({ id: record.uuid, at: new Date(at).toISOString(), kind, ...(trigger === 'manual' || trigger === 'auto' ? { trigger } : {}) });
   }
   for (const file of sidechainFiles(transcript)) {
     let side;
@@ -3700,7 +3726,7 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, now = Date.now()
     const sideFrom = Number.isInteger(cursor[file]) && cursor[file] <= side.length ? cursor[file] : 0;
     const sideNew = side.slice(sideFrom).map(parseLine).filter(Boolean);
     addTurns(sideNew, true);
-    addLoads(sideNew);
+    addLoads(sideNew, true);
     cursorNext[file] = side.length;
   }
   if (end !== null && fresh(end)) out.boundaries.push({ id: 'session-end', at: new Date(end).toISOString(), kind: 'end' });
@@ -3799,8 +3825,9 @@ async function runCloudPush(args) {
   const release = dryRun ? () => {} : takeLock(cloudLockPath());
   if (!release) return;
   try {
-    const { records, cursor: next } = cloudRecords({ transcript: file, cursor: cursor.files, versions: state?.versions ?? {}, end: Number.isFinite(endAt) ? endAt : null });
-    const head = { v: 1, session: sessionId, ...(/^[0-9a-f]{40}$/.test(state?.ref ?? '') ? { harness: `skf@${state.ref}` } : {}) };
+    const { records, cursor: next } = cloudRecords({ transcript: file, cursor: cursor.files, versions: state?.versions ?? {}, skillSources: state?.skillSources ?? {}, end: Number.isFinite(endAt) ? endAt : null });
+    // The agent is a constant: this script reads Claude Code transcripts only.
+    const head = { v: 1, session: sessionId, agent: 'claude-code', ...(/^[0-9a-f]{40}$/.test(state?.ref ?? '') ? { harness: `skf@${state.ref}` } : {}) };
     const batches = cloudBatches(head, records);
     if (dryRun) {
       process.stdout.write(`${JSON.stringify({ to: config.url ?? null, off: config.off ?? null, batches }, null, 2)}\n`);
@@ -4013,7 +4040,7 @@ function cloudGapsText(body) {
   return `${out.join('\n')}\n`;
 }
 
-/** `usage --cloud [--gaps] [--from] [--to] [--model] [--effort] [--repo] [--sort] [--json]`. Read-only. */
+/** `usage --cloud [--gaps] [--from] [--to] [--model] [--effort] [--repo] [--agent] [--sort] [--json]`. Read-only. */
 async function runCloudRead(args) {
   const fail = (line, code = 1) => {
     process.stderr.write(`skf-cloud usage --cloud: ${line}\n`);
@@ -4022,7 +4049,7 @@ async function runCloudRead(args) {
   const gaps = args.includes('--gaps');
   const query = new URLSearchParams();
   query.set('from', new Date(Date.now() - (gaps ? 30 : 7) * 24 * 3600 * 1000).toISOString().slice(0, 10));
-  const flags = gaps ? ['--from', '--to'] : ['--from', '--to', '--model', '--effort', '--repo', '--sort'];
+  const flags = gaps ? ['--from', '--to', '--agent'] : ['--from', '--to', '--model', '--effort', '--repo', '--agent', '--sort'];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (['--cloud', '--gaps', '--json'].includes(arg)) continue;
@@ -4065,7 +4092,7 @@ try {
   } else if (command === 'usage') {
     await runUsage(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--sort loads|usd|work|context|reach] [--json]\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json]\n');
     process.exitCode = 2;
   }
 } catch (error) {

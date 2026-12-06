@@ -572,6 +572,7 @@ conversation that set the mode does not survive context compaction, but the file
 - Architecture docs and READMEs first.
 - Helper/subagent exploration for unfamiliar modules when available (§7).
 - On context exhaustion: helper summaries if available, write to `tasks/notes.md`, summarize state to file.
+- One task per session. A loaded skill stays in context until the session ends, and a compaction keeps it (shortened). When the user moves to unrelated work, say so once and suggest a new thread or session. If they stay, ask them to compact first (`/compact`), since you cannot run it yourself, then load the skills the new task needs.
 
 ---
 

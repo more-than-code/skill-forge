@@ -1,6 +1,6 @@
 ---
 name: claude-project-steward
-description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; also when a thread notices its workflow rules, skills or subagents missing or duplicated, when the owner asks which skills a Project's repos are missing or no longer use, or when a local session finds a repo's declared skills missing; also when the owner asks which skills fit a task, or asks for a skill check before work starts; also when the owner wants to start a new Claude Project (a bootstrap prompt to hand over to it).
+description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; also when a thread notices its workflow rules, skills or subagents missing or duplicated, when the owner asks which skills a Project's repos are missing or no longer use, or when a local session finds a repo's declared skills missing; also when the owner asks which skills fit a task, or asks for a skill check before work starts; also when the owner wants to start a new Claude Project (a bootstrap prompt to paste into it).
 ---
 
 # Claude Project steward
@@ -390,8 +390,8 @@ files. Once Defect Drainer records which skills resolved items, its statistics r
 
 Run it when the owner wants to start a new Claude Project, for example for a new repo or a
 product split off from this Project's work. It runs here, in a Project already set up, and writes
-one prompt, published as a private artifact so the owner sends the new Project's chat one line
-(`Follow the bootstrap prompt at <link>`; a file to paste where artifacts are not available): the repos to add, the Project
+one prompt, as a file in this Project's shared files, whose text the owner pastes into the new
+Project's chat: the repos to add, the Project
 instructions, a first thread that sets up the environment (section 2's block as an approval card,
 plus the main repo's `skill-forge.json` by PR), a Defect Drainer project when the owner uses one,
 and the first work threads, followed by the owner's own steps. It drafts from this Project's

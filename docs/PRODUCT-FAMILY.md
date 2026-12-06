@@ -1,6 +1,6 @@
 # Product family: one stack, shared code later
 
-Status: stage 1 built (the `product-family-stack` skill); stages 2 and 3 proposed, not started. Licence and roles decided (below).
+Status: stage 1 built (the `product-family-stack` skill); stages 2 and 3 started in `more-than-code/product-kit` (web UI package and Go module, first adopted by SKF Cloud on 2026-12-06). Kit first since 2026-12-06 (below). Licence and roles decided (below).
 Owner decision 2026-12-01: standardize SKF Cloud, Deploybot and Defect Drainer in stages.
 
 ## Why
@@ -18,6 +18,27 @@ organization → project → repo and roles, sign-in and sessions, machine and M
 shape, console build and the per-brand theme contract. Each product repo declares it in its
 `skill-forge.json`. Where a product differs today, the skill says to report the difference
 rather than change a shipped contract; each product's own Project decides what to align.
+
+## Kit first (Joe, 2026-12-06)
+
+Shared code is built in the kit before any product needs a second copy, not extracted after two
+products converge:
+
+- A product never writes shared shell, UI or auth code itself (the list is in the skill's
+  section 8). It files the piece in the **Product Kit** Defect Drainer project, the kit builds it,
+  and the product adopts the tag (`web/vX.Y.Z` release tarball, `server/vX.Y.Z` Go module).
+- Code a sibling product already has is lifted into the kit from there, never copied or rebuilt.
+- Code a product has adopted from the kit is frozen in that product; each product's `AGENTS.md`
+  lists it. Fixes go to the kit.
+- Until the tag ships, the product's change waits as a draft PR naming the kit item, or ships
+  without the piece. A temporary local copy needs the owner's word for that piece.
+- Each product owns its styling: token values, theme and how it composes kit pieces.
+
+The rule is in `product-family-stack` (the how), in each product repo's `AGENTS.md` (always
+loaded there) and in the core workflow rules (always loaded everywhere, for any repo whose
+instructions name a shared kit).
+
+The "Trigger" lines in stages 2 and 3 below are the 2026-12-01 plan, superseded by kit first.
 
 ## Stage 2: shared UI package (proposed; public, Apache-2.0)
 

@@ -31,6 +31,7 @@ If the blast radius turns out larger: stop, reclassify, apply the new tier's rul
 - Match existing conventions. Prefer plain control flow over clever abstraction; if 200 lines could be 50, rewrite it.
 - Clean up orphans your change creates; mention, do not delete, pre-existing dead code.
 - Before any write, check what it will touch. No destructive operation (data deletion, force push, dropping tables) without the owner's explicit confirmation.
+- Shared kit first: in a repository whose instructions name a shared kit it consumes, never write code of the kinds that kit holds. Adopt it from a kit release, or file it as the kit's work item (naming any sibling product that already has it, to lift, not rebuild) and let the change wait as a draft or ship without that piece. Code adopted from the kit is frozen here; fixes go to the kit. A local stand-in needs the owner's own word for that piece.
 
 ## 5) Gates (mandatory, automatic)
 

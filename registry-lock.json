@@ -673,6 +673,18 @@
         "SKILL.md": "sha256-jSfj4hAfNXMtbuacD8ARBd+BQDhJsRO+7lQ+zBpRfB4="
       }
     },
+    "inventory/skills/product-completeness": {
+      "name": "product-completeness",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-afN1sX78WBWuigN7pNSGCnUmaWjDagx2mibiYMwFKW8=",
+      "files": {
+        "CHECKLIST.md": "sha256-pwQZwmWUinackmOBQ3gz6pEB6PSDL5mw/QjGZS0DpnU=",
+        "SKILL.md": "sha256-DHi/zYnX/32N780M+vYbepLENNhNWESanrnnRXbghIA="
+      }
+    },
     "inventory/skills/product-family-stack": {
       "name": "product-family-stack",
       "version": "0.1.0",

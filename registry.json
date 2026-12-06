@@ -1309,6 +1309,20 @@
         "review",
         "mobile"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "product-completeness",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/product-completeness",
+      "installable": true,
+      "tags": [
+        "review",
+        "ux",
+        "product",
+        "design"
+      ]
     }
   ],
   "managedAgents": [

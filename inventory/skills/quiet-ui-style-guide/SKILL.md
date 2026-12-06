@@ -163,7 +163,10 @@ coverage is in `ui-portability-baseline`. The usage rules for this style:
 
 ## 7. Component states and semantics
 
-Every interactive control defines all of these, using tokens only:
+Every interactive control defines all of these, using tokens only. Build controls from the
+project's shared components. When those come from a shared kit (the project's `AGENTS.md` names
+one, or `product-family-stack` applies), a missing component or state is the kit's work item,
+never a new component in the product:
 
 - **Hover**: one surface step above the surface it sits on (`--surface` to `--surface-2`,
   `--surface-2` to `--surface-3`); no movement, no shadow.

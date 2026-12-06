@@ -1,6 +1,6 @@
 ---
 name: product-family-stack
-description: The conventions that must match across the owner's family of SaaS products (SKF Cloud, Deploybot, Defect Drainer; Go back ends with SvelteKit consoles), so people, code and agents move between them without relearning anything. Pinned stack versions, the organization → project → repo model and roles, sign-in and sessions, machine and MCP tokens, API shape, the console's build and the per-brand theme contract. Activate when building or reviewing auth, members and roles, a new API route or error, a token type, the console shell or theme, a dependency upgrade, or a new product in that family, even if the task does not mention the other products. Not for public landing pages (landing-page), token values and contrast (ui-design-tokens), or general Svelte and SvelteKit practice (frontend-engineering).
+description: The conventions that must match across the owner's family of SaaS products (SKF Cloud, Deploybot, Defect Drainer; Go back ends with SvelteKit consoles), so people, code and agents move between them without relearning anything, and the kit-first rule - shared shell, UI and auth code is built in the shared product-kit and adopted by tag, never written inside a product. Pinned stack versions, the organization → project → repo model and roles, sign-in and sessions, machine and MCP tokens, API shape, the console's build, the per-brand theme contract, and how to file, reuse and adopt kit code. Activate when building or reviewing auth, members and roles, a new API route or error, a token type, the console shell or theme, a dialog, sheet, confirm, nav, table, filter or search bar or other reusable component, a dependency upgrade, or a new product in that family, even if the task does not mention the kit or the other products. Not for public landing pages (landing-page), token values and contrast (ui-design-tokens), or general Svelte and SvelteKit practice (frontend-engineering).
 ---
 
 # Product family stack
@@ -8,8 +8,13 @@ description: The conventions that must match across the owner's family of SaaS p
 The owner runs several SaaS products on one stack. Write ordinary, idiomatic Go, Svelte 5 and
 SvelteKit from your own knowledge: that is faster and better than copying from a sibling repo.
 This skill lists only the few things that **must be the same** in every product, because a
-person signs in to all of them, an agent works across all of them, and stage 2 and 3 of the
-plan below will share code between them. Everything not listed here is the product's own choice.
+person signs in to all of them, an agent works across all of them, and they share code through
+one kit. Everything not listed here is the product's own choice, except one hard rule:
+
+**Kit first.** Shared code (the shell, UI primitives, auth, tokens, MCP plumbing: the list is in
+section 8) is never written inside a product repo. It is built in `more-than-code/product-kit`
+and adopted by tag. Before you write a dialog, a sheet, a nav bar or a session check, read
+section 8.
 
 **Your repo's own docs win on its existing contracts.** A frozen API contract, a shipped cookie
 name or a migration is not changed to match this skill without a spec: report the difference
@@ -173,10 +178,55 @@ The products look like one family and differ only in brand colour and name.
   in `app.css` so shadcn's state styles apply.
 - Do not edit `src/lib/components/ui/**` beyond small, deliberate changes; add primitives with
   the shadcn-svelte CLI. Icons are `@lucide/svelte` only; toasts are `svelte-sonner` only.
-- Build pages from the product's shared components, not repeated markup. Deploybot and Defect
-  Drainer already have the same set under `src/lib/components/` (`PageHeader`, `DataTable`,
+- Build pages from the kit's components, not repeated markup. Deploybot and Defect Drainer
+  already have the same set under `src/lib/components/` (`PageHeader`, `DataTable`,
   `SearchField`, `StatusBadge`, `RowAction`, `RowMenu`, `ConfirmAction`, `NotificationsBell`):
-  give a new product's equivalents the same names and roles, since they are what stage 2 extracts.
+  these are lifted into the kit (section 8), never rebuilt in another product.
+
+## 8. Kit first: shared code lives in product-kit
+
+`more-than-code/product-kit` (public, Apache-2.0) holds the code the family shares: the web UI
+package, released as `web/vX.Y.Z`, and the Go module, released as `server/vX.Y.Z`. Its work is
+tracked in the **Product Kit** Defect Drainer project, not in the products' own projects.
+
+**Shared code**, which a product never writes itself:
+
+- UI primitives and their `cn()` helper (button, input, label, card, badge, alert, table, select
+  and the rest of the shadcn set).
+- The shell: dialogs, bottom sheets and confirm steps, nav bars and the phone tab bar, the page
+  header, data tables with stacked phone rows, search and filter bars, row menus, toasts, empty
+  states, the account menu and theme switch, notifications.
+- Sign-in, sessions, invites, members and roles, OAuth and the MCP authorization server, machine
+  tokens, the route policy table, rate limits, security headers and `/health`.
+
+**Product code**, which stays in the product: its domain pages and API logic, its data and
+schema, its copy, and its styling (token values, brand theme, how it composes kit pieces). The
+kit ships behaviour and structure; each product owns how it looks.
+
+When a task needs a shared piece:
+
+1. **Use the kit.** Check its README and latest release. If it has the piece, adopt that tag (a
+   console installs the release tarball, `pnpm add https://github.com/more-than-code/product-kit/releases/download/web/vX.Y.Z/more-than-code-product-kit-web-X.Y.Z.tgz`;
+   a Go back end requires the `server/vX.Y.Z` module version).
+2. **Kit lacks it: file it.** File an item in the Product Kit DD project: what the piece must
+   do, which product needs it and for which page, and where it already exists. If a sibling
+   product already has it (Deploybot's console, Defect Drainer), the item says "lift it from
+   there", with the path; never copy that code into your product, and never write a new one.
+3. **Wait or go without.** The product change that needs the piece waits as a draft PR naming
+   the kit item, or ships without that piece. No local stand-in, even a temporary one, unless
+   the owner says so in their own words for that piece; then mark it with the kit item's id and
+   remove it when the tag lands.
+4. **Adopt.** When the kit tags the piece, bump the product's kit version and switch to it in
+   one PR.
+
+**Frozen code.** Everything the product has adopted from the kit is frozen in the product: never
+edit it there, even a one-line fix. A bug or a missing prop is a Product Kit item, and the fix
+arrives in a new tag. Each product's `AGENTS.md` lists what it has adopted, so a session knows
+what is frozen without reading the kit.
+
+**Reviewing.** A product PR that adds a component, helper or handler from the shared list is
+CHANGES NEEDED, whatever its quality: point to the kit item to file. Product code that only
+composes kit pieces is fine.
 
 ## Drift
 
@@ -186,10 +236,6 @@ whether the change touches a public contract (then it is Tier 3 and needs the ow
 first), and propose it as a follow-up. Fix it in the same change only when the task is already
 touching that code and the fix is local.
 
-## The sharing plan
-
-Stage 1 is this skill. Stage 2 is a shared UI package (the shadcn components, a per-brand
-Tailwind preset, the shell and the sign-in pages). Stage 3 is a shared Go module (auth, sessions,
-organization membership, tokens, health). Code moves into a shared package only once it is
-already identical in two or more products. Until then, write to the rules above so it can be.
-The plan and its status are in the skill-forge `docs/DESIGN.md` decision log.
+Shared code a product wrote before the kit covered it (a local sheet, a token helper) is drift
+too: list it, and file a Product Kit item to lift it into the kit rather than polishing the
+local copy.

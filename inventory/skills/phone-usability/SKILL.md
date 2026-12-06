@@ -110,7 +110,10 @@ While writing the spec or building:
    5, otherwise the first 4 and More, with the rest in its sheet (RULES.md C2).
 4. **Reuse the shared pieces**: the one sheet component, the one boundary helper, the one
    phone block in the stylesheet, the shared button, input, select and table. If one does not
-   exist yet, build it first and route everything through it.
+   exist yet, find out where it belongs before building it. When the project takes its shell
+   from a shared kit (its `AGENTS.md` names one, or `product-family-stack` applies), the piece
+   is built in the kit, never in the product: file it as the kit's work item and wait for its
+   release. Otherwise build it first, in one place, and route everything through it.
 5. **Test with the longest names** (step 2 above) before calling a layout done.
 6. **Check the keyboard case** for every form: at 390x500 (a phone with the keyboard open),
    the field being typed in and the primary button are both visible or one scroll away.
@@ -138,7 +141,9 @@ While writing the spec or building:
      hints.
 5. **Map each pattern to one rule in RULES.md and to the one shared place that carries the
    fix** (a component, a stylesheet block, a layout). A finding with no shared place is a
-   one-off: say so. Fixing by pattern is what stops pages drifting back.
+   one-off: say so. Fixing by pattern is what stops pages drifting back. When the project
+   takes that piece from a shared kit, the shared place is the kit: the fix is the kit's work
+   item, not an edit to the product's copy.
 6. **Say what is already fine** and leave it alone.
 7. **Report** in the format below. When the owner will decide from the report, add a before
    and proposed image per pattern at the same viewport, built as a throwaway mock-up on the

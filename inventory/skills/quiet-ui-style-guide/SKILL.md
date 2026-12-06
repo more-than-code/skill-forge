@@ -31,6 +31,9 @@ Related skills, not repeated here:
 - `landing-page`: public marketing pages. A landing page is not a work tool; this skill
   does not govern it.
 - `frontend-engineering`: architecture, state, accessibility and performance review.
+- `phone-usability`: how pages behave on a phone screen (which overlay, stacked table rows,
+  one header row, tap sizes, form text) and a script that measures them. The phone lines in
+  sections 1 and 7 are the floor; that skill has the rules.
 - `frontend-design` (third-party): pushes for a bold, distinctive look. Where a project declares
   both, this skill wins for work tools that chose the quiet style; use `frontend-design` for
   surfaces meant to stand out.
@@ -186,7 +189,8 @@ Every interactive control defines all of these, using tokens only:
   clearance so that a 24px circle centred on it overlaps no other target or its circle
   (WCAG 2.5.8; inline links in text are exempt). 24px is the floor for pointer use; the
   default preset's smallest button is 24px high. At phone width and on touch devices,
-  targets are at least 44×44px.
+  targets are at least 44×44px. The phone rules and the script that
+  measures them are in `phone-usability`.
 - `--line-strong` is the control border and must meet 3:1 (WCAG 1.4.11) where the border
   is what shows the control's edge; `--line` and `--line-2` are decorative dividers and are
   never the only boundary of a control.

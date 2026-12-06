@@ -176,8 +176,9 @@ The products look like one family and differ only in brand colour and name.
 - bits-ui 2 marks state as `data-state="open"` and `data-orientation="horizontal"`; declare the
   `data-active`, `data-open`, `data-closed`, `data-horizontal` and `data-vertical` custom variants
   in `app.css` so shadcn's state styles apply.
-- Do not edit `src/lib/components/ui/**` beyond small, deliberate changes; add primitives with
-  the shadcn-svelte CLI. Icons are `@lucide/svelte` only; toasts are `svelte-sonner` only.
+- UI primitives come from the kit (section 8): do not add one with the shadcn-svelte CLI or edit
+  one in the product. A `ui/` primitive still local from before the kit took it gets bug fixes
+  only. Icons are `@lucide/svelte` only; toasts are `svelte-sonner` only.
 - Build pages from the kit's components, not repeated markup. Deploybot and Defect Drainer
   already have the same set under `src/lib/components/` (`PageHeader`, `DataTable`,
   `SearchField`, `StatusBadge`, `RowAction`, `RowMenu`, `ConfirmAction`, `NotificationsBell`):
@@ -225,7 +226,8 @@ arrives in a new tag. Each product's `AGENTS.md` lists what it has adopted, so a
 what is frozen without reading the kit.
 
 **Reviewing.** A product PR that adds a component, helper or handler from the shared list is
-CHANGES NEEDED, whatever its quality: point to the kit item to file. Product code that only
+CHANGES NEEDED, whatever its quality, unless the PR quotes the owner's word for that stand-in
+and names the kit item: point to the kit item to file. Product code that only
 composes kit pieces is fine.
 
 ## Drift

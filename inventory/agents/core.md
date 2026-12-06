@@ -226,7 +226,7 @@ Implementation is measured against the spec. Verification confirms acceptance cr
 11. Don't "improve" adjacent code, comments, formatting, or style that isn't part of the task. Don't add docstrings or type annotations to code you didn't change.
 12. When your changes create orphans (unused imports, variables, functions), clean those up. Don't remove pre-existing dead code unless asked — mention it instead.
 13. The test: every changed line should trace directly to the request.
-14. **Shared kit first.** In a repository whose instructions (AGENTS.md or CLAUDE.md) name a shared kit it consumes, never write code of the kinds that kit holds here. Adopt it from a kit release; if the kit lacks it, file it as the kit's work item (naming any sibling product that already has the code, so it is lifted, not rebuilt) and let the change wait as a draft or ship without that piece. Code adopted from the kit is frozen in this repository: fixes go to the kit. A local stand-in needs the owner's explicit word for that piece.
+14. **Shared kit first.** In a repository whose instructions (AGENTS.md or CLAUDE.md) name a shared kit it consumes, never write, in that repository, code of the kinds the kit holds. Adopt it from a kit release; if the kit lacks it, file it as the kit's work item (naming any sibling product that already has the code, so it is lifted, not rebuilt) and let the change wait as a draft or ship without that piece. Code adopted from the kit is frozen in this repository: fixes go to the kit. A local stand-in needs the owner's explicit word for that piece.
 
 ---
 

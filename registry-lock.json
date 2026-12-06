@@ -692,9 +692,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-4vrRicST24tuo5+W3dVPPABMo5vBlBKsIHe2ydBgtlw=",
+      "integrity": "sha256-yQBDrHlgHFnq5T9gPUkZeHhiqKdZSLrVGnIj1MsY3+c=",
       "files": {
-        "SKILL.md": "sha256-eMy360dThCzFzsbgeomCqoSkbWrRpNYnCp45s8NJS2s="
+        "SKILL.md": "sha256-cwpAJLBwKYLEsuVDUmgdG1+waUFtxWQibyY1isvsBUI="
       }
     },
     "inventory/skills/product-parity": {
@@ -1044,9 +1044,9 @@
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-e0nklevC3Kqd7US7HoStODI9ugdSNP5cfMXnovcVaUU=",
+      "integrity": "sha256-9k+sMnOggttg08y33wfPLs6KTiPdGbfpEz31IPKwlbw=",
       "files": {
-        "core.md": "sha256-HtkK+KoH15jarjpt3QGWgGqqZD3ZeDhl8mMQ7w9yL1E="
+        "core.md": "sha256-fCpbylIVTA8MKuQQ5fn+3Ei6zL2gbDTHHaX4reY/nGg="
       },
       "sourceOnly": true
     },
@@ -1193,9 +1193,9 @@
       "name": "full",
       "version": "0.1.14",
       "type": "instructions",
-      "integrity": "sha256-fvOiW+cBL9tRMe9nJ+4VD3yvquxTe+KOKOg4UDCjWq0=",
+      "integrity": "sha256-aYkKg0Fk9hFYDO6luk24J1/yfyOAdK3FrT6uEvBOzaw=",
       "files": {
-        "AGENTS.md": "sha256-v6pcfXXQUvWev+KuAM2DzNAREuESZzVkqP+wYGrs5ZA=",
+        "AGENTS.md": "sha256-35ZTzws9kjggc2+sfsp3VobEjXS9zmiu/sPvuezMm10=",
         "CLAUDE.md": "sha256-kSbNXa6J3kiZ1heAdQE8WFNWO6HEkJlEmcV/JA2RQfI="
       }
     },

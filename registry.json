@@ -1295,6 +1295,19 @@
         "sessions",
         "roles"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "phone-usability",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/phone-usability",
+      "installable": true,
+      "tags": [
+        "frontend",
+        "ux",
+        "review"
+      ]
     }
   ],
   "managedAgents": [

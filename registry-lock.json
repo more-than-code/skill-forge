@@ -618,6 +618,19 @@
         "SKILL.md": "sha256-p3XtQrj7k52aC3LJs68EWEFy4CO8c+IGC15ezdTBhTY="
       }
     },
+    "inventory/skills/phone-usability": {
+      "name": "phone-usability",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-joZFUbGCvds6GqqXIXZraQ+pTX27iUqN3TJSKaM8yyE=",
+      "files": {
+        "RULES.md": "sha256-4mBoImpx6sL5piRCYq97gtKvPyyuZlbpT9DaswYbGqE=",
+        "scripts/phone-measure.mjs": "sha256-Qs20hKCz4lvXnbd4Ivm3JaupNLrNbopIchFV8WuRvR4=",
+        "SKILL.md": "sha256-W8bGo9OuTM6p9mFkQWU3jU8KSV1QfQKEOC+xWfNnwXQ="
+      }
+    },
     "inventory/skills/podman-utilization": {
       "name": "podman-utilization",
       "version": "0.1.0",

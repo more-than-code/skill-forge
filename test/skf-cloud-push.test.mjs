@@ -16,7 +16,7 @@ delete process.env.CLAUDE_CODE_REMOTE;
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');
 process.env.SKF_CLOUD_NO_MAIN = '1';
-const { cloudBatches, cloudConfig, proxyFor } = await import(pathToFileURL(CLOUD).href);
+const { awaitInstallReport, cloudBatches, cloudConfig, proxyFor } = await import(pathToFileURL(CLOUD).href);
 delete process.env.SKF_CLOUD_NO_MAIN;
 
 const TOKEN = `skfi_${'A'.repeat(43)}`;
@@ -201,7 +201,7 @@ test('doctor names a refused token, a blocked host and a missing token, and stay
   // A host that does not resolve: what the thread proxy does for a host not on Allowed domains.
   await push(homeDir, 'https://skf-cloud-test.invalid', transcript);
   assert.deepEqual(cloudIds(await doctor({ SKF_CLOUD_URL: 'https://skf-cloud-test.invalid' })), ['D-usage-push-blocked']);
-  assert.match((await doctor({ SKF_CLOUD_URL: 'https://skf-cloud-test.invalid' })).findings.find((entry) => entry.id === 'D-usage-push-blocked').fix, /skf-cloud-test\.invalid under Allowed domains/);
+  assert.match((await doctor({ SKF_CLOUD_URL: 'https://skf-cloud-test.invalid' })).findings.find((entry) => entry.id === 'D-usage-push-blocked').fix, /skf-cloud-test\.invalid under Allowed domains .*added after this thread's container started, it works from the next new thread/);
 
   const ok = await fakeApi();
   await push(homeDir, ok.url, transcript);
@@ -255,8 +255,7 @@ test('install --refresh adds the Stop and SessionEnd hooks and reports installs 
 
   const { stdout } = await refresh({});
   assert.deepEqual((await settings()).hooks, { Stop: [other, ours], SessionEnd: [ours] });
-  // The report runs detached, after the refresh has returned.
-  for (let i = 0; i < 100 && api.requests.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  // With time to spare the report is awaited, so it is in before the refresh returns (spec #107).
   const installs = api.requests.filter((entry) => entry.url === '/ingest/v1/installs');
   assert.equal(installs.length, 1);
   assert.equal(installs[0].body.trigger, 'refresh');
@@ -272,15 +271,63 @@ test('install --refresh adds the Stop and SessionEnd hooks and reports installs 
   assert.deepEqual((await settings()).hooks, { Stop: [other] });
 });
 
-test('a hanging API never delays install --refresh (the install report is detached)', async () => {
+test('a hanging API delays install --refresh by at most the 5 s request cap, and the thread hears of it', async () => {
   const { homeDir } = await fixture();
   const hanging = http.createServer(() => {});
   await new Promise((resolve) => hanging.listen(0, '127.0.0.1', resolve));
   servers.push(hanging);
   const started = Date.now();
-  await run('node', [CLOUD, 'install', '--refresh'], { env: envFor(homeDir, { SKF_REFRESH_FAILED: 'offline test', SKF_CLOUD_URL: `http://127.0.0.1:${hanging.address().port}` }) });
-  assert.ok(Date.now() - started < 3000, `refresh took ${Date.now() - started} ms`);
+  const { stdout } = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: envFor(homeDir, { SKF_REFRESH_FAILED: 'offline test', SKF_CLOUD_URL: `http://127.0.0.1:${hanging.address().port}` }) });
+  assert.ok(Date.now() - started < 8000, `refresh took ${Date.now() - started} ms`);
+  assert.match(JSON.parse(stdout).hookSpecificOutput.additionalContext, /\nUsage: not reaching SKF Cloud \(timed out\)\. Records wait in the transcript/);
   hanging.closeAllConnections();
+});
+
+test('the install report is awaited only while 10 s of the 30 s hook budget are left', () => {
+  assert.equal(awaitInstallReport(0), true);
+  assert.equal(awaitInstallReport(20000), true);
+  assert.equal(awaitInstallReport(20001), false);
+});
+
+test('thread start tells the agent when usage is not reaching SKF Cloud, and stays quiet when it is', async () => {
+  const { homeDir } = await fixture();
+  const context = async (extra) => {
+    const { stdout } = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: envFor(homeDir, { SKF_REFRESH_FAILED: 'offline test', ...extra }) });
+    return JSON.parse(stdout).hookSpecificOutput.additionalContext;
+  };
+  const ask = /tell the user in one sentence that this thread's skill usage is not reaching SKF Cloud, and the fix the Usage line names/;
+
+  const refusing = await fakeApi(() => 401);
+  const rejected = await context({ SKF_CLOUD_URL: refusing.url });
+  assert.match(rejected, /\nUsage: not reaching SKF Cloud \(the server refused the token \(401\)\)\. The server refused the token: create a new ingest token in the Console/);
+  assert.match(rejected, ask);
+  assert.ok(!rejected.includes(TOKEN));
+  assert.equal(refusing.requests.length, 1);
+  assert.deepEqual((await readLog(homeDir)).map((entry) => [entry.kind, entry.status]), [['rejected', 401]], 'usage.log keeps its line as before');
+
+  const blocked = await context({ SKF_CLOUD_URL: 'https://skf-cloud-test.invalid' });
+  assert.match(blocked, /\nUsage: not reaching SKF Cloud \(the host did not resolve \((?:ENOTFOUND|EAI_AGAIN)\)\)\. Add skf-cloud-test\.invalid under Allowed domains .*it works from the next new thread\./);
+
+  const halfSet = await context({ SKF_CLOUD_URL: 'https://skf-cloud-test.invalid', SKF_CLOUD_TOKEN: undefined });
+  assert.match(halfSet, /\nUsage: not sent to SKF Cloud: SKF_CLOUD_URL is set but SKF_CLOUD_TOKEN is not\. The fix is in the environment's settings/);
+  assert.match(halfSet, ask);
+
+  const ok = await fakeApi();
+  for (const extra of [{ SKF_CLOUD_URL: ok.url }, { SKF_CLOUD_URL: undefined, SKF_CLOUD_TOKEN: undefined }, { SKF_CLOUD: '0', SKF_CLOUD_URL: ok.url }]) {
+    const quiet = await context(extra);
+    assert.ok(!quiet.includes('Usage:'), quiet);
+    assert.doesNotMatch(quiet, ask);
+  }
+  assert.equal(ok.requests.length, 1, 'SKF_CLOUD=0 sends nothing');
+});
+
+test('usage --push without --transcript says it sent nothing', async () => {
+  const { homeDir } = await fixture();
+  const api = await fakeApi();
+  const { stdout, stderr } = await run('node', [CLOUD, 'usage', '--push'], { env: envFor(homeDir, { SKF_CLOUD_URL: api.url }) });
+  assert.equal(stdout, '');
+  assert.match(stderr, /sent nothing: give --transcript/);
+  assert.equal(api.requests.length, 0);
 });
 
 // --- the session proxy (DD zz8d): Node's fetch ignores HTTPS_PROXY, so the script tunnels itself ---

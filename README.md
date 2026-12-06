@@ -472,6 +472,11 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
   that attaches a thread's token usage, read from its transcript, to the Defect Drainer call
   that resolves an item; interactive sessions only. `skf-cloud.mjs usage --item <id>` shows
   what it would send. See [docs/THREAD-USAGE.md](docs/THREAD-USAGE.md).
+- `SKF_WORK_GATE=warn|block` with `SKF_DD_PROJECT=prj_...` (off by default) adds the work gate: `PreToolUse` and
+  `PostToolUse` hooks that keep the session's active Defect Drainer item and stage, and warn about (or block) repo
+  edits, commits, pushes, tags and PR create or merge without one; interactive sessions only, and any hook error lets
+  the call through. `skf-cloud.mjs work --status` shows it, `work --waive "<reason>"` lifts it for one session. See
+  [docs/THREAD-WORK-GATE.md](docs/THREAD-WORK-GATE.md).
 - `SKF_CLOUD_URL` and `SKF_CLOUD_TOKEN` (an ingest token, pasted into the environment's settings by a
   person, never through an agent) send the thread's usage records and the install state to SKF Cloud:
   `Stop` and `SessionEnd` hooks start a detached push from the transcript; interactive sessions only.

@@ -77,3 +77,8 @@ It is read-only.
    denied, the retry goes without usage (see above), and the fallback in the spec applies: the hook hands the agent
    the record to send.
 3. Flip `USAGE_DEFAULT` in a release.
+
+**Probe result (2026-12-06, Project thread, auto mode):** the hook fires for DD connector tools, but a `PreToolUse`
+answer with `updatedInput` on a DD call was denied by the auto-mode classifier (reason: self-modification), so the
+call never reached DD. This transport does not work in threads as built, and `USAGE_DEFAULT` stays off until the
+owner picks the fallback (spec #109).

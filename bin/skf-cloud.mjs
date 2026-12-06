@@ -56,8 +56,12 @@
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import tls from 'node:tls';
 
 const DEFAULT_BASE = 'https://raw.githubusercontent.com/more-than-code/skill-forge';
 const STATE_VERSION = 2;
@@ -3481,25 +3485,122 @@ function classifyCloud(error, status, body) {
   return { kind: 'failed', reason: String(code ?? error?.message ?? error).slice(0, 120) };
 }
 
+/**
+ * The http:// proxy an https request to `url` goes through: HTTPS_PROXY (or https_proxy) unless NO_PROXY (or
+ * no_proxy) names the host, else null. NO_PROXY entries: `*`, a host, `.domain` or `*.domain` (the domain and its
+ * subdomains), an IP or a CIDR range; a `:port` suffix is ignored. Node's fetch reads none of these (zz8d).
+ */
+function proxyFor(url, env = process.env) {
+  const target = new URL(url);
+  if (target.protocol !== 'https:') return null;
+  const raw = String(env.HTTPS_PROXY || env.https_proxy || '').trim();
+  if (!raw) return null;
+  let proxy;
+  try {
+    proxy = new URL(raw.includes('://') ? raw : `http://${raw}`);
+  } catch {
+    return null;
+  }
+  if (proxy.protocol !== 'http:') return null;
+  const host = target.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const ipType = net.isIP(host);
+  for (const item of String(env.NO_PROXY ?? env.no_proxy ?? '').split(',')) {
+    const entry = item.trim().toLowerCase().replace(/^\[([^\]]*)\](:\d+)?$/, '$1').replace(/^([^:]+):\d+$/, '$1');
+    if (!entry) continue;
+    if (entry === '*') return null;
+    const cidr = /^([^/]+)\/(\d{1,3})$/.exec(entry);
+    if (cidr && ipType && net.isIP(cidr[1]) === ipType) {
+      try {
+        const list = new net.BlockList();
+        list.addSubnet(cidr[1], Number(cidr[2]), ipType === 6 ? 'ipv6' : 'ipv4');
+        if (list.check(host, ipType === 6 ? 'ipv6' : 'ipv4')) return null;
+      } catch {
+        // Not a valid range: it matches nothing.
+      }
+      continue;
+    }
+    const domain = entry.replace(/^\*?\./, '');
+    if (host === domain || (!ipType && host.endsWith(`.${domain}`))) return null;
+  }
+  return proxy;
+}
+
+/**
+ * One HTTPS request through an http:// proxy (CONNECT tunnel), trusting what Node trusts by default, so the
+ * session's CA bundle in NODE_EXTRA_CA_CERTS applies. Resolves { status, text }; a refused CONNECT resolves with
+ * the proxy's status and no text, like the proxy page fetch would see.
+ */
+function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, signal, maxBytes }) {
+  const target = new URL(url);
+  const hostname = target.hostname.replace(/^\[|\]$/g, '');
+  const authority = `${target.hostname}:${target.port || 443}`;
+  const proxyAuth = proxy.username
+    ? { 'proxy-authorization': `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}` }
+    : {};
+  return new Promise((resolve, reject) => {
+    const connect = http.request({ host: proxy.hostname.replace(/^\[|\]$/g, ''), port: proxy.port || 80, method: 'CONNECT', path: authority, headers: { host: authority, ...proxyAuth }, signal });
+    connect.on('error', reject);
+    connect.on('connect', (answer, socket) => {
+      if (answer.statusCode !== 200) {
+        socket.destroy();
+        return resolve({ status: answer.statusCode, text: '' });
+      }
+      const payload = body === null ? null : Buffer.from(body);
+      const request = https.request(url, {
+        method,
+        headers: { ...headers, ...(payload ? { 'content-length': payload.length } : {}) },
+        signal,
+        agent: false,
+        createConnection: () => tls.connect({ socket, ...(net.isIP(hostname) ? {} : { servername: hostname }) })
+      }, (response) => {
+        const chunks = [];
+        let size = 0;
+        response.on('data', (chunk) => {
+          if (size < maxBytes) chunks.push(chunk);
+          size += chunk.length;
+        });
+        response.on('end', () => {
+          resolve({ status: response.statusCode, text: Buffer.concat(chunks).subarray(0, maxBytes).toString('utf8') });
+          // One request per tunnel: close it so the process can exit.
+          socket.destroy();
+        });
+        response.on('error', reject);
+      });
+      request.on('error', reject);
+      request.end(payload ?? undefined);
+    });
+    connect.end();
+  });
+}
+
+/** One request to SKF Cloud: through the environment's proxy when it has one for the host, else fetch. */
+async function cloudRequest(url, { method = 'GET', headers, body = null, timeoutMs, maxBytes }) {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const proxy = proxyFor(url);
+  if (proxy) return tunnelRequest(proxy, url, { method, headers, body, signal, maxBytes });
+  const response = await fetch(url, { method, headers, ...(body === null ? {} : { body }), redirect: 'error', signal });
+  return { status: response.status, text: (await response.text()).slice(0, maxBytes) };
+}
+
 /** POST one JSON body; { ok, body } or { ok: false, kind, reason, status }. */
 async function postCloud(config, route, body) {
   let status = null;
   let parsed = null;
   try {
-    const response = await fetch(`${config.url}${route}`, {
+    const response = await cloudRequest(`${config.url}${route}`, {
       method: 'POST',
       headers: { authorization: `Bearer ${config.token}`, 'content-type': 'application/json', 'user-agent': 'skf-cloud' },
       body: JSON.stringify(body),
-      redirect: 'error',
-      signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
+      timeoutMs: CLOUD_TIMEOUT_MS,
+      maxBytes: 64 * 1024
     });
     status = response.status;
     try {
-      parsed = JSON.parse((await response.text()).slice(0, 64 * 1024));
+      parsed = JSON.parse(response.text);
     } catch {
       // Not JSON: a proxy page.
     }
-    if (response.ok) return { ok: true, body: parsed };
+    if (status >= 200 && status < 300) return { ok: true, body: parsed };
   } catch (error) {
     return { ok: false, ...classifyCloud(error, null, null) };
   }
@@ -3840,18 +3941,18 @@ async function getCloud(config, route) {
   let status = null;
   let parsed = null;
   try {
-    const response = await fetch(`${config.url}${route}`, {
+    const response = await cloudRequest(`${config.url}${route}`, {
       headers: { authorization: `Bearer ${config.token}`, accept: 'application/json', 'user-agent': 'skf-cloud' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(CLOUD_READ_TIMEOUT_MS)
+      timeoutMs: CLOUD_READ_TIMEOUT_MS,
+      maxBytes: 8 * 1024 * 1024
     });
     status = response.status;
     try {
-      parsed = JSON.parse(await response.text());
+      parsed = JSON.parse(response.text);
     } catch {
       // Not JSON: a proxy page.
     }
-    if (response.ok && parsed && typeof parsed === 'object') return { ok: true, body: parsed };
+    if (status >= 200 && status < 300 && parsed && typeof parsed === 'object') return { ok: true, body: parsed };
   } catch (error) {
     const { kind, reason } = classifyCloud(error, null, null);
     return { ok: false, line: kind === 'blocked' ? `${reason}: ${allow}` : `could not reach ${new URL(config.url).host}: ${reason}` };
@@ -3946,7 +4047,7 @@ async function runCloudRead(args) {
 
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { bootstrapCommand, buildUsage, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, samePath };
+export { bootstrapCommand, buildUsage, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {

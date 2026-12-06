@@ -16,7 +16,7 @@ delete process.env.CLAUDE_CODE_REMOTE;
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');
 process.env.SKF_CLOUD_NO_MAIN = '1';
-const { cloudBatches, cloudConfig } = await import(pathToFileURL(CLOUD).href);
+const { cloudBatches, cloudConfig, proxyFor } = await import(pathToFileURL(CLOUD).href);
 delete process.env.SKF_CLOUD_NO_MAIN;
 
 const TOKEN = `skfi_${'A'.repeat(43)}`;
@@ -30,8 +30,13 @@ async function tempDir(prefix) {
   return dir;
 }
 const servers = [];
+const tunnels = [];
 after(async () => {
-  for (const server of servers) server.close();
+  for (const socket of tunnels) socket.destroy();
+  for (const server of servers) {
+    server.close();
+    server.closeAllConnections?.();
+  }
   await Promise.all(tempDirs.map((dir) => fs.rm(dir, { recursive: true, force: true }).catch(() => {})));
 });
 
@@ -105,7 +110,8 @@ async function fixture() {
 }
 
 const envFor = (homeDir, extra = {}) => {
-  const env = { ...process.env, HOME: homeDir, SKF_CLOUD_TOKEN: TOKEN, CLAUDE_CODE_ENTRYPOINT: 'remote_projects', ...extra };
+  // No proxy unless a test gives one: a session's own proxy must not reach the fake APIs.
+  const env = { ...process.env, HOME: homeDir, SKF_CLOUD_TOKEN: TOKEN, CLAUDE_CODE_ENTRYPOINT: 'remote_projects', HTTPS_PROXY: undefined, https_proxy: undefined, NO_PROXY: undefined, no_proxy: undefined, NODE_USE_ENV_PROXY: undefined, ...extra };
   for (const [key, value] of Object.entries(env)) if (value === undefined) delete env[key];
   return env;
 };
@@ -275,4 +281,123 @@ test('a hanging API never delays install --refresh (the install report is detach
   await run('node', [CLOUD, 'install', '--refresh'], { env: envFor(homeDir, { SKF_REFRESH_FAILED: 'offline test', SKF_CLOUD_URL: `http://127.0.0.1:${hanging.address().port}` }) });
   assert.ok(Date.now() - started < 3000, `refresh took ${Date.now() - started} ms`);
   hanging.closeAllConnections();
+});
+
+// --- the session proxy (DD zz8d): Node's fetch ignores HTTPS_PROXY, so the script tunnels itself ---
+
+test('proxyFor: HTTPS_PROXY for https hosts unless NO_PROXY names them', () => {
+  const env = { HTTPS_PROXY: 'http://127.0.0.1:3128', NO_PROXY: 'localhost, .internal.example,*.svc.local,10.0.0.0/8,::1,api.example.com:443' };
+  const via = (url, over = {}) => proxyFor(url, { ...env, ...over })?.href ?? null;
+  assert.equal(via('https://ingest.skillforgecloud.com'), 'http://127.0.0.1:3128/');
+  assert.equal(via('http://ingest.skillforgecloud.com'), null, 'only https requests tunnel');
+  assert.equal(via('https://localhost:8443'), null);
+  assert.equal(via('https://internal.example'), null, '.domain covers the domain itself');
+  assert.equal(via('https://a.b.internal.example'), null);
+  assert.equal(via('https://notinternal.example'), 'http://127.0.0.1:3128/');
+  assert.equal(via('https://x.svc.local'), null);
+  assert.equal(via('https://10.2.3.4'), null, 'CIDR range');
+  assert.equal(via('https://11.2.3.4'), 'http://127.0.0.1:3128/');
+  assert.equal(via('https://[::1]:9'), null);
+  assert.equal(via('https://api.example.com'), null, 'a :port suffix is ignored');
+  assert.equal(via('https://anything.example', { NO_PROXY: '*' }), null);
+  assert.equal(via('https://x.example', { HTTPS_PROXY: undefined, https_proxy: 'proxy.local:8080', NO_PROXY: undefined }), 'http://proxy.local:8080/', 'lower case and no scheme');
+  assert.equal(via('https://x.example', { HTTPS_PROXY: '' }), null);
+  assert.equal(via('https://x.example', { HTTPS_PROXY: 'socks5://127.0.0.1:1080' }), null, 'only http:// proxies');
+});
+
+const hasOpenssl = await run('openssl', ['version']).then(() => true, () => false);
+
+/** A self-signed certificate for 127.0.0.1, trusted by child processes through NODE_EXTRA_CA_CERTS. */
+async function testCert() {
+  const dir = await tempDir('skf-push-tls-');
+  const key = path.join(dir, 'key.pem');
+  const cert = path.join(dir, 'cert.pem');
+  await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1']);
+  return { key: await fs.readFile(key), cert: await fs.readFile(cert), certFile: cert };
+}
+
+/** The fake API over HTTPS. */
+async function fakeHttpsApi(cert) {
+  const https = await import('node:https');
+  const requests = [];
+  const server = https.createServer({ key: cert.key, cert: cert.cert }, (req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      requests.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(body || 'null') });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ accepted: 1, duplicates: 0, rejected: [], status: 'applied' }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  servers.push(server);
+  return { url: `https://127.0.0.1:${server.address().port}`, requests };
+}
+
+/** A CONNECT proxy like the session's: tunnels to allowed authorities, answers 403 to the rest. */
+async function fakeProxy(allow = () => true) {
+  const net = await import('node:net');
+  const connects = [];
+  const server = http.createServer((req, res) => {
+    res.writeHead(405);
+    res.end();
+  });
+  server.on('connect', (req, client, head) => {
+    connects.push({ authority: req.url, auth: req.headers['proxy-authorization'] });
+    if (!allow(req.url)) {
+      client.end('HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\n\r\nblocked');
+      return;
+    }
+    const [host, port] = req.url.split(':');
+    const upstream = net.connect(Number(port), host, () => {
+      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      upstream.write(head);
+      upstream.pipe(client);
+      client.pipe(upstream);
+    });
+    tunnels.push(client, upstream);
+    upstream.on('error', () => client.destroy());
+    client.on('error', () => upstream.destroy());
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  servers.push(server);
+  return { url: `http://127.0.0.1:${server.address().port}`, connects };
+}
+
+test('usage --push goes through HTTPS_PROXY with the CA from NODE_EXTRA_CA_CERTS, and skips it for NO_PROXY hosts', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
+  const cert = await testCert();
+  const { homeDir, transcript } = await fixture();
+  const api = await fakeHttpsApi(cert);
+  const proxy = await fakeProxy();
+  const authority = new URL(api.url).host;
+
+  // DNS for the ingest host fails here unless the proxy does it, as in a limited-network environment.
+  await push(homeDir, api.url, transcript, { HTTPS_PROXY: proxy.url.replace('http://', 'http://user:p%40ss@'), NO_PROXY: 'localhost', NODE_EXTRA_CA_CERTS: cert.certFile });
+  assert.equal(proxy.connects.length, 1);
+  assert.equal(proxy.connects[0].authority, authority);
+  assert.equal(proxy.connects[0].auth, `Basic ${Buffer.from('user:p@ss').toString('base64')}`);
+  assert.equal(api.requests.length, 1);
+  assert.equal(api.requests[0].url, '/ingest/v1/usage');
+  assert.equal(api.requests[0].auth, `Bearer ${TOKEN}`);
+  assert.equal(api.requests[0].body.turns.length, 7);
+  assert.deepEqual(await readLog(homeDir), [], 'the cursor moved: nothing logged');
+
+  // NO_PROXY names the host: the request goes direct and the proxy sees nothing.
+  await fs.appendFile(transcript, `${call('msg_8', 10, 5, [text('more')]).map((record) => JSON.stringify(record)).join('\n')}\n`);
+  await push(homeDir, api.url, transcript, { HTTPS_PROXY: proxy.url, NO_PROXY: '127.0.0.0/8', NODE_EXTRA_CA_CERTS: cert.certFile });
+  assert.equal(proxy.connects.length, 1);
+  assert.equal(api.requests.length, 2);
+});
+
+test('a proxy that refuses the host is logged as blocked, and doctor says to allow it', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
+  const cert = await testCert();
+  const { homeDir, reposDir, transcript } = await fixture();
+  const api = await fakeHttpsApi(cert);
+  const proxy = await fakeProxy(() => false);
+  const extra = { SKF_CLOUD_URL: api.url, HTTPS_PROXY: proxy.url, NODE_EXTRA_CA_CERTS: cert.certFile };
+  await push(homeDir, api.url, transcript, extra);
+  assert.equal(api.requests.length, 0);
+  assert.deepEqual((await readLog(homeDir)).map((entry) => [entry.kind, entry.reason, entry.status]), [['blocked', 'the network refused the host (403)', 403]]);
+  const report = JSON.parse((await run('node', [CLOUD, 'doctor', '--repos-dir', reposDir, '--json', '--offline'], { env: envFor(homeDir, extra) })).stdout);
+  assert.ok(report.findings.some((entry) => entry.id === 'D-usage-push-blocked'));
 });

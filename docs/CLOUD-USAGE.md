@@ -17,6 +17,10 @@ Sign in to the Console, create an ingest token for the environment, then in the 
 Also add the URL's host under **Allowed domains** in the environment's Network access settings. A host that is not
 allowed fails as "did not resolve" (`ENOTFOUND`) or a proxy `403`, and doctor reports `D-usage-push-blocked`.
 
+Where the environment sets `HTTPS_PROXY` (limited network access does), the push, the install report and
+`usage --cloud` go through that proxy unless `NO_PROXY` names the host, and trust the CA bundle Node already trusts
+(`NODE_EXTRA_CA_CERTS`). No `NODE_USE_ENV_PROXY` setting is needed.
+
 The token is read from the process environment only. It is never written to a file, printed or logged; doctor says
 only whether it is present and well formed. It can only add records to its own environment, never read.
 

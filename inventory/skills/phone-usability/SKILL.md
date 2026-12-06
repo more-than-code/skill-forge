@@ -45,7 +45,8 @@ mechanism (measure your own):
 reports, per page and then ranked by how many pages share a pattern:
 
 - **Failures** (exit code 1): the page scrolls sideways (with the elements that cause it); an
-  element scrolls sideways inside itself (code blocks and tab rows are allowed); a link, button
+  element scrolls sideways inside itself (code blocks are allowed, and so is a tab row: a
+  `[role=tablist]` or a box that holds only links or buttons, such as a `<nav>`); a link, button
   or field under 44 px; form text under 16 px; an open overlay whose box leaves the screen; a
   viewport tag that is missing or forbids zoom.
 - **Checks** (never fail; you decide): text cut with "…", text or a control clipped by its box,

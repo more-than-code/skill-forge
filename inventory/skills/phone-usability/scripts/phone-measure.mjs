@@ -3,7 +3,7 @@
 //
 // Failures (exit 1):
 //   page-scrolls-sideways    the document is wider than the screen (with the widest culprits)
-//   scrolls-sideways-inside  an element scrolls sideways inside itself (code blocks and tab rows are allowed)
+//   scrolls-sideways-inside  an element scrolls sideways inside itself (code blocks and tab rows of links or buttons are allowed)
 //   small-target             a link, button or field under the target size (default 44 px)
 //   field-text-under-16px    a form field iOS will zoom into on focus
 //   overlay-leaves-viewport  an open dialog, menu or popover whose box leaves the screen
@@ -93,7 +93,11 @@ export async function measure(page, { min = 44, ignore = [], allowScroll = [] } 
     const ignored = (el) => ignore.some((sel) => el.closest(sel));
     const all = [...document.querySelectorAll('body *')].filter(visible);
     // Rule: code keeps its shape and tabs stay on one row, so these may scroll sideways.
-    const mayScroll = (el) => el.closest(['pre', 'code', '[role=tablist]', ...allowScroll].join(', '));
+    // A tab row is a [role=tablist], or a box (a <nav>, a <ul>) that holds only links or buttons.
+    const control = (n) => n.matches('a[href], button, [role=tab], [role=link], [role=button]');
+    const items = (n) => [...n.children].filter(visible).flatMap((c) => (c.matches('nav, ul, ol, li') ? items(c) : [c]));
+    const tabRow = (el) => { const list = items(el); return list.length > 0 && list.every(control); };
+    const mayScroll = (el) => el.closest(['pre', 'code', '[role=tablist]', ...allowScroll].join(', ')) || tabRow(el);
     const scrollers = all.filter((el) => /(auto|scroll)/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1);
     const insideScroller = (el) => scrollers.some((s) => s !== el && s.contains(el));
 

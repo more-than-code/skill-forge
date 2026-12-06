@@ -23,6 +23,8 @@ tools, D reading pages). 4. The numbers. 5. Build lessons.
 
 | What it is | Phone (below the boundary) | Wide |
 |---|---|---|
+| Top-level places (the app's main navigation) | bottom tab bar, at most 5 tabs; past 5, four and a More (⋯) tab that opens a bottom sheet | top tabs or sidebar |
+| Section tabs inside a page | the tabs that fit, the rest under a More (⋯) tab that opens a bottom sheet | tabs |
 | Menu of actions or places (row actions, switchers, account menu) | bottom sheet | dropdown or popover |
 | Notifications | bottom sheet | popover |
 | Small dialog (short form, confirm) | sheet anchored to the bottom | centred dialog |
@@ -81,8 +83,17 @@ reach and closes with one tap. A drawer suits a place you stay and work in.
 - **C1. One header row, sticky.** Brand mark, the main switcher, alerts, the account. The
   signed-in name, role, organisation switcher and sign-out move behind the account menu. The
   header and anything else fixed or sticky take at most a quarter of the first screen.
-- **C2. Navigation tabs stay on one row** and scroll sideways; they never wrap, and the
-  current tab is scrolled into view.
+- **C2. Navigation never scrolls sideways and never wraps.** A scrolling tab row hides places
+  with no sign that they exist and cuts the last label mid-word. On a phone the top-level
+  places go in a **bottom tab bar**: fixed to the bottom, full width, one equal column per tab,
+  icon over a short label, at most 5 tabs. With more than 5 places, show the first 4 and a
+  **More (⋯)** tab that opens the shared bottom sheet with the rest; order the places so the
+  rarely used ones are the ones in the sheet. Mark the current tab by more than colour (a
+  tinted pill behind the icon and a bold label); when the current page is one in the sheet,
+  More is marked current. The bar sits above the safe area and the page is padded by its
+  height, so the last content is never stuck under it. Section tabs inside a page follow the
+  same idea: the tabs that fit, the rest under a More (⋯) tab. Wide screens keep their top tabs;
+  both layouts render from one list of places.
 - **C3. No sideways-scrolling tables.** Below the boundary a row is a stacked block: a title
   column chosen per table, then "Label value" pairs, actions at the end (more than two go into
   a "⋯" sheet). When the headers go, give sorting another home (a sort select above the
@@ -126,6 +137,7 @@ One place for every threshold the rules and the script use.
 | Width boundary (default) | 640 px |
 | Tap target | at least 44 x 44 px |
 | Bottom-sheet row | at least 48 px high |
+| Bottom tab bar | at most 5 tabs (past 5: four and More), at least 56 px high |
 | Form field text | at least 16 px |
 | Smallest text, also inside drawings | 12 px as drawn |
 | Fixed and sticky bars on the first screen | at most 25% of its height |
@@ -146,6 +158,11 @@ One place for every threshold the rules and the script use.
   right in one place can be lost in another.
 - When an item in a sheet opens a dialog, open the dialog only after the sheet has closed, or
   focus and scroll locking fight each other.
+- Build the bottom tab bar and the wide top tabs from the same list of places, and hide each
+  on the other side of the boundary. Add `viewport-fit=cover` to the viewport tag, or
+  `env(safe-area-inset-bottom)` reads 0 and the bar sits under the iPhone home indicator.
+- Put the More tab's sheet on the shared sheet component, and close it when one of its links
+  is followed, or the sheet stays open over the new page.
 - Give the boundary helper an override for server-rendered tests, so a test can render either
   layout without a real viewport.
 - A full-page screenshot of a page that scrolls sideways is wider than the phone and looks

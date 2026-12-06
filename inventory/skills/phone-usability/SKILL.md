@@ -9,8 +9,8 @@ description: >
   form text under 16 px, clipped content and overlays leaving the screen, rank the findings
   by pattern, and propose fixes in shared components. Activate when the owner asks whether a
   console, dashboard, work tool, site or docs page "works on a phone" or on mobile, reports
-  a phone annoyance (a menu off the screen, a table that scrolls sideways, tiny buttons, iOS
-  zooming into a field), works mostly from a phone, or when building or reviewing web UI
+  a phone annoyance (a menu off the screen, tabs that scroll or are cut off, a table that
+  scrolls sideways, tiny buttons, iOS zooming into a field), works mostly from a phone, or when building or reviewing web UI
   that adds menus, dialogs, tables, forms or a header, even if nobody says "phone
   usability". Not for native or Flutter apps, a full accessibility audit
   (accessibility-review), visual style (quiet-ui-style-guide), what a landing page says and
@@ -45,9 +45,10 @@ mechanism (measure your own):
 reports, per page and then ranked by how many pages share a pattern:
 
 - **Failures** (exit code 1): the page scrolls sideways (with the elements that cause it); an
-  element scrolls sideways inside itself (code blocks are allowed, and so is a tab row: a
-  `[role=tablist]` or a box that holds only links or buttons, such as a `<nav>`); a link, button
-  or field under 44 px; form text under 16 px; an open overlay whose box leaves the screen; a
+  element scrolls sideways inside itself (code blocks are allowed); a tab row that scrolls
+  sideways (a `[role=tablist]`, or a box such as a `<nav>` that holds only links or buttons:
+  rule C2 wants the tabs that fit and a More tab); a bottom tab bar with more than 5 tabs; a
+  link, button or field under 44 px; form text under 16 px; an open overlay whose box leaves the screen; a
   viewport tag that is missing or forbids zoom.
 - **Checks** (never fail; you decide): text cut with "…", text or a control clipped by its box,
   tooltip-only text, text under 12 px (also inside scaled drawings), `vh` heights, bars taking
@@ -105,6 +106,8 @@ While writing the spec or building:
 2. **Name the title column of every table**, list which columns a phone row shows, and say
    where sorting goes when the headers disappear.
 3. **Say what each header row holds on a phone** and what moves behind the account menu.
+   **List the top-level places** and which ones the bottom tab bar shows: all of them up to
+   5, otherwise the first 4 and More, with the rest in its sheet (RULES.md C2).
 4. **Reuse the shared pieces**: the one sheet component, the one boundary helper, the one
    phone block in the stylesheet, the shared button, input, select and table. If one does not
    exist yet, build it first and route everything through it.
@@ -171,6 +174,8 @@ On any PR that changes web UI, in either mode:
 - [ ] Phone screenshots of every changed page and overlay, light and dark.
 - [ ] The longest realistic name, email and command were in the test data.
 - [ ] Each new overlay follows the RULES.md table and uses the shared sheet or drawer.
+- [ ] No tab or navigation row scrolls sideways; a phone's top-level places are in a bottom
+      tab bar of at most 5 tabs, with More past that.
 - [ ] Each table has a named title column and a phone row; no column or action is out of
       reach.
 - [ ] One width boundary: no new media query with a different value.

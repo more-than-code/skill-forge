@@ -36,6 +36,11 @@
 //            Read-only. This environment's usage read back from SKF Cloud with SKF_CLOUD_READ_TOKEN:
 //            the per-skill table, or with --gaps the install gaps the steward's report uses
 //            (docs/CLOUD-USAGE.md). Exit 1 with one line when it cannot read.
+//   work --hook | --status [--json] | --waive <reason>
+//            The work gate (docs/THREAD-WORK-GATE.md, spec issue #109), on when SKF_WORK_GATE is warn or block and
+//            SKF_DD_PROJECT names the Project's DD project: hooks keep the session's active DD item and stage, and
+//            warn about (or block) repo edits, commits, pushes, tags and PR create or merge without one. Interactive
+//            sessions only; any hook error lets the call through. --waive lifts it for this session, logged.
 //   doctor   Read-only. Checks the setup, the cloned repositories and (optionally) the
 //            Project-instructions text and the setup script (--setup-script <file>), and prints
 //            findings with who fixes them and how, each repo's local-session hook, and what the
@@ -202,6 +207,10 @@ function readState(root = claudeDir()) {
     retired: strings(raw.retired).filter(isSafeName),
     // The setup script's SKF_USAGE (null: not set, the release default applies).
     usage: typeof raw.usage === 'boolean' ? raw.usage : null,
+    // The setup script's SKF_WORK_GATE and SKF_DD_PROJECT (null: neither set, the release default applies).
+    work: raw.work && typeof raw.work === 'object' && !Array.isArray(raw.work)
+      ? { gate: WORK_GATES.includes(raw.work.gate) ? raw.work.gate : null, ddProject: DD_PROJECT.test(raw.work.ddProject ?? '') ? raw.work.ddProject : null }
+      : null,
     files
   };
 }
@@ -631,6 +640,7 @@ async function runInstall() {
       retired: plan.retired,
       // Recorded only when the setup script chose: otherwise the release's default applies at each refresh.
       ...(process.env.SKF_USAGE === '1' || process.env.SKF_USAGE === '0' ? { usage: process.env.SKF_USAGE === '1' } : {}),
+      ...(workDeclaration() ? { work: workDeclaration() } : {}),
       projectRules: Boolean(decl.projectRulesFile),
       versions: plan.versions,
       failed,
@@ -654,6 +664,7 @@ async function runInstall() {
   }
   // After the copy: the hook runs it.
   if (readState() || process.env.SKF_USAGE === '0') syncUsageHook(readState(), log);
+  if (readState() || process.env.SKF_WORK_GATE === 'off') syncWorkHooks(readState(), log);
   if (readState() || !cloudConfig().url) syncCloudHooks(log);
   try {
     await reportInstalls('setup', log);
@@ -996,6 +1007,7 @@ async function runRefresh(args) {
     }
     // Existing Projects get (or lose) the usage hook from main's script, with no rebuild.
     syncUsageHook(readState() ?? previous, log);
+    syncWorkHooks(readState() ?? previous, log);
     syncCloudHooks(log);
     // Awaited while the hook has time to spare, so a failure reaches the agent (spec #107); otherwise detached, so a
     // slow refresh is never pushed past the hook's budget. Failures go to usage.log either way.
@@ -3040,6 +3052,7 @@ async function runDoctor(args) {
       'Unless the setup script sets SKF_REFRESH=0 on purpose (a pinned Project), save the setup script once unchanged: the rebuild runs install, which adds the hook. If it is still missing after that, the script\'s fallback SKF_REF is likely older than 658baf1 (the first commit with the refresh) and ls-remote failed: check it with doctor --setup-script.'));
   }
   checkUsage(findings, state);
+  checkWork(findings, state);
   const setupScript = option('--setup-script');
   if (setupScript) await checkSetupScript(findings, setupScript, state, offline, base);
   else if (inThread()) {
@@ -3444,6 +3457,312 @@ async function runUsage(args) {
     `models: ${[...new Set(usage.turns.map((turn) => `${turn.model}${turn.effort ? `/${turn.effort}` : ''}`))].join(', ') || 'none'}`,
     `skills: ${[...new Set(usage.skills.map((entry) => entry.skill))].join(', ') || 'none'}`];
   process.stdout.write(`${out.join('\n')}\n`);
+}
+
+// --- work gate ---
+//
+// Every changing action in a thread belongs to a Defect Drainer item and stage (docs/THREAD-WORK-GATE.md, spec issue
+// #109). A PostToolUse hook on DD tools keeps the session's active item and stage in work/<session>.json (a cache; the
+// transcript rebuilds it when it is missing). A PreToolUse hook on repo edits, commits, pushes, tags and PR create or
+// merge checks it: `warn` lets the call through and tells the agent, `block` denies it with the way out. Off unless
+// the environment sets a gate and a DD project. Interactive sessions only. Any error lets the call through.
+
+const WORK_GATES = ['off', 'warn', 'block'];
+const WORK_GATE_DEFAULT = 'off';
+const WORK_STAGES = [...STAGES, 'release', 'plan'];
+const DD_PROJECT = /^prj_[A-Za-z0-9]{6,64}$/;
+const WORK_HOOK_COMMAND = 'node "$HOME/.claude/skill-forge/skf-cloud.mjs" work --hook';
+const WORK_HOOK_TIMEOUT_S = 5;
+const isWorkHook = (command) => typeof command === 'string' && command.includes('skf-cloud.mjs') && command.endsWith(' work --hook');
+const WORK_GATE_MATCHER = '^(Edit|Write|MultiEdit|NotebookEdit|Bash)$|^mcp__.+__(create_pull_request|merge_pull_request)$';
+const WORK_STATE_MATCHER = '^mcp__[Dd]efect[_-]?[Dd]rainer__.+$';
+// DD lets a claim lapse after 4 hours with no call on it.
+const WORK_LAPSE_MS = 4 * 3600 * 1000;
+const WORK_LOG_MAX_BYTES = 256 * 1024;
+const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const workDir = () => path.join(claudeDir(), 'skill-forge', 'work');
+const workLogPath = () => path.join(claudeDir(), 'skill-forge', 'work.log');
+
+/** The setup script's SKF_WORK_GATE and SKF_DD_PROJECT, as install records them; null when neither is set. */
+function workDeclaration() {
+  const gate = WORK_GATES.includes(process.env.SKF_WORK_GATE) ? process.env.SKF_WORK_GATE : null;
+  const ddProject = DD_PROJECT.test(process.env.SKF_DD_PROJECT ?? '') ? process.env.SKF_DD_PROJECT : null;
+  return gate || ddProject ? { ...(gate ? { gate } : {}), ...(ddProject ? { ddProject } : {}) } : null;
+}
+
+/** The gate mode and DD project in force: the environment now, else what install recorded, else the default. */
+function workConfig(state) {
+  const gate = [process.env.SKF_WORK_GATE, state?.work?.gate].find((value) => WORK_GATES.includes(value)) ?? WORK_GATE_DEFAULT;
+  const ddProject = [process.env.SKF_DD_PROJECT, state?.work?.ddProject].find((value) => DD_PROJECT.test(value ?? '')) ?? null;
+  return { gate, ddProject, on: gate !== 'off' && ddProject !== null };
+}
+
+/**
+ * Adds or removes the two work hooks to match workConfig. Like the usage hook, written only while the kept copy of
+ * this script has the work mode: an older copy would answer `work --hook` with exit 2, which blocks the call.
+ */
+function syncWorkHooks(state, log) {
+  const copy = readText(path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs')) ?? '';
+  const ready = copy.includes('async function runWorkHook(');
+  const { on } = workConfig(state);
+  if (on && !ready) log('work hooks not written: ~/.claude/skill-forge/skf-cloud.mjs has no work mode yet');
+  const why = ready ? 'SKF_WORK_GATE is off or SKF_DD_PROJECT is not set' : 'the kept script has no work mode';
+  for (const [event, matcher] of [['PreToolUse', WORK_GATE_MATCHER], ['PostToolUse', WORK_STATE_MATCHER]]) {
+    const entry = { matcher, hooks: [{ type: 'command', command: WORK_HOOK_COMMAND, timeout: WORK_HOOK_TIMEOUT_S }] };
+    syncHook(event, isWorkHook, on && ready ? entry : null, `work hook (${event})`, why, log);
+  }
+}
+
+/** Whether ~/.claude/settings.json holds both work hooks. */
+function hasWorkHooks() {
+  const hooks = readJsonFile(path.join(claudeDir(), 'settings.json'))?.hooks;
+  return ['PreToolUse', 'PostToolUse'].every((event) => Array.isArray(hooks?.[event])
+    && hooks[event].some((group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => isWorkHook(hook?.command))));
+}
+
+/** Whether a path lies inside a git checkout: some folder on its way up holds `.git`. */
+function inCheckout(file) {
+  if (typeof file !== 'string' || !path.isAbsolute(file)) return false;
+  let dir = path.dirname(path.resolve(file));
+  for (let depth = 0; depth < 64; depth++) {
+    if (fs.existsSync(path.join(dir, '.git'))) return true;
+    const up = path.dirname(dir);
+    if (up === dir) return false;
+    dir = up;
+  }
+  return false;
+}
+
+// A command starts at the line's start or after a separator; `git` may carry -C/-c and long options first.
+const CMD_START = String.raw`(?:^|[\s;&|(\x60])`;
+const GIT_CHANGE = new RegExp(String.raw`${CMD_START}git(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(commit|push|merge|tag)\b([^;&|\n]*)`, 'g');
+const GH_PR = new RegExp(String.raw`${CMD_START}gh\s+pr\s+(create|merge)\b`);
+const GH_API = new RegExp(String.raw`${CMD_START}gh\s+api\b([^;&|\n]*)`, 'g');
+
+/** What a shell command changes that the gate covers ("git push", "PR create"), or null. */
+function shellChange(command) {
+  if (typeof command !== 'string') return null;
+  for (const match of command.matchAll(GIT_CHANGE)) {
+    const [, verb, rest] = match;
+    // `git tag` alone, or with -l/--list, only lists.
+    if (verb === 'tag' && (!/(?:^|\s)[^-\s]/.test(rest) || /(?:^|\s)(?:-l|--list)\b/.test(rest))) continue;
+    return `git ${verb}`;
+  }
+  const pr = GH_PR.exec(command);
+  if (pr) return `PR ${pr[1]}`;
+  for (const [, rest] of command.matchAll(GH_API)) {
+    if (/\/pulls\/\d+\/(?:merge|ccr\/auto_merge)\b/.test(rest)) return 'PR merge';
+    const writes = /(?:^|\s)(?:-X|--method)[\s=]*(?:POST)\b|(?:^|\s)(?:-f|-F|--field|--raw-field|--input)\b/.test(rest);
+    if (writes && /\/pulls\/?(?=$|[\s'"?])/.test(rest)) return 'PR create';
+  }
+  return null;
+}
+
+/** What a tool call changes that the gate covers, or null for everything else. */
+function workChange(toolName, input) {
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName)) {
+    const file = input?.file_path ?? input?.notebook_path;
+    return inCheckout(file) ? `${toolName} in a repository` : null;
+  }
+  if (toolName === 'Bash') return shellChange(input?.command);
+  const pr = /^mcp__.+__(create|merge)_pull_request$/.exec(toolName ?? '');
+  return pr ? `PR ${pr[1]}` : null;
+}
+
+/** A DD tool result as an object: parsed JSON, or { text } when it is not JSON; null when it has no text. */
+function ddResult(response) {
+  let value = response;
+  const textOf = (blocks) => blocks.map((block) => (typeof block?.text === 'string' ? block.text : '')).join('');
+  if (Array.isArray(value)) value = textOf(value);
+  else if (value && typeof value === 'object' && Array.isArray(value.content)) value = value.is_error === true ? { error: true } : textOf(value.content);
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return value ? { text: value } : null;
+    }
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
+/** Whether a DD call went through: no error in its result, and a claim came back with its id or token. */
+function ddSucceeded(tool, result) {
+  if (!result || result.error || result.is_error === true || /^\s*(?:error|refused)\b/i.test(result.text ?? '')) return false;
+  return tool !== 'claim_defect' || typeof result.claim_id === 'string' || typeof result.claim_token === 'string';
+}
+
+/**
+ * The session's work after one DD call that went through: a claim makes its item the active one (one claim at a
+ * time), work calls on it keep it fresh and may move its stage, and release, resolve and wontfix end it.
+ */
+function applyDdCall(work, tool, input, at) {
+  const item = typeof input?.defect_id === 'string' ? input.defect_id.slice(0, 200) : null;
+  const stage = WORK_STAGES.includes(input?.stage) ? input.stage : null;
+  if (!item) return work;
+  if (tool === 'claim_defect') {
+    // Claiming the held item again (a lost token, a take-over) keeps its stage and start.
+    const same = work?.item === item;
+    return { ...work, item, stage: stage ?? (same ? work.stage ?? null : null), claimedAt: same ? work.claimedAt ?? at : at, lastCall: at };
+  }
+  if (work?.item !== item) return work;
+  if (tool === 'release_defect' || tool === 'resolve_defect' || (tool === 'update_defect' && input.status === 'wontfix')) {
+    const { item: _item, stage: _stage, claimedAt: _claimed, lastCall: _last, ...rest } = work;
+    return rest;
+  }
+  if (['report_progress', 'attach_evidence', 'submit_fix', 'request_verify', 'get_claim_status'].includes(tool)) {
+    return { ...work, ...(stage ? { stage } : {}), lastCall: at };
+  }
+  return work;
+}
+
+/** The session's work file; rebuilt from the transcript's DD calls (and written) when it is missing. */
+function readWork(session, transcript) {
+  const file = path.join(workDir(), `${session}.json`);
+  const kept = readJsonFile(file);
+  if (kept && typeof kept === 'object' && !Array.isArray(kept)) return kept;
+  let work = {};
+  if (typeof transcript === 'string' && path.isAbsolute(transcript) && fs.existsSync(transcript)) {
+    for (const call of toolCallsOf(readTranscript(transcript))) {
+      const tool = ddTool(call);
+      if (tool && !call.failed) work = applyDdCall(work, tool, call.input, new Date(call.at).toISOString());
+    }
+  }
+  writeWork(session, work);
+  return work;
+}
+
+function writeWork(session, work) {
+  fs.mkdirSync(workDir(), { recursive: true });
+  writeAtomic(path.join(workDir(), `${session}.json`), `${JSON.stringify(work, null, 2)}\n`);
+}
+
+/** One line in work.log: time, session, kind, and a short reason; never content. Capped in size. */
+function logWork(session, kind, detail) {
+  try {
+    fs.mkdirSync(path.dirname(workLogPath()), { recursive: true });
+    if ((fs.lstatSync(workLogPath(), { throwIfNoEntry: false })?.size ?? 0) > WORK_LOG_MAX_BYTES) return;
+    fs.appendFileSync(workLogPath(), `${JSON.stringify({ at: new Date().toISOString(), session, kind, detail: String(detail).slice(0, 200) })}\n`);
+  } catch {
+    // Nothing else can report it, and the call must go ahead.
+  }
+}
+
+/** Why a session may not change things now, or null when it holds a fresh claim or a waiver. */
+function workMissing(work, now = Date.now()) {
+  if (work?.waiver) return null;
+  if (typeof work?.item !== 'string') return { lapsed: false };
+  const last = Date.parse(work.lastCall ?? work.claimedAt);
+  return Number.isFinite(last) && now - last < WORK_LAPSE_MS ? null : { lapsed: true, item: work.item };
+}
+
+function workMessage(mode, change, missing, ddProject) {
+  const recover = missing.lapsed
+    ? `Your claim on ${missing.item} had no Defect Drainer call for 4 hours and may have lapsed: call get_claim_status, and claim it again (claim_defect) if it did.`
+    : `Find or file the item (list_defects, report_defect, project ${ddProject}) and claim it with its stage${mode === 'block' ? ', then retry' : ' now'}.`;
+  const waive = 'If Defect Drainer is unreachable or the owner waived it: node ~/.claude/skill-forge/skf-cloud.mjs work --waive "<reason>", and say so in your reply.';
+  return mode === 'block'
+    ? `No active Defect Drainer item and stage in this session, so ${change} is stopped. ${recover} Reads and research need no claim. ${waive}`
+    : `Skill Forge work gate (warn): ${change} ran with no active Defect Drainer item and stage in this session. ${recover} Tell the owner in your reply that this change ran unclaimed. Reads and research need no claim. ${waive}`;
+}
+
+/** The PreToolUse gate and the PostToolUse state keeper. Prints a hook answer or nothing; always exits 0. */
+async function runWorkHook() {
+  let input = '';
+  for await (const chunk of process.stdin) {
+    input += chunk;
+    if (input.length > 4 * 1024 * 1024) return;
+  }
+  let event;
+  try {
+    event = JSON.parse(input);
+  } catch {
+    return;
+  }
+  const session = event?.session_id;
+  if (typeof session !== 'string' || !SESSION_ID.test(session) || typeof event.tool_name !== 'string') return;
+  if (!INTERACTIVE_ENTRYPOINTS.has(process.env.CLAUDE_CODE_ENTRYPOINT ?? '')) return;
+  try {
+    const config = workConfig(readState());
+    if (!config.on) return;
+    if (event.hook_event_name === 'PostToolUse') {
+      const tool = ddTool({ name: event.tool_name });
+      if (!tool || !ddSucceeded(tool, ddResult(event.tool_response))) return;
+      const work = readWork(session, event.transcript_path);
+      const next = applyDdCall(work, tool, event.tool_input, new Date().toISOString());
+      if (next !== work) writeWork(session, next);
+      return;
+    }
+    if (event.hook_event_name !== 'PreToolUse') return;
+    const change = workChange(event.tool_name, event.tool_input);
+    if (!change) return;
+    const missing = workMissing(readWork(session, event.transcript_path));
+    if (!missing) return;
+    logWork(session, config.gate === 'block' ? 'blocked' : 'ungated', `${change}${missing.lapsed ? ' (claim lapsed)' : ''}`);
+    const message = workMessage(config.gate, change, missing, config.ddProject);
+    const answer = config.gate === 'block'
+      ? { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: message }
+      : { hookEventName: 'PreToolUse', additionalContext: message };
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: answer })}\n`);
+  } catch (error) {
+    logWork(session, 'error', error.message || String(error));
+  }
+}
+
+/** `work --hook | --status [--json] | --waive <reason>`. */
+async function runWork(args) {
+  if (args.includes('--hook')) {
+    await runWorkHook();
+    return;
+  }
+  const session = process.env.CLAUDE_CODE_SESSION_ID ?? '';
+  const config = workConfig(readState());
+  if (args.includes('--waive')) {
+    const reason = (args[args.indexOf('--waive') + 1] ?? '').replace(/\s+/g, ' ').trim();
+    if (!SESSION_ID.test(session) || !reason || reason.startsWith('--')) {
+      process.stderr.write(`skf-cloud work --waive: ${reason && !reason.startsWith('--') ? 'no session (CLAUDE_CODE_SESSION_ID is not set)' : 'a reason is required'}\n`);
+      process.exitCode = 2;
+      return;
+    }
+    const work = readWork(session, null);
+    writeWork(session, { ...work, waiver: { at: new Date().toISOString(), reason: reason.slice(0, 200) } });
+    logWork(session, 'waived', reason);
+    process.stdout.write(`skf-cloud work: waived for this session (${reason.slice(0, 200)}). Say so in your reply.\n`);
+    return;
+  }
+  if (args.includes('--status')) {
+    const work = SESSION_ID.test(session) ? readJsonFile(path.join(workDir(), `${session}.json`)) : null;
+    const status = { gate: config.gate, ddProject: config.ddProject, hooks: hasWorkHooks(), session: SESSION_ID.test(session) ? session : null, work: work ?? null };
+    if (args.includes('--json')) {
+      process.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
+      return;
+    }
+    const active = work && typeof work.item === 'string' ? `${work.item}${work.stage ? ` (${work.stage})` : ''}, last DD call ${work.lastCall}` : 'none';
+    process.stdout.write([`skf-cloud work: gate ${config.gate}${config.ddProject ? `, DD project ${config.ddProject}` : ', no DD project'}, hooks ${status.hooks ? 'present' : 'absent'}`,
+      `active item: ${active}${work?.waiver ? `; waived: ${work.waiver.reason}` : ''}`].join('\n') + '\n');
+    return;
+  }
+  process.stderr.write('usage: skf-cloud.mjs work --hook | --status [--json] | --waive <reason>\n');
+  process.exitCode = 2;
+}
+
+/** Doctor: the work hooks missing while on, and ungated changes, blocks and waivers the hooks logged. */
+function checkWork(findings, state) {
+  const config = workConfig(state);
+  if (inThread() && state?.ref && config.on && !hasWorkHooks()) {
+    findings.push(finding('D-work-hook-missing', 'note', 'thread', `the work gate is on (${config.gate}) but ~/.claude/settings.json lacks the Skill Forge work hooks, so changes in this thread are not checked against a Defect Drainer claim`,
+      'Run: node ~/.claude/skill-forge/skf-cloud.mjs install --refresh, which adds them; read ~/skf-setup.log if they are still missing.'));
+  }
+  const lines = (readText(workLogPath()) ?? '').split('\n').map(parseLine).filter(Boolean);
+  const report = (kinds, id, what, fix) => {
+    const hits = lines.filter((line) => kinds.includes(line.kind));
+    if (hits.length === 0) return;
+    const last = hits.at(-1);
+    findings.push(finding(id, 'note', 'thread', `${hits.length} ${what} in work.log; last at ${quote(String(last.at ?? 'unknown'))}: ${quote(String(last.detail ?? ''))}`, fix));
+  };
+  report(['ungated', 'blocked'], 'D-work-ungated', 'change(s) with no active Defect Drainer item and stage',
+    'Tell the owner which changes ran (or were stopped) unclaimed, and claim the item they belong to. Then delete ~/.claude/skill-forge/work.log.');
+  report(['waived'], 'D-work-waived', 'work-gate waiver(s)',
+    'Tell the owner why the gate was waived. Then delete ~/.claude/skill-forge/work.log.');
 }
 
 // --- cloud push ---
@@ -4119,7 +4438,7 @@ async function runCloudRead(args) {
 
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { awaitInstallReport, bootstrapCommand, buildUsage, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
+export { applyDdCall, awaitInstallReport, bootstrapCommand, buildUsage, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {
@@ -4136,8 +4455,10 @@ try {
     await runDoctor(rest);
   } else if (command === 'usage') {
     await runUsage(rest);
+  } else if (command === 'work') {
+    await runWork(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json]\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --item <defect id> [--transcript <file>] [--json] | usage --hook | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason>\n');
     process.exitCode = 2;
   }
 } catch (error) {

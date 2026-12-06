@@ -529,6 +529,8 @@ Hard rules (always apply):
 
 ## 13) Task Tracking
 
+**Work items first.** Where the Project instructions or the repository's AGENTS.md name a Defect Drainer project, every fix or feature (any change a branch or PR will carry) starts from an item there, before any code or spec: find it (`list_defects`, `get_defect`), or file it with `report_defect` without asking; a feature or anything with open design questions is filed as a requirement (`needs_direction`). Check it against existing skills, commands and decisions, and raise any overlap or conflict with the owner before you claim it. Claim it (a requirement only after the owner's direction), report progress, and submit and resolve it as the `defect-drainer-workflow` skill says. Exempt: questions, read-only research, reviews, releases and merges, and setup checks. With no DD project named, or no Defect Drainer connector in the session, say so in one line and track the work in `tasks/todo.md` only. The DD item is the shared record; `tasks/todo.md` stays the session's own working notes and names the item's id.
+
 - `tasks/todo.md` — active task queue for specs, plans, and completion state while work is still in flight. One section per active task:
   ```
   ## [Task Title]

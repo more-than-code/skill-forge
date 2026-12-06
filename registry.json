@@ -669,7 +669,7 @@
     {
       "type": "skill",
       "name": "quiet-ui-style-guide",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/quiet-ui-style-guide",
       "installable": true,
@@ -1294,6 +1294,20 @@
         "security",
         "sessions",
         "roles"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "phone-usability",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/phone-usability",
+      "installable": true,
+      "tags": [
+        "frontend",
+        "ux",
+        "review",
+        "mobile"
       ]
     },
     {

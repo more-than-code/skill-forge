@@ -618,6 +618,19 @@
         "SKILL.md": "sha256-p3XtQrj7k52aC3LJs68EWEFy4CO8c+IGC15ezdTBhTY="
       }
     },
+    "inventory/skills/phone-usability": {
+      "name": "phone-usability",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-5WB7ivgXT6wimveKnoZIEII86bqZt1OPnbvN2NVfaBk=",
+      "files": {
+        "RULES.md": "sha256-/zkYq3TlVJPWpL6nwNhTP0NIxdsWzMXnhTeKSloWAUo=",
+        "scripts/phone-measure.mjs": "sha256-vSk2m5ML1ZfNy54eRl2VBtPtLn2aVnp2UJ7ZG/8oJ5c=",
+        "SKILL.md": "sha256-DPg9cBU94dvnKQogVe9SAdeToJai0qrDO97gsPWehcU="
+      }
+    },
     "inventory/skills/podman-utilization": {
       "name": "podman-utilization",
       "version": "0.1.0",
@@ -726,13 +739,13 @@
     },
     "inventory/skills/quiet-ui-style-guide": {
       "name": "quiet-ui-style-guide",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-9xNB3X9LB5MeZ3oyNZDtBaiRdjuhTfLkFG17XpNg/VY=",
+      "integrity": "sha256-NjHgqZLJ+P6Zp8C7gbWpgacoKGH7TfYhFHjYE4OOCR4=",
       "files": {
-        "SKILL.md": "sha256-RXc/fhijOUMmEPkZD8QLITDtfhMt/9bqJG7ZZ+i/dYo="
+        "SKILL.md": "sha256-ORKaIjwTXoIUX70tW4Nhckn8RpKtCS/FArRVXzxPwqM="
       }
     },
     "inventory/skills/research-synthesis": {

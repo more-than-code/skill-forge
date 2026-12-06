@@ -48,19 +48,20 @@ test('reports the page scrolling sideways and names what causes it', { skip }, a
   assert.match(f.detail, /span/);
 });
 
-test('a table that scrolls inside its box fails; code and tab rows may scroll', { skip }, async () => {
+test('a table that scrolls inside its box fails; code and allowed figures may scroll', { skip }, async () => {
   const wide = '<div style="width:900px;height:20px">x</div>';
   const out = await findings(`
     <div class="table-wrap" style="overflow-x:auto">${wide}</div>
     <pre style="overflow-x:auto">${wide}</pre>
-    <div role="tablist" style="overflow-x:auto;display:flex">${wide}</div>
+    <div role="tablist" style="overflow-x:auto;display:flex"><div style="flex:none;width:900px;height:20px">x</div></div>
     <figure class="diagram" style="overflow-x:auto;margin:0">${wide}</figure>`, { options: { allowScroll: ['figure.diagram'] } });
   const inside = out.filter((f) => f.kind === 'scrolls-sideways-inside');
   assert.equal(inside.length, 1);
   assert.equal(inside[0].pattern, 'div.table-wrap');
+  assert.deepEqual(out.filter((f) => f.kind === 'tabs-scroll-sideways').map((f) => f.target.split(' ')[0]), ['div']);
 });
 
-test('a row of links or buttons that scrolls inside itself is a tab row; other content in it still fails', { skip }, async () => {
+test('a row of links or buttons that scrolls sideways is a tab row and fails; other content in a scroller is the other failure', { skip }, async () => {
   const tabs = Array.from({ length: 8 }, (_, i) => `<a href="/t${i}" style="flex:none;padding:12px 16px;min-height:44px">Section ${i}</a>`).join('');
   const out = await findings(`
     <nav class="tabs" style="display:flex;overflow-x:auto">${tabs}</nav>
@@ -68,7 +69,22 @@ test('a row of links or buttons that scrolls inside itself is a tab row; other c
     <nav class="mixed" style="display:flex;overflow-x:auto">${tabs}<table><tr><td style="white-space:nowrap">a wide table cell beside the links</td></tr></table></nav>`);
   const inside = out.filter((f) => f.kind === 'scrolls-sideways-inside');
   assert.deepEqual(inside.map((f) => f.pattern), ['nav.mixed']);
+  const rows = out.filter((f) => f.kind === 'tabs-scroll-sideways');
+  assert.deepEqual(rows.map((f) => f.pattern), ['nav.tabs', 'div.wrap']);
+  assert.match(rows[0].detail, /8 tabs .* More tab/);
   assert.ok(!kinds(out, 'fail').includes('page-scrolls-sideways'));
+});
+
+test('a bottom tab bar of five passes; six fail; a sheet of places does not count', { skip }, async () => {
+  const bar = (n, cls) => `<nav class="${cls}" style="position:fixed;left:0;right:0;bottom:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr">${Array.from({ length: n }, (_, i) => `<a href="/p${i}" style="min-height:56px;display:flex;align-items:center;justify-content:center">P${i}</a>`).join('')}</nav>`;
+  const five = await findings(bar(5, 'bar'));
+  assert.deepEqual(kinds(five, 'fail'), []);
+  const six = await findings(bar(6, 'bar'));
+  const f = six.filter((x) => x.kind === 'bottom-bar-too-many');
+  assert.equal(f.length, 1);
+  assert.match(f[0].detail, /6 tabs .* four and a More tab/);
+  const sheet = await findings(`<div role="dialog" style="position:fixed;left:0;right:0;bottom:0">${bar(7, 'list').replace('position:fixed;', '')}</div>`);
+  assert.ok(!kinds(sheet, 'fail').includes('bottom-bar-too-many'));
 });
 
 test('a tab row that does not scroll inside itself still makes the page scroll sideways', { skip }, async () => {

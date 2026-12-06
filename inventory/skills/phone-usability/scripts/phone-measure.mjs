@@ -3,7 +3,9 @@
 //
 // Failures (exit 1):
 //   page-scrolls-sideways    the document is wider than the screen (with the widest culprits)
-//   scrolls-sideways-inside  an element scrolls sideways inside itself (code blocks and tab rows of links or buttons are allowed)
+//   scrolls-sideways-inside  an element scrolls sideways inside itself (code blocks are allowed)
+//   tabs-scroll-sideways     a tab or nav row that scrolls sideways (show the tabs that fit and a More tab)
+//   bottom-bar-too-many      a bottom tab bar with more than 5 tabs (show four and a More tab)
 //   small-target             a link, button or field under the target size (default 44 px)
 //   field-text-under-16px    a form field iOS will zoom into on focus
 //   overlay-leaves-viewport  an open dialog, menu or popover whose box leaves the screen
@@ -45,7 +47,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
-export const FAIL_KINDS = ['page-scrolls-sideways', 'scrolls-sideways-inside', 'small-target', 'field-text-under-16px', 'overlay-leaves-viewport', 'zoom-blocked'];
+export const FAIL_KINDS = ['page-scrolls-sideways', 'scrolls-sideways-inside', 'tabs-scroll-sideways', 'bottom-bar-too-many', 'small-target', 'field-text-under-16px', 'overlay-leaves-viewport', 'zoom-blocked'];
 
 // Runs in the page. Returns findings: { kind, level: 'fail' | 'check', target?, detail }.
 export async function measure(page, { min = 44, ignore = [], allowScroll = [] } = {}) {
@@ -92,12 +94,12 @@ export async function measure(page, { min = 44, ignore = [], allowScroll = [] } 
     }
     const ignored = (el) => ignore.some((sel) => el.closest(sel));
     const all = [...document.querySelectorAll('body *')].filter(visible);
-    // Rule: code keeps its shape and tabs stay on one row, so these may scroll sideways.
+    // Rule: code keeps its shape, so it may scroll sideways. Tabs never do (RULES.md C2).
     // A tab row is a [role=tablist], or a box (a <nav>, a <ul>) that holds only links or buttons.
     const control = (n) => n.matches('a[href], button, [role=tab], [role=link], [role=button]');
     const items = (n) => [...n.children].filter(visible).flatMap((c) => (c.matches('nav, ul, ol, li') ? items(c) : [c]));
-    const tabRow = (el) => { const list = items(el); return list.length > 0 && list.every(control); };
-    const mayScroll = (el) => el.closest(['pre', 'code', '[role=tablist]', ...allowScroll].join(', ')) || tabRow(el);
+    const tabRow = (el) => { const list = items(el); return el.matches('[role=tablist]') || (list.length > 0 && list.every(control)); };
+    const mayScroll = (el) => el.closest(['pre', 'code', ...allowScroll].join(', '));
     const scrollers = all.filter((el) => /(auto|scroll)/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1);
     const insideScroller = (el) => scrollers.some((s) => s !== el && s.contains(el));
 
@@ -116,7 +118,17 @@ export async function measure(page, { min = 44, ignore = [], allowScroll = [] } 
       add('fail', 'page-scrolls-sideways', null, `page is ${sw} px wide on a ${vw} px screen; widest: ${culprits.map((el) => `${label(el)} (to ${Math.round(rectOf(el).right)} px)`).join('; ') || 'not found'}`);
     }
     for (const el of scrollers) {
-      if (!mayScroll(el)) add('fail', 'scrolls-sideways-inside', el, `content ${el.scrollWidth} px in a ${el.clientWidth} px box`);
+      if (mayScroll(el)) continue;
+      if (tabRow(el)) add('fail', 'tabs-scroll-sideways', el, `${items(el).length} tabs in a row that scrolls (${el.scrollWidth} px in ${el.clientWidth} px): show the tabs that fit and put the rest under a More tab`);
+      else add('fail', 'scrolls-sideways-inside', el, `content ${el.scrollWidth} px in a ${el.clientWidth} px box`);
+    }
+    // A bottom tab bar: a fixed box along the bottom edge, holding only links or buttons.
+    for (const el of all) {
+      if (getComputedStyle(el).position !== 'fixed' || el.closest('[role=dialog]')) continue;
+      const r = rectOf(el);
+      if (r.width < vw * 0.9 || Math.abs(r.bottom - vh) > 1 || r.height > vh * 0.25 || !tabRow(el)) continue;
+      const n = items(el).length;
+      if (n > 5) add('fail', 'bottom-bar-too-many', el, `${n} tabs in a bottom bar: show four and a More tab that opens a sheet with the rest`);
     }
 
     // Tap targets and form text.

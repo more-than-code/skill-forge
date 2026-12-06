@@ -79,7 +79,7 @@ Never sent: prompt, response or tool text, file paths, the working directory its
 | `D-usage-push-failed` | Any other failure, or records the server rejected |
 
 Failures go to `~/.claude/skill-forge/usage.log` as one JSON line with `sink: "cloud"` (time, kind, reason, HTTP
-status), capped at 256 KB. `D-usage-failed` (the DD hook) ignores these lines.
+status), capped at 256 KB.
 
 A host added to Allowed domains while a container runs reaches the session proxy at once but resolves directly only
 in containers started after the change, so `D-usage-push-blocked` and the thread-start `Usage:` line also say it

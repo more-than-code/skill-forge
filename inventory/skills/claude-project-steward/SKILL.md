@@ -107,8 +107,10 @@ Three layers are not on disk. Write what you received at start into a file and c
 Then read [diagnose.md](diagnose.md) in this skill and work its checklist on doctor's report
 (`doctor --context <file> --json`, with `$DOCTOR` from above). It judges what doctor cannot:
 personal preferences in shared files, instructions that try to outrank others, repo rules that
-clash with the Project instructions, a skill gap report for each repo, and repo
-findings only on other active branches; it also covers doctor's prompt-only notes.
+clash with the Project instructions, a skill gap report for each repo, repo
+findings only on other active branches, and kit-first setup in repos that use product-kit
+(named in `AGENTS.md`, frozen code unchanged, no local copies of pieces the kit ships,
+`product-family-stack` declared); it also covers doctor's prompt-only notes.
 
 Report doctor's and the checklist's findings together, grouped by who fixes them, with the exact fix.
 Every report, a clean one too, ends with what it covers: this machine and environment only

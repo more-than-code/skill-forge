@@ -151,11 +151,11 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-OGUsGmO7djpdhcMLjwYDdqYZka8Uk4tH3DfPCNRuXos=",
+      "integrity": "sha256-kMdnTxvBcGERnC3nA/C/9j/YWnlhC0L79F9DzFy6KWo=",
       "files": {
-        "bootstrap.md": "sha256-eb/rITy8hNdgCHSiLHMyqudcsk0S5acaRmP0DcSKzco=",
+        "bootstrap.md": "sha256-Dv1gPOADdh3BLS3ouM5GCjXGVYAHUtujNNg/ZhK63G0=",
         "diagnose.md": "sha256-quBPyyIcntvemt95hpeBO53MIqn8EBeBHQ3W7uIw0K8=",
-        "SKILL.md": "sha256-6JcpPiB1ofbC4k4eqeg3pJ/aCBkyMeXkZs8lmUnyYa4="
+        "SKILL.md": "sha256-lC6P/G1fHK1IYlcpwkEQ94vj/u5uqFRC7yv7Wj5Z+hE="
       }
     },
     "inventory/skills/code-quality": {

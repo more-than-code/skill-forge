@@ -1,10 +1,11 @@
 # New Project bootstrap
 
 Run this in a Project that is already set up (this steward is installed there). It writes **one
-prompt** that the owner pastes, as is, into the new Project's chat. The new Project's coordinator
+prompt** and publishes it as a private page (section 4), so the owner hands it over with one line
+in the new Project's chat. The new Project's coordinator
 then adds the repos, sets the instructions and starts the first threads itself; its first thread
 sets up the environment, and once the owner approves that card the new Project has this steward
-too. So the flow is: run it here, paste there, approve one card.
+too. So the flow is: run it here, hand over one line there, approve one card.
 
 The new Project needs no skills to read the prompt. Everything the prompt asks for is something
 a fresh coordinator or thread can do with its own tools, or is listed as the owner's step.
@@ -81,7 +82,7 @@ Project's own product rules (what goes in the repo and what never does) from the
 - **Shareable.** No secrets, tokens, personal data, private host names or internal URLs, in the
   prompt or the instructions. A value only the owner may hold (an SKF Cloud ingest token, an API
   key) never passes through a chat: it is an owner step.
-- **One paste.** Everything the new Project's agents can do goes in the prompt; nothing asks the
+- **One handover.** Everything the new Project's agents can do goes in the prompt; nothing asks the
   owner to edit Settings by hand except what no agent can do.
 - **Read only means read only.** Every repo the new Project does not own is marked read only in
   both the repo list and the instructions.
@@ -90,20 +91,33 @@ Project's own product rules (what goes in the repo and what never does) from the
 
 ## 4. Hand over
 
-Write the prompt to a file the owner can open (in a Project, the project files folder, for
-example `<new-project>/BOOTSTRAP-PROMPT.md`) and attach it, then list, apart from the prompt, the
-**owner's steps** in the order they come:
+Save the owner's strength: they should not carry a long text between Projects. Where this
+session can publish artifacts, publish the prompt as a private artifact (it stays private to the
+owner; titled `<new Project> bootstrap prompt`) and give the owner one line to send in the new
+Project's chat:
+
+```text
+Follow the bootstrap prompt at <artifact link>.
+```
+
+The new Project's coordinator reads it with its artifact tools, as the owner's own page. Fix
+anything later by publishing a new version of the same artifact, so the link stays the same.
+Without artifact tools, write the prompt to a file the owner can open (in a Project, the project
+files folder, for example `<new-project>/BOOTSTRAP-PROMPT.md`), attach it, and the owner pastes
+it instead.
+
+Then list, apart from the prompt, the **owner's steps** in the order they come:
 
 1. Create the new Project (and any repo that does not exist yet), and install the Claude GitHub
    App on its repos if it is not already there.
-2. Paste the prompt into the new Project's chat.
+2. Send the one line (or paste the prompt) in the new Project's chat.
 3. Approve the environment card the setup thread proposes.
 4. Only what applies: create an SKF Cloud ingest token in the Console for the new environment
    and add it to the environment settings (never in a chat); connect a connector the work needs;
    merge the `skill-forge.json` PR.
 
 Name what this run did not check (a repo the GitHub tools could not see, a Defect Drainer project
-it could not list). Done when the owner has the file and the steps.
+it could not list). Done when the owner has the link (or file) and the steps.
 
 ## Example
 

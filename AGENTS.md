@@ -2,6 +2,8 @@
 
 This repository evaluates and evolves agent artifacts (instructions, skills, subagents) on top of a skill-registry substrate; see `docs/DESIGN.md` for goals and architecture. These rules apply only when working inside it; they intentionally do not ship in the composed agent instructions.
 
+- Work items: Defect Drainer project "Skill Forge" (prj_04cbc9005cfa7d06). Every fix or feature starts from an item there.
+
 ## Inventory Skill Handling
 
 - `inventory/skills/*/SKILL.md` are installable repository artifacts, not automatically activated agent skills. Activate one only when the task is to create, review, edit, install, or explicitly use that skill.

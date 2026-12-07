@@ -74,6 +74,10 @@ Set up this Project for <goal, one clause>. Please do all of this:
 5. Then start a thread to <first work item>. Context: <what it needs>.
    (one numbered item per first thread)
 
+6. Write this Project's memory index (MEMORY.md in its memory folder) with only these four
+   headings and no notes: Preferences, Environment facts, Product decisions, Open questions.
+   Notes go in one file per subject, with one pointer line each in the index.
+
 Background: <where this started, the decisions taken and their dates>.
 ```
 

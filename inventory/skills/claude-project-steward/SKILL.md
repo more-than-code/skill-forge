@@ -14,6 +14,7 @@ A Claude Project thread loads, at start and only at start:
 | `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), this steward (installed by default) and any `SKF_SKILLS` extras | Steward proposes it with `update_environment` (owner approves the card); repos declare skills by PR |
 | Each repo's `CLAUDE.md` (= `@AGENTS.md`) on its **default branch** | That repo's facts and its own gates | Threads, by PR |
 | Account connectors, plugins, claude.ai skills | Tools | Owner, in claude.ai |
+| Project memory (memory tools; the index loads at start, about 16 KB sure to load) | The owner's preferences, facts found by test, terms, pointers; an index of pointers only ([memory.md](memory.md)) | Sessions write; the steward trims on the owner's yes |
 
 Every line belongs in exactly one layer. Facts behind this table (tested 2026-11-24/25):
 - A repo with `AGENTS.md` but no `CLAUDE.md` loads **nothing**. `CLAUDE.md` = `@AGENTS.md` fixes it.
@@ -108,7 +109,9 @@ Then read [diagnose.md](diagnose.md) in this skill and work its checklist on doc
 (`doctor --context <file> --json`, with `$DOCTOR` from above). It judges what doctor cannot:
 personal preferences in shared files, instructions that try to outrank others, repo rules that
 clash with the Project instructions, Project instructions and project memory that repeat, clash
-with or lag behind Skill Forge's rules (with drift in the coordinator block), a skill gap report for each repo, repo
+with or lag behind Skill Forge's rules (with drift in the coordinator block), project memory's
+size and layout against [memory.md](memory.md) (budgets, a pointers-only index, one home per fact)
+with a trim plan applied only on the owner's yes, a skill gap report for each repo, repo
 findings only on other active branches, and kit-first setup in repos that use product-kit
 (named in `AGENTS.md`, frozen code unchanged, no local copies of pieces the kit ships,
 `product-family-stack` declared), and, where the Project uses Defect Drainer, the three pieces

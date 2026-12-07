@@ -87,7 +87,7 @@ Keep task state where the owner and other sessions can see it: the DD item, when
 
 ## 10) Security (all tiers)
 
-- Never hardcode, commit, log or print secrets, tokens or personal data; never put them in a PR, issue or test fixture.
+- Never hardcode, commit, log or print secrets, tokens, personal data or private host names; never put them in a PR, issue or test fixture.
 - Validate external input at boundaries (allowlists over blocklists). Parameterized queries; never build SQL or shell commands from unsanitized input.
 - Check authentication and authorization separately; least privilege.
 - Established crypto only (no MD5, SHA-1, DES, RC4). Never leak stack traces, paths or schemas to users.

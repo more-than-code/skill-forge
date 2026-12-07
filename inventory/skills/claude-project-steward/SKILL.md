@@ -238,25 +238,32 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
 
 **Project instructions:** Project-level rules only, about 10–15 lines. Name the PR base
 ("Pull requests go into `dev`"), even when it is the default branch, unless the Project has one
-repo whose own instructions name it; then the owner may leave them empty. Never restate engineering
-workflow rules (tiers, gates, review, git hygiene): the environment carries them. One
-exception: the Project's coordinator does not load the workflow rules (checked 2026-12-01), so
-the no-match question reaches it only from the Project instructions. Include this line:
+repo whose own instructions name it; then the owner may leave them empty. Skill Forge's rules
+are the single source of truth (Joe, 2026-12-07): never restate a rule the environment carries
+(tiers, gates, review, git hygiene, security), even one that also holds here; keep only lines that
+name this Project's repos, branches, people, products or tools.
 
-> - Skills for a task: before starting a thread for a task outside its repos' usual work, ask
->   the user once whether to check the Skill Forge catalog for a skill. If they name one, put
->   `session install: <skill>` in the spawn note; if they say yes without naming one, put
->   `skill check first`. The thread then handles it and does not ask again.
+**Coordinator block.** One exception: the Project's coordinator does not load the workflow rules
+(checked 2026-12-01), so the rules it must follow reach it only from the Project instructions.
+Skill Forge owns their wording: copy this block word for word at the end of the Project
+instructions, with the Defect Drainer project's name and id filled in. Drop the work-items line
+when the Project does not use Defect Drainer; change nothing else. The block number in the
+heading changes only when a line's wording here changes, so a steward run can tell an old copy
+from an edited one.
 
-For the same reason, a Project that tracks work in Defect Drainer needs the coordinator's half of
-the workflow rules' "work items first" rule: the coordinator files or finds the item, and the
-thread claims it. The coordinator never claims, because Defect Drainer lets only the claiming
-session work on the item. Include this line, with the DD project's name and id:
+```markdown
+## Coordinator (from Skill Forge claude-project-steward, block 1; do not edit here)
+- Skills for a task: before starting a thread for a task outside its repos' usual work, ask the user once whether to check the Skill Forge catalog for a skill. If they name one, put `session install: <skill>` in the spawn note; if they say yes without naming one, put `skill check first`. The thread then handles it and does not ask again.
+- Work items: before starting a thread for a fix or feature, find or file its item in the Defect Drainer project "<name>" (`<prj_... id>`); file a feature or anything with open questions as a requirement. Put the item id in the thread's brief. The thread claims it; never claim it yourself, because only the claiming session can work on it. Keep an item's original request as filed; put validation and decisions in notes.
+- Models: threads run on the default model (Opus) for builds, fixes, routine reviews, merges and releases. Planning, design and evaluation or review questions may go to a Fable thread; Fable never builds.
+```
 
-> - Work items: before starting a thread for a fix or feature, find or file its item in the
->   Defect Drainer project "<name>" (`<prj_... id>`); file a feature or anything with open
->   questions as a requirement. Put the item id in the thread's brief. The thread claims it;
->   never claim it yourself, because only the claiming session can work on it.
+Why each line: the skills line is the coordinator's half of the workflow rules' no-match
+question; the work-items line is its half of "work items first" (the coordinator files or finds
+the item and the thread claims it, because Defect Drainer lets only the claiming session work on
+it); the models line is its half of the workflow rules' model rule, since the coordinator picks the
+model a thread starts on. When one of those rules changes, change its line here and bump the
+block number in the same PR.
 
 ## 3. Fix repositories by PR
 

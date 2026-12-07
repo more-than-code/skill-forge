@@ -39,6 +39,7 @@ So the hook tells the agent, and the agent tells the user in its first reply.
    `updated` or `failed`), build a short skills summary from local files only (`state.json`
    and the cloned repos' `skill-forge.json`; no network, no extra time budget):
    - `Skills in use: <repo>: name version, …; <repo>: …; environment: name version, …`
+     (`project: name version, …` for Project skills, [PROJECT-SKILLS.md](PROJECT-SKILLS.md))
    - `Not updated: <name> (<reason>)`: a declared skill that is installed but stayed at an
      older version: a range main no longer satisfies, a failed fetch or write (old copy kept),
      or an edited copy the refresh keeps whole. A failed refresh gives one line instead: it

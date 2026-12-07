@@ -452,6 +452,11 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
   `SKF_SKILLS`. Any other non-empty value of `SKF_DEFAULT_SKILLS` is ignored, and the setup log
   says so. `SKF_SKILLS` is only for other environment extras, such as process skills no
   repository declares; leave it out when there are none.
+- Project skills (`docs/PROJECT-SKILLS.md`): with `SKF_CLOUD_URL` and `SKF_CLOUD_TOKEN` set,
+  install, each thread-start refresh and `--top-up` also read the skills SKF Cloud lists for the
+  environment's project (opted in on the Console Project page or with the `update_project_skills`
+  MCP tool) and install them from the registry, keeping the last list when SKF Cloud cannot be
+  reached. `SKF_PROJECT_SKILLS=0` turns the read off.
 - Thread-start refresh (`docs/THREAD-REFRESH.md`): a thread starts from the environment's
   cached snapshot, which can be days behind `main`. After a recorded install, `install`
   writes a user-level SessionStart hook into `~/.claude/settings.json` (merged with any other

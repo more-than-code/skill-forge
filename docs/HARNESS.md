@@ -75,8 +75,9 @@ flowchart LR
   about weekly. Threads do not run the setup script; they start from that snapshot.
 - **On its own:** downloads `skf-cloud.mjs` at main's commit and installs the cloud rules variant
   (`~/.claude/rules/skill-forge.md`), any Project rules file, the subagents, the steward (a
-  default skill), `SKF_SKILLS` extras and every skill a cloned repo declares in `skill-forge.json`
-  (once each, at a version every declaring range accepts). Every file must match its SHA-256 in
+  default skill), `SKF_SKILLS` extras, the Project skills SKF Cloud lists for the environment's
+  project ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)) and every skill a cloned repo declares in
+  `skill-forge.json` (once each, at a version every declaring range accepts). Every file must match its SHA-256 in
   the registry lock. It records what it wrote in `~/.claude/skill-forge/state.json`, and writes the
   user-level hooks below into `~/.claude/settings.json`, keeping every other hook there.
 - **Needs the owner:** the setup script itself. The steward proposes it with `update_environment`
@@ -96,7 +97,8 @@ flowchart LR
   fails keeps its old copy; the thread always starts.
 - **Needs the owner:** nothing. Only a change to the hook's own text needs a snapshot rebuild
   (the owner re-saves the setup script).
-- **Limits:** it never removes a skill and never suggests one. A rules or subagent change may
+- **Limits:** it never removes a repo skill and never suggests one; a Project skill dropped from
+  the SKF Cloud list goes ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)). A rules or subagent change may
   apply only from the next thread; skills reload at once. When main has not moved, a skill a repo
   declared after the build waits for `install --top-up`.
 

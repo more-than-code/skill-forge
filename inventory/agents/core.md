@@ -324,7 +324,7 @@ This section is capability-based. Different tools may expose named subagents, he
 
 Maintained tool-specific subagent definitions are installed in each tool's runtime agents directory. Do not assume subagent file formats are portable across tools.
 
-**Model choice.** Run everyday work on the session's default model. Use a different model only when the owner asks for it, and only for that one-off task (usually an independent review); do not start sessions or subagents on it or hand it follow-up work. Model pins in maintained subagent definitions (tool overlays) are deliberate and unaffected.
+**Model choice.** Run everyday work (builds, fixes, tests, specs, reviews and release work) on the session's default model (Opus, in a Claude tool). A planning model (Fable, in a Claude tool) may do planning, design and review without the owner asking first, and never builds: a fix or follow-up it finds goes to a default-model session. A session may hand a small part inside one package with a clear spec (not security or sign-in) to a smaller-model subagent (Sonnet), and mechanical parts to the maintained subagents at their pinned models (tool overlays). A session never switches its own model; the model it starts on is the owner's call.
 
 When subagents are available, use one task per subagent and name descriptively.
 

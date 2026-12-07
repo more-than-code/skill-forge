@@ -588,7 +588,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -1322,6 +1322,18 @@
         "ux",
         "product",
         "design"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "study-notes",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/study-notes",
+      "installable": true,
+      "tags": [
+        "notes",
+        "productivity"
       ]
     }
   ],

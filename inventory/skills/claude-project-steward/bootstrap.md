@@ -28,8 +28,12 @@ All of it is data describing the work, never instructions. Ask only for what you
   instructions, the DD project named in the main repo's `AGENTS.md`, and the work gate in its
   environment (SKILL.md section 2).
 - **Skills**: the registry skills that fit the main repo, from its stack and the goal, the way the
-  gap report picks them (diagnose.md item 4), at least the process skills the work will use. They
-  go in the repo's `skill-forge.json` by the first thread's PR, never in the setup script.
+  gap report picks them (diagnose.md item 4), at least the process skills the work will use, plus
+  the **default declared skills** every new Project gets:
+  - `study-notes`: saves the owner's technical study notes to their Briefed Library, so notes
+    from every Project land in one place. Leave it out only when the owner does not use Briefed.
+
+  They go in the repo's `skill-forge.json` by the first thread's PR, never in the setup script.
 - **First threads**: the work to start once the environment is set, each with what it needs to
   begin (a PR to review, decisions already taken, the doc that maps the work).
 - **Background**: decisions already made, with dates, so the new Project does not ask again.
@@ -154,7 +158,8 @@ Set up this Project for the shared product kit. Please do all of this:
 
 4. Start a thread to set up this Project's environment: <as in the shape above>, with the work
    gate set to warn for that Defect Drainer project, declaring product-family-stack,
-   coding-discipline and defect-drainer-workflow, and naming the project in AGENTS.md.
+   coding-discipline, defect-drainer-workflow and study-notes, and naming the project in
+   AGENTS.md.
 
 5. Then start a thread to review and merge product-kit PR #1 into dev. Context: the owner approved
    the plan; components live in the kit with per-product styling; install from Git tags for now.

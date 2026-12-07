@@ -147,13 +147,13 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-lOztEiX51GotV/LxmcE6c8MCAtiLAI7Xqxu2q8iZm2o=",
+      "integrity": "sha256-Qz0M88nzF6Q0GZpVavuW60t6oitiKMvJqjRr9I8dC4g=",
       "files": {
-        "bootstrap.md": "sha256-p3M7qiK3VFogoPdr+/EfiPMjv09AgM4fYYZRhLuYeJA=",
+        "bootstrap.md": "sha256-2liI8oY+BVqD1MVBl2YLuaYWGWwzT4GzSvdhF3dQ16w=",
         "diagnose.md": "sha256-9WQRLaJka4NoFyxvv1C8/RijJACf9M8v6UgUA8ZJQY8=",
         "SKILL.md": "sha256-5NfVcyQEbBfbIAlFcOnd2Z/1A1YdnFF67Vi0OrCV+yE="
       }
@@ -941,6 +941,17 @@
       "files": {
         "LICENSE": "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=",
         "SKILL.md": "sha256-kaFc/BRO//zWIrCYJzYqc5k6P/MOOngRSAGDJHfJ+KA="
+      }
+    },
+    "inventory/skills/study-notes": {
+      "name": "study-notes",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-5vIcpv4kE6A7dfXSTsp5uMY3xza2J20iLaWDSIxELE0=",
+      "files": {
+        "SKILL.md": "sha256-+xEUglnHBpHRq73mqlXTTtVIb3dNz8SzrNaQdC6qgNg="
       }
     },
     "inventory/skills/supabase-postgres": {

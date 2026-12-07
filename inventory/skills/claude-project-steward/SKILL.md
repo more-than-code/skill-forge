@@ -1,6 +1,6 @@
 ---
 name: claude-project-steward
-description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; also when a thread notices its workflow rules, skills or subagents missing or duplicated, when the owner asks which skills a Project's repos are missing or no longer use, or when a local session finds a repo's declared skills missing; also when the owner asks which skills fit a task, or asks for a skill check before work starts; also when the owner wants to start a new Claude Project (a bootstrap prompt to paste into it).
+description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; also when a thread notices its workflow rules, skills or subagents missing or duplicated, when the owner asks which skills a Project's repos are missing or no longer use, or when a local session finds a repo's declared skills missing; also when the owner asks which skills fit a task, or asks for a skill check before work starts; also when the owner wants to start a new Claude Project (a bootstrap prompt to paste into it); also when the owner asks to opt the Project into a skill or out of one, or which skills the Project itself has (Project skills, such as study notes).
 ---
 
 # Claude Project steward
@@ -12,6 +12,7 @@ A Claude Project thread loads, at start and only at start:
 | Topic line (Project settings > General) | What the Project is, 1–2 sentences | Owner pastes |
 | Project instructions (Project settings > Memory, ≤16,000 chars) | How this Project works across repos: repo ownership, one item per thread, PR base branch, contract numbering, who approves and merges | Owner pastes |
 | `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), this steward (installed by default) and any `SKF_SKILLS` extras | Steward proposes it with `update_environment` (owner approves the card); repos declare skills by PR |
+| Project skills: the SKF Cloud project's list (Console Project page), read at every thread start; without SKF Cloud, `SKF_SKILLS` | Skills about the Project or its owner, whatever repo the task is in (§8) | Owner in the Console, or the steward on the owner's ask (§8) |
 | Each repo's `CLAUDE.md` (= `@AGENTS.md`) on its **default branch** | That repo's facts and its own gates | Threads, by PR |
 | Account connectors, plugins, claude.ai skills | Tools | Owner, in claude.ai |
 | Project memory (memory tools; the index loads at start, about 16 KB sure to load) | The owner's preferences, facts found by test, terms, pointers; an index of pointers only ([memory.md](memory.md)) | Sessions write; the steward trims on the owner's yes |
@@ -29,7 +30,7 @@ Every line belongs in exactly one layer. Facts behind this table (tested 2026-11
 - Thread start refreshes (`docs/THREAD-REFRESH.md`): `install` writes a user-level SessionStart hook that runs `install --refresh` at main's commit, so a thread gets the latest rules, subagents and skills even when its snapshot is days old. It replaces only files nobody edited (an edited skill is kept whole, at its old version), always lets the thread start, and records the outcome in `~/.claude/skill-forge/state.json` `refresh`. A package that fails to fetch keeps its old copy (an unreadable registry changes nothing), and repo skills stay while their repos are not cloned yet. `SKF_REFRESH=0` in the setup script leaves the hook out; a Project that pins `SKF_REF` on purpose needs it, or its threads move to `main`. Never edit `SKF_REF` or the setup script just to pick up a release.
 - Path-scoped rules (`paths:` frontmatter) do not load in threads. Put area detail in `AGENTS.md`.
 - Threads start from each repo's default branch; the PR tool has no default base, so the Project instructions must name it. A Project with one repo may name it in that repo's `AGENTS.md` instead (doctor then asks you to confirm the line).
-- Nothing you change reaches the **current** thread, with three exceptions: `install --top-up` adds a missing skill, `install --refresh` updates to `main`, and a session install (skill-forge-import section 9) adds an undeclared skill to this thread alone; skills any of them adds become usable in this thread after a moment (up to about 90 seconds). Nothing sets a skill before a thread starts: the thread installs it as its first step. Pasted settings, a changed setup script and merged PRs reach **new** threads; the environment snapshot is rebuilt when the setup script changes or about weekly, so a skill a repo declares after that needs the top-up until then.
+- Nothing you change reaches the **current** thread, with three exceptions: `install --top-up` adds a missing skill, `install --refresh` updates to `main`, and a session install (skill-forge-import section 9) adds an undeclared skill to this thread alone (Project skills, §8, are read at every thread start, so a change to them reaches the next thread with no rebuild); skills any of them adds become usable in this thread after a moment (up to about 90 seconds). Nothing sets a skill before a thread starts: the thread installs it as its first step. Pasted settings, a changed setup script and merged PRs reach **new** threads; the environment snapshot is rebuilt when the setup script changes or about weekly, so a skill a repo declares after that needs the top-up until then.
 
 You cannot edit Project settings or the account: you draft the exact text and the owner pastes it. The setup script of the environment this thread runs in is the exception: propose it with `update_environment`, which the owner approves on a card (§2). You never merge.
 
@@ -218,7 +219,8 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
   set `SKF_REF` to a branch name. Installing repo-declared skills needs a `skf-cloud.mjs` that
   knows `install --top-up` (check the file at that sha with `grep -c -- --top-up`); an older
   pin installs only `SKF_SKILLS`, so with an older pin keep listing every skill in `SKF_SKILLS`.
-- `SKF_SKILLS`: environment extras only. Every registry skill a repo's `skill-forge.json`
+- `SKF_SKILLS`: environment extras only, plus the Project skills of a Project without SKF Cloud
+  (§8; with SKF Cloud they live in its project record, not here). Every registry skill a repo's `skill-forge.json`
   declares is installed from it automatically, once, at the version `SKF_REF` pins (it must
   satisfy every declaring repo's range). This skill installs by default and needs no entry
   (`SKF_DEFAULT_SKILLS=0` turns that off, for example when the owner has it as a claude.ai
@@ -442,3 +444,41 @@ plus the main repo's `skill-forge.json` by PR), a Defect Drainer project when th
 and the first work threads, followed by the owner's own steps. It drafts from this Project's
 context when the work started here. It proposes text only and changes nothing in either Project.
 Read [bootstrap.md](bootstrap.md) in this skill and follow it.
+
+## 8. Project skills: opt this Project into a skill, or out of one
+
+Run it when the owner asks to opt the Project into a skill or out of one ("opt this Project into
+study-notes", "take english-study out of this Project"), or which skills the Project itself has.
+The owner's ask is the approval for that one change. Format and rules: `docs/PROJECT-SKILLS.md`
+in Skill Forge.
+
+1. **Sort the skill.** Read its description (registry or installed copy). About one repo's code,
+   stack or product (a framework, a test style, that repo's API) → that repo's `skill-forge.json`
+   by PR, as the gap report does (diagnose.md item 4, "Then ask the owner"). About the Project or
+   its owner, whatever repo a task is in (study notes, a language the owner studies, a harness for
+   the owner's own product) → a Project skill. When it could be either, say which you chose and
+   why in one line, and go on. A name not in the registry is imported first (skill-forge-import).
+2. **Find the home.** Run doctor (`node "$DOCTOR" doctor --json`, §1). A `project` block means
+   SKF Cloud is in use: `project.id` and `project.name` name the SKF Cloud project and
+   `project.skills` its list. No block (no `SKF_CLOUD_URL`, or `SKF_PROJECT_SKILLS=0`) means the
+   fallback, step 4. With `D-project-unplaced`, the environment is in no project: place it first
+   (`place_environment`, or the Console's Projects page, Unplaced) on the owner's word.
+3. **With SKF Cloud.** With the Skill Forge connector and its `update_project_skills` tool (it
+   needs write access), call it with the project id and `add` or `remove` holding the name, and
+   report the list it returns. Without that tool, give the owner the Console link (`console_url`
+   from `get_project`, or Console, Projects, the project, Project skills). The change reaches every
+   new thread at its start; in this thread `node "$DOCTOR" install --top-up` adds an added skill
+   now (a removed one stays until the thread ends). A name a repo also declares is installed once,
+   from the repo; say so.
+4. **Without SKF Cloud (fallback).** The home is the harness's own Project-level setting. For a
+   Claude Project that is `SKF_SKILLS` in the setup script: propose the whole script with the name
+   added or removed as an `update_environment` card (§2). It applies at the environment rebuild the
+   save starts, so new threads after it get it, this one does not. For another agent harness,
+   name its equivalent (its project settings or environment variables) and say plainly that only
+   Claude Projects is built.
+5. **Moving later.** When doctor shows a `project` block and `SKF_SKILLS` holds names that sort
+   as Project skills in step 1 (never the process skills or this steward), offer once to move
+   them: on the owner's yes, add them with step 3, then, once a new thread lists them under
+   `project:` on its skills line, propose the card that drops them from `SKF_SKILLS`. A Project
+   skill a repo declares (such as `study-notes` from an older bootstrap) moves the same way, by a
+   PR that removes it from `skill-forge.json`, only on the owner's word.

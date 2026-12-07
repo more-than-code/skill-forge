@@ -152,7 +152,9 @@ declaration PR its prompt describes only for the skills the owner picks.
 out the Project tooling skill `claude-project-steward`: the environment installs it (by
 default), not a repo. If doctor reported `D-skill-suggest-unchecked` or ran `--offline`, list
 them from `registry.json` at the environment's `SKF_REF` instead. Also take each repo's declared
-skills (`skill-forge.json` `skills.dependencies`).
+skills (`skill-forge.json` `skills.dependencies`) and the Project skills (doctor's `project.skills`
+with SKF Cloud; without it, the `SKF_SKILLS` names that SKILL.md section 8 sorts as Project
+skills).
 
 **Declared on the PR base, not yet released.** Doctor reads only the checked-out default
 branch. When the PR base differs from it (Project instructions, or the repo's AGENTS.md), compare
@@ -222,8 +224,16 @@ if it does not, list it under "Not in the registry".
 **Not in the registry.** A need the evidence shows that no candidate covers is a gap: name it
 and, on the owner's yes, run skill-forge-import's discovery (its step 5).
 
+**Project skills.** A candidate about the Project or its owner rather than a repo (SKILL.md
+section 8, step 1) is proposed in its own "Project skills" group, never for a repo, and the
+Project skills already listed are judged there for dropping by the same evidence: real use first
+(`installed_never_loaded` entries that are Project skills), since repo history says little about
+them. A Project skill doctor reports as `D-project-skill-unknown` goes under "not in the
+registry".
+
 **Output.** One section per repo, then, for a Project with several repos, one Project section
-for skills that fit every repo (listed there once, not in each repo). Each line names the skill,
+for skills that fit every repo (listed there once, not in each repo), then the Project skills
+group. Each line names the skill,
 its range, the confidence and its evidence (PR numbers, item ids, files):
 
 ```text
@@ -241,6 +251,10 @@ site (SvelteKit, static)
 
 Project (site, api)
   - high security-baseline ^0.1.0: both repos take user input (forms in site/src/routes, handlers in api/internal); review on api#12 flagged validation.
+
+Project skills (SKF Cloud project Acme Site: study-notes)
+  keep: study-notes (loaded in 9 sessions in 30 days)
+  propose: none
 ```
 
 Then ask the owner which to apply. For each yes, record one finding per repo, severity `note`,
@@ -255,7 +269,8 @@ also carries the regenerated `skill-forge.lock.json`: the thread re-locks with `
 Skill Forge clone (SKILL.md, after "Never edit a `skill-forge.lock.json` by hand"). Merge
 into an existing manifest instead of replacing it; a drop removes the key. After the PR merges:
 `node ~/.claude/skill-forge/skf-cloud.mjs install --top-up`. A repo of another Project, or a
-thread whose task does not cover repo changes: tell the owner instead of opening the PR.
+thread whose task does not cover repo changes: tell the owner instead of opening the PR. A yes to
+a Project skill is applied by SKILL.md section 8, not by a repo PR.
 
 ### 5. Problems only on other active branches (`SD-branch`)
 

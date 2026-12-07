@@ -80,12 +80,12 @@ Background: <where this started, the decisions taken and their dates>.
 **Project instructions** follow section 2 of SKILL.md: Project-level rules only, about 10 to 15
 lines, never the workflow rules the environment carries. Name the main repo and what it owns,
 the read-only repos (never push to them; draft their changes in the PR body for their own
-Project), the PR base and how `main` moves, who merges, the approval rule for breaking changes,
-the no-secrets line, and the skills-for-a-task line from section 2 (the coordinator does not load
-the workflow rules). When there is a Defect Drainer project, add section 2's work-items line with
-its name and id (for a project the prompt's step 3 creates, the name alone and "its id from list_projects"):
-the coordinator files or finds the item and the thread claims it, never the coordinator. Add the
-Project's own product rules (what goes in the repo and what never does) from the goal.
+Project), the PR base and how `main` moves, who merges, and the approval rule for breaking
+changes. Add the Project's own product rules (what goes in the repo and what never does) from the
+goal. End with section 2's coordinator block, word for word (the coordinator does not load the
+workflow rules); with a Defect Drainer project, fill in its name and id (for a project the
+prompt's step 3 creates, the name alone and "its id from list_projects"), otherwise drop the
+work-items line.
 
 ## 3. Rules for the prompt
 
@@ -143,15 +143,12 @@ Set up this Project for the shared product kit. Please do all of this:
 - Extract only code that is identical (or nearly) in 2 or more products.
 - Product repos are read only from here. Never push to them. Draft each product's adoption
   change in the PR body; each product's Project makes it.
-- PRs go into `dev`; `main` moves only by fast-forward from `dev`. Never merge your own PR.
+- PRs go into `dev`; `main` moves only by fast-forward from `dev`.
 - A breaking change to a published package needs a major bump and the owner's approval of the
   plan in the PR before code.
-- Work items: before starting a thread for a fix or feature, find or file its item in the
-  Defect Drainer project "Product Kit" (its id from list_projects); file a feature or anything
-  with open questions as a requirement. Put the item id in the thread's brief. The thread claims
-  it; never claim it yourself, because only the claiming session can work on it.
-- Skills for a task: <the line from section 2>
-- No secrets, personal data or private host names in tracked files, PRs or logs.
+
+<section 2's coordinator block, with the Defect Drainer project "Product Kit" and "its id from
+list_projects">
 
 3. Create the Defect Drainer project "Product Kit" in the Acme organisation, with product-kit as
    its repo and base branch dev, if none exists, and use its id below.

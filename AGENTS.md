@@ -3,6 +3,7 @@
 This repository evaluates and evolves agent artifacts (instructions, skills, subagents) on top of a skill-registry substrate; see `docs/DESIGN.md` for goals and architecture. These rules apply only when working inside it; they intentionally do not ship in the composed agent instructions.
 
 - Work items: Defect Drainer project "Skill Forge" (prj_04cbc9005cfa7d06). Every fix or feature starts from an item there.
+- Gates: `npm ci`, then `npm test`. In a Project thread, run the tests with the `SKF_CLOUD_*` variables unset (`env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN npm test`), or the usage tests read the thread's own SKF Cloud settings. After a change to `registry.json` or `inventory/`, also lock and validate (Change Workflow below).
 
 ## Inventory Skill Handling
 

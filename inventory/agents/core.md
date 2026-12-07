@@ -492,7 +492,7 @@ The report template lives in the `testing-strategy` skill (Bug Fix Protocol sect
 Activate: `security-baseline` for full checklists and patterns.
 
 Hard rules (always apply):
-- Never hardcode, commit, log, or expose secrets.
+- Never hardcode, commit, log, or expose secrets or private host names.
 - Validate external inputs at boundaries. Allowlists over blocklists.
 - Parameterized queries — never build SQL/commands from unsanitized input.
 - Auth ≠ authz — check both. Least privilege.

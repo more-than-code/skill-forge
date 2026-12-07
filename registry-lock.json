@@ -147,15 +147,15 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.15.0",
+      "version": "0.16.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-Qz0M88nzF6Q0GZpVavuW60t6oitiKMvJqjRr9I8dC4g=",
+      "integrity": "sha256-nrgGwsTMoa3rRbXcod68LdeaDJIxrrj2z2VxyFkZtL4=",
       "files": {
-        "bootstrap.md": "sha256-2liI8oY+BVqD1MVBl2YLuaYWGWwzT4GzSvdhF3dQ16w=",
+        "bootstrap.md": "sha256-QH67D7jlADAN31m4m8fIqa63010rkTiY1kYn/x4mfo8=",
         "diagnose.md": "sha256-9WQRLaJka4NoFyxvv1C8/RijJACf9M8v6UgUA8ZJQY8=",
-        "SKILL.md": "sha256-5NfVcyQEbBfbIAlFcOnd2Z/1A1YdnFF67Vi0OrCV+yE="
+        "SKILL.md": "sha256-tf8ECFR9kGA7xacQweq6dcPEys2rCHv35fX446yGENg="
       }
     },
     "inventory/skills/code-quality": {
@@ -1051,19 +1051,19 @@
     },
     "inventory/agents": {
       "name": "agents-core",
-      "version": "0.1.18",
+      "version": "0.1.19",
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-az6SJb7l1KvvrN12ZJmoQhOUn/XdeLT8LUjZAzMmMqc=",
+      "integrity": "sha256-9eazjXtSn0KTBkfOJI+uE8IXwlNV+91hrCairoN+VPA=",
       "files": {
-        "core.md": "sha256-rh3doaVBNdR+G+EQfPOwh7MKNRzB/zitwDSVNfxhOcw="
+        "core.md": "sha256-1btGYuAE6sp7Y3IfRqI83WRO+mv36RwzIvpf9TcNPMo="
       },
       "sourceOnly": true
     },
     "inventory/agents/codex": {
       "name": "codex-agents",
-      "version": "0.1.18",
+      "version": "0.1.19",
       "type": "agents",
       "scope": "codex",
       "installable": false,
@@ -1075,7 +1075,7 @@
     },
     "inventory/agents/copilot-cli": {
       "name": "copilot-cli-agents",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "type": "agents",
       "scope": "copilot-cli",
       "installable": false,
@@ -1087,7 +1087,7 @@
     },
     "inventory/agents/claude-code": {
       "name": "claude-code-agents",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "type": "agents",
       "scope": "claude-code",
       "installable": false,
@@ -1099,7 +1099,7 @@
     },
     "inventory/agents/grok": {
       "name": "grok-agents",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "type": "agents",
       "scope": "grok",
       "installable": false,
@@ -1202,21 +1202,21 @@
     },
     "instructions:full": {
       "name": "full",
-      "version": "0.1.16",
+      "version": "0.1.17",
       "type": "instructions",
-      "integrity": "sha256-O8VCHuF6ATkNhRAr0sDmoMUdQiotbDa+hwHhMRVY2m4=",
+      "integrity": "sha256-WuFcO76EF3vESU9fXR0m9uWsqkXP6s3kbpIbFIjlJyY=",
       "files": {
-        "AGENTS.md": "sha256-ZycGD49Q7eoKDUASCoaUgjYE9aDvOxWisLKmSCwpJwg=",
+        "AGENTS.md": "sha256-YaNRDHvxs+FMlsGsDoYmf/HLEfn7cxncKCjtRXP889w=",
         "CLAUDE.md": "sha256-cxnY0anvNsRT7MYVtyxzJiTzR1mYgtCVoIUJdDGpmFU="
       }
     },
     "instructions:cloud": {
       "name": "cloud",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "type": "instructions",
-      "integrity": "sha256-hvsFkDbQ1D+VGPoOFQB4mT9keKLY27AoLs7fi0jS5xw=",
+      "integrity": "sha256-qGmnKyZzhQFWjSCY0I5CqPjVkSOVIZFQdlL2CopzBxQ=",
       "files": {
-        "AGENTS.md": "sha256-3wTFfqVdhVl7c97UnmrLPfekx7uX1NH5V0uqSrhj/Bo=",
+        "AGENTS.md": "sha256-IO+boNgTdv4u4Op12sW2/oUHfHhIZ49hpOSUdckoXSM=",
         "CLAUDE.md": "sha256-n+BCpqmGhu0T5tYS/UcnllCmAe1fzUaXgyF2EQvY3zc="
       }
     }

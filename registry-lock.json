@@ -147,16 +147,16 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.18.0",
+      "version": "0.19.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-0onrlYqGoAxuxNy+jt2j10yTb7ueBkG89ag5ucbTZ44=",
+      "integrity": "sha256-BXyZIuc5DV1LVdRVq50HdFZEEyxrU0fL+VHsIe4Py18=",
       "files": {
         "bootstrap.md": "sha256-D5Ex8WelfHs0KIcMREz26qcD8k7kkPE154Luza1WbhA=",
         "diagnose.md": "sha256-dov+mYo6QDNACGn9NDXN4g7+sXDiOTVxYtzrOM0ILas=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
-        "SKILL.md": "sha256-8qMLsGifqlGtUlz3PvrEEVVK0KFBiSzk9UX1aWRcuCc="
+        "SKILL.md": "sha256-HhrUc8/7CFFlW5mfoGaEYq9SbJiXCiYbZytFscI/Wwk="
       }
     },
     "inventory/skills/code-quality": {
@@ -1213,11 +1213,11 @@
     },
     "instructions:cloud": {
       "name": "cloud",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "type": "instructions",
-      "integrity": "sha256-qGmnKyZzhQFWjSCY0I5CqPjVkSOVIZFQdlL2CopzBxQ=",
+      "integrity": "sha256-VWBb4yw4+9EGbPZjgNIZDXR8WxmM4HWgc2uOiLOOMOA=",
       "files": {
-        "AGENTS.md": "sha256-IO+boNgTdv4u4Op12sW2/oUHfHhIZ49hpOSUdckoXSM=",
+        "AGENTS.md": "sha256-HQnWnXuYZOX/dlcDLHPVVaZVS4MVXgQgw3lBAYFtY+M=",
         "CLAUDE.md": "sha256-n+BCpqmGhu0T5tYS/UcnllCmAe1fzUaXgyF2EQvY3zc="
       }
     }

@@ -76,6 +76,8 @@ Find the root cause, run the existing fast suite for a baseline (heavy suites ru
 
 **Work items first.** Where the Project instructions or the repository's AGENTS.md name a Defect Drainer project, every fix or feature (any change a branch or PR will carry) starts from an item there, before any code or spec: find it (`list_defects`, `get_defect`), or file it with `report_defect` without asking; a feature or anything with open design questions is filed as a requirement (`needs_direction`). Check it against existing skills, commands and decisions, and raise any overlap or conflict with the owner before you claim it. Claim it (a requirement only after the owner's direction), report progress, and submit and resolve it as the `defect-drainer-workflow` skill says. Exempt: questions, read-only research, reviews, releases and merges, and setup checks. With no DD project named, or no Defect Drainer connector in the session, say so in one line and track the work in the PR or an issue.
 
+**Project memory.** Put a note in its subject's file (one file per subject, updated in place) and only a one-line pointer in the index. Never record status of work there (the work item and PR hold it) or a copy of a rule. Trims and deletes go through the steward's trim plan, on the owner's yes.
+
 Keep task state where the owner and other sessions can see it: the DD item, when there is one, and the PR description, which holds the tier, spec, approval quote, gate table, any waiver (quoted, with its date), review findings and open items; longer specs go in the repository's own docs or a tracking issue. If the repository keeps a task ledger, its own prose says where.
 
 **Closing threads, sessions and subagents.**

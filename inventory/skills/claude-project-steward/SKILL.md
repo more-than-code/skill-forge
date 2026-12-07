@@ -256,17 +256,19 @@ heading changes only when a line's wording here changes, so a steward run can te
 from an edited one.
 
 ```markdown
-## Coordinator (from Skill Forge claude-project-steward, block 1; do not edit here)
+## Coordinator (from Skill Forge claude-project-steward, block 2; do not edit here)
 - Skills for a task: before starting a thread for a task outside its repos' usual work, ask the user once whether to check the Skill Forge catalog for a skill. If they name one, put `session install: <skill>` in the spawn note; if they say yes without naming one, put `skill check first`. The thread then handles it and does not ask again.
 - Work items: before starting a thread for a fix or feature, find or file its item in the Defect Drainer project "<name>" (`<prj_... id>`); file a feature or anything with open questions as a requirement. Put the item id in the thread's brief. The thread claims it; never claim it yourself, because only the claiming session can work on it. Keep an item's original request as filed; put validation and decisions in notes.
 - Models: threads run on the default model (Opus) for builds, fixes, routine reviews, merges and releases. Planning, design and evaluation or review questions may go to a Fable thread; Fable never builds.
+- Project memory: put a note in its subject's file and only a pointer in the index; no status of work (the work item and PR hold it); no copy of a rule.
 ```
 
 Why each line: the skills line is the coordinator's half of the workflow rules' no-match
 question; the work-items line is its half of "work items first" (the coordinator files or finds
 the item and the thread claims it, because Defect Drainer lets only the claiming session work on
 it); the models line is its half of the workflow rules' model rule, since the coordinator picks the
-model a thread starts on. When one of those rules changes, change its line here and bump the
+model a thread starts on; the memory line is its half of the workflow rules' project-memory rule
+(memory.md), since the coordinator writes most of the memory. When one of those rules changes, change its line here and bump the
 block number in the same PR.
 
 ## 3. Fix repositories by PR

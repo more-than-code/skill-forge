@@ -303,7 +303,45 @@ All four are owned by `thread-pr` (a repo of another Project: tell the owner, wi
 text). Example evidence: `platform/console/package.json web/v0.4.0; ui/sheet still local, kit
 ships bottom-sheet`.
 
-### 7. Doctor's other prompts
+### 7. Work items first (`SD-dd-unnamed`, `SD-dd-coordinator`, `SD-dd-gate`)
+
+The workflow rules' "work items first" rule (core §13, cloud §9) is loaded in every thread, but
+it works only when three pieces are in place: the DD project is named where the rule looks for
+it, the coordinator (which does not load the workflow rules) files or finds the item before it
+starts a thread, and the work gate reminds a thread that changes code with no claim. This item
+reports and recommends only: it files no item and changes no setting.
+
+**Does the Project use Defect Drainer?** Yes when any of these names a DD project: the Project
+instructions, a repo's `AGENTS.md` or `CLAUDE.md` (and their imports), the environment's gate
+(`node "$DOCTOR" work --status --json`: `ddProject`), or, with a Defect Drainer connector,
+`list_projects` shows a project whose repos are this Project's repos. Record the project's name
+and `prj_...` id. A Project with none is clear for this item; never suggest Defect Drainer to a
+Project that does not use it. Two different DD projects for the same repo is an `issue` under
+a: the owner says which one counts.
+
+- **a. DD project not named** (`SD-dd-unnamed`, owner `thread-pr`): a repo this Project changes
+  whose `AGENTS.md` (or `CLAUDE.md` and imports) names no DD project. `issue` when the Project
+  instructions do not name it either (the rule is off in that repo's threads); `note` when only
+  the Project instructions do (local sessions never see them). Fix: a docs-only PR in that repo
+  adding the work-items line from SKILL.md section 3.
+- **b. Coordinator line missing** (`SD-dd-coordinator`, `issue`, owner `owner-paste`): the
+  Project instructions do not tell the coordinator to find or file the item before starting a
+  thread for a fix or feature and to put its id in the brief, or they tell the coordinator to
+  claim it (only the claiming session can work the item, so a coordinator's claim locks the
+  thread out). Fix: section 2's work-items line, drafted with the project's name and id, in
+  place of any line it supersedes (quote that line).
+- **c. Work gate not set** (`SD-dd-gate`, owner `owner-paste`): from `work --status --json`,
+  `note` when `gate` is `off` or `ddProject` is empty, `issue` when `ddProject` differs from the
+  project named in a or b. If `work --status` fails (a copy of the script from before the gate),
+  say "work gate: not checked (script too old)" instead. Fix: section 2's
+  `export SKF_WORK_GATE=warn SKF_DD_PROJECT=<id>` line in the Skill Forge block, proposed with
+  `update_environment` for this Project's own environment (another Project's: tell the owner).
+  Recommend `warn`; `block` is the owner's later call (docs/THREAD-WORK-GATE.md).
+
+Example evidence: `app/AGENTS.md names no DD project; Project instructions say Defects live in the
+App project` (a), `work --status: gate off, no DD project` (c).
+
+### 8. Doctor's other prompts
 
 If doctor reported `D-context-unchecked`, you ran it without `--context`: run it again as in
 Inputs. Any other finding whose fix is a prompt for the agent is part of this checklist too:
@@ -315,7 +353,7 @@ Use doctor's finding shape, one per problem:
 
 | Field | Value |
 |---|---|
-| id | `SD-personal-pref`, `SD-override`, `SD-context-clash`, `SD-thread-limit`, `SD-project-rule`, `SD-skill-fit`, `SD-skill-unused`, `SD-branch`, `SD-kit-unnamed`, `SD-kit-frozen`, `SD-kit-local-copy`, `SD-kit-stack`, `SD-base-direction` (the steward's direction check), or a doctor id from item 7 |
+| id | `SD-personal-pref`, `SD-override`, `SD-context-clash`, `SD-thread-limit`, `SD-project-rule`, `SD-skill-fit`, `SD-skill-unused`, `SD-branch`, `SD-kit-unnamed`, `SD-kit-frozen`, `SD-kit-local-copy`, `SD-kit-stack`, `SD-dd-unnamed`, `SD-dd-coordinator`, `SD-dd-gate`, `SD-base-direction` (the steward's direction check), or a doctor id from item 8 |
 | severity | `issue` (a thread or collaborator gets wrong behaviour) or `note` |
 | owner | one of doctor's: `owner-paste`, `owner-account`, `thread-pr`, `thread`, `skill-forge` |
 | evidence | `<repo>/<file>:<line>` and the quoted text, cleaned as doctor cleans it: one line, control and invisible characters, backticks and double quotes removed, at most 100 characters. Never quote a line that looks like a credential; describe it instead |

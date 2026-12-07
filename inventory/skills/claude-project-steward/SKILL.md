@@ -110,7 +110,10 @@ personal preferences in shared files, instructions that try to outrank others, r
 clash with the Project instructions, a skill gap report for each repo, repo
 findings only on other active branches, and kit-first setup in repos that use product-kit
 (named in `AGENTS.md`, frozen code unchanged, no local copies of pieces the kit ships,
-`product-family-stack` declared); it also covers doctor's prompt-only notes.
+`product-family-stack` declared), and, where the Project uses Defect Drainer, the three pieces
+that make the "work items first" rule work (the DD project named in each repo, the coordinator's
+line in the Project instructions, the work gate in the environment); it also covers doctor's
+prompt-only notes.
 
 Report doctor's and the checklist's findings together, grouped by who fixes them, with the exact fix.
 Every report, a clean one too, ends with what it covers: this machine and environment only
@@ -186,6 +189,7 @@ SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads
 export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
 export SKF_SKILLS="<process skills not every repo declares>"   # drop this line when empty
 export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
+export SKF_WORK_GATE=warn SKF_DD_PROJECT=<prj_... id>   # drop when the Project does not use Defect Drainer
 curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
   && node /tmp/skf-cloud.mjs install || SKF_FAILED=1
 # <<< skill-forge <<<
@@ -222,6 +226,12 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
   (`coding-discipline security-baseline code-quality testing-strategy`) that not every repo
   declares. `SKF_FROM_REPOS=0` turns the repo reading off (the old explicit-list behaviour).
   On a fixed pin, shrink `SKF_SKILLS` in the same paste that moves `SKF_REF`, never before it.
+- `SKF_WORK_GATE` and `SKF_DD_PROJECT`: the work gate (`docs/THREAD-WORK-GATE.md` in Skill
+  Forge), for a Project that tracks work in Defect Drainer. With both set, a thread that edits,
+  commits, pushes or opens a PR with no claimed item is reminded (`warn`). `SKF_DD_PROJECT` is
+  the `prj_...` id of the DD project the Project instructions and `AGENTS.md` name. Start at
+  `warn`; move to `block` only on the owner's word, after a week of `warn` with every warning
+  explained. Without `SKF_DD_PROJECT` the gate stays off.
 - Drop the project-rules lines when there is nothing to put there.
 
 **Topic line:** one or two sentences: what the Project is and which repo owns what.
@@ -238,6 +248,16 @@ the no-match question reaches it only from the Project instructions. Include thi
 >   `session install: <skill>` in the spawn note; if they say yes without naming one, put
 >   `skill check first`. The thread then handles it and does not ask again.
 
+For the same reason, a Project that tracks work in Defect Drainer needs the coordinator's half of
+the workflow rules' "work items first" rule: the coordinator files or finds the item, and the
+thread claims it. The coordinator never claims, because Defect Drainer lets only the claiming
+session work on the item. Include this line, with the DD project's name and id:
+
+> - Work items: before starting a thread for a fix or feature, find or file its item in the
+>   Defect Drainer project "<name>" (`<prj_... id>`); file a feature or anything with open
+>   questions as a requirement. Put the item id in the thread's brief. The thread claims it;
+>   never claim it yourself, because only the claiming session can work on it.
+
 ## 3. Fix repositories by PR
 
 One PR per repo, into the base the Project instructions name, on your own branch:
@@ -253,6 +273,15 @@ One PR per repo, into the base the Project instructions name, on your own branch
   cloud sessions and Project threads follow the shared workflow rules (Git and pull requests).`
   Rules about shared branches (`main`, `dev`, protected branches) can stay;
 - shorten each repo's always-loaded text to its own facts, naming the repo;
+- in a Project that tracks work in Defect Drainer, name its DD project in each repo's
+  `AGENTS.md` (diagnose.md item 7), because the "work items first" rule is active only where the
+  Project instructions or the repo's instructions name one, and local sessions never see the
+  Project instructions:
+
+  ```markdown
+  - Work items: Defect Drainer project "<name>" (<prj_... id>). Every fix or feature starts from an item there.
+  ```
+
 - remove `.claude/agents/<name>.md` that shadow the environment's subagents;
 - stop committing registry skill copies, for the names doctor reports as
   `D-repo-vendored-skill` (installed by the environment). When `.claude/skills` is a committed
@@ -395,7 +424,8 @@ product split off from this Project's work. It runs here, in a Project already s
 one prompt, as a file in this Project's shared files, whose text the owner pastes into the new
 Project's chat: the repos to add, the Project
 instructions, a first thread that sets up the environment (section 2's block as an approval card,
-plus the main repo's `skill-forge.json` by PR), a Defect Drainer project when the owner uses one,
+plus the main repo's `skill-forge.json` by PR), a Defect Drainer project when the owner uses one
+(named in the Project instructions and `AGENTS.md`, with the work gate in the environment),
 and the first work threads, followed by the owner's own steps. It drafts from this Project's
 context when the work started here. It proposes text only and changes nothing in either Project.
 Read [bootstrap.md](bootstrap.md) in this skill and follow it.

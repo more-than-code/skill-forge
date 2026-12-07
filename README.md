@@ -66,6 +66,7 @@ showcase/<skill>/          # optional Site showcase per skill (not installed; se
 test/                      # node:test CLI suite (npm test)
 docs/
   DESIGN.md                # architecture, roadmap, design decisions
+  HARNESS.md               # how the harness works: each part by job (remediate, detect, recommend, enforce, record)
   MCP.md                   # MCP server for consumer agents (approved design, not built)
   mcp-architecture.svg     # its architecture diagram
   PLATFORM.md              # multi-tenant platform design (approved, not built)
@@ -362,6 +363,8 @@ manifest, a bad role, or running in `$HOME` aborts with exit 1 before any report
 It writes nothing.
 
 ### Claude Project threads (`bin/skf-cloud.mjs`)
+
+For what each part of this harness does, by job, and its limits, read [docs/HARNESS.md](docs/HARNESS.md) first.
 
 Claude Project threads, and cloud sessions on the same environment, have no `skf`, no
 umbrella and no `~/.claude` of yours. They get Skill Forge from the Project's cloud

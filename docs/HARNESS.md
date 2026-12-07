@@ -1,0 +1,268 @@
+# How the Skill Forge harness works
+
+Skills are what an agent reads. The **harness** is everything around them: the parts that put
+rules and skills into a Claude cloud thread, keep them current, notice when something is wrong,
+suggest what is missing, hold the agent to the workflow and record what was used. This page
+explains each part by the job it does, what problem it solves, when it runs, what it changes on
+its own and what waits for the owner, and where it stops.
+
+It covers Claude Project threads and cloud sessions on a configured environment, as of main
+`ac1b824` (2026-12-07). On a workstation, `skf sync` and a repo's `ensure` hook do the install
+job instead ([REPO-SKILL-INSTALL.md](REPO-SKILL-INSTALL.md)).
+
+## The principle: one source of truth
+
+Skill Forge's registry is the single source of truth for shared rules, skills and subagents
+(Joe, 2026-12-07). A thread gets them from the registry's `main`, never from a copy pasted
+somewhere else. So:
+
+- **Workflow rules** live only in `inventory/agents/` and reach threads as
+  `~/.claude/rules/skill-forge.md`.
+- **Project instructions** hold only what is specific to that Project (its repos, branches,
+  people, products and tools), plus one block the steward owns, the **Coordinator block**,
+  copied word for word (see [Enforce](#enforce)).
+- **Repo instructions** (`CLAUDE.md` = `@AGENTS.md`) hold only that repo's facts and gates.
+- **Skills** are declared per repo in `skill-forge.json`; no repo commits a copy of a registry skill.
+
+Every line belongs in exactly one place. A line that repeats or contradicts the registry is
+drift, and the steward reports it.
+
+## The jobs at a glance
+
+| Job | Problem it solves | Parts |
+|---|---|---|
+| **Remediate** (install and update) | A thread would otherwise start with no rules or skills, or with the stale ones its environment snapshot was built with days ago | Setup installer, thread-start refresh hook, `install --top-up` |
+| **Detect** | Nobody notices a missing skill, a failed refresh, a repo file that threads cannot follow, or Project text that has drifted from the rules | Skills line at thread start, doctor, steward diagnose |
+| **Recommend** | A task outside the repos' usual work starts on general knowledge when a skill for it exists | No-match rule, steward task check and gap report, skill-forge-import discovery, session install |
+| **Enforce** | An agent forgets the workflow (tiers, gates, review, work items) or the coordinator never sees it | Core rules, Coordinator block, work gate |
+| **Record** | Nobody can see which skills are used, at which version, or what a change did in real use | `state.json`, usage push and install report, `work.log` |
+
+```mermaid
+flowchart LR
+  subgraph build["Environment build (setup script)"]
+    I[Setup installer<br/>install]
+  end
+  subgraph start["Every thread start"]
+    R[Refresh hook<br/>install --refresh]
+    L[Skills line<br/>in the agent's context]
+  end
+  subgraph thread["In the thread"]
+    A[Agent<br/>core rules + skills]
+    G[Work gate hooks<br/>PreToolUse / PostToolUse]
+    U[Usage push hooks<br/>Stop / SessionEnd]
+  end
+  subgraph ask["When someone asks"]
+    S[Steward<br/>diagnose, task check, bootstrap]
+    D[Doctor<br/>read-only]
+    M[skill-forge-import<br/>discovery, session install]
+  end
+  REG[(Registry main)] --> I --> R
+  REG --> R --> L --> A
+  A --> G
+  A --> U --> CLOUD[(SKF Cloud)]
+  A --> S --> D
+  S --> M
+  S -. "PRs, setup card,<br/>text to paste" .-> OWNER([Owner decides])
+```
+
+## Remediate
+
+### Setup installer (`skf-cloud.mjs install`)
+
+- **Problem:** a fresh cloud environment has no rules, subagents or skills, and copying them by
+  hand drifts.
+- **When:** each time the environment's snapshot is built: after the setup script is saved, and
+  about weekly. Threads do not run the setup script; they start from that snapshot.
+- **On its own:** downloads `skf-cloud.mjs` at main's commit and installs the cloud rules variant
+  (`~/.claude/rules/skill-forge.md`), any Project rules file, the subagents, the steward (a
+  default skill), `SKF_SKILLS` extras and every skill a cloned repo declares in `skill-forge.json`
+  (once each, at a version every declaring range accepts). Every file must match its SHA-256 in
+  the registry lock. It records what it wrote in `~/.claude/skill-forge/state.json`, and writes the
+  user-level hooks below into `~/.claude/settings.json`, keeping every other hook there.
+- **Needs the owner:** the setup script itself. The steward proposes it with `update_environment`
+  and the owner approves the card.
+- **Limits:** it never adds a skill nobody declared. A skill out of range or not in the registry
+  is skipped and recorded, not failed. Setup exits non-zero only when nothing could be installed,
+  so a partial failure never stops threads from starting.
+
+### Thread-start refresh hook (`install --refresh --hook`)
+
+- **Problem:** the snapshot can be days behind main, so threads ran old rules and skills and
+  nobody noticed ([THREAD-REFRESH.md](THREAD-REFRESH.md)).
+- **When:** a SessionStart hook (matcher `startup`) at the start of every new thread, 30 s budget.
+- **On its own:** reads main's commit with `git ls-remote`. Same as `state.json`: stops. New:
+  runs main's own script, which replaces every file nobody edited, keeps an edited skill whole at
+  its old version, installs a skill a repo newly declares, and records the result. A package that
+  fails keeps its old copy; the thread always starts.
+- **Needs the owner:** nothing. Only a change to the hook's own text needs a snapshot rebuild
+  (the owner re-saves the setup script).
+- **Limits:** it never removes a skill and never suggests one. A rules or subagent change may
+  apply only from the next thread; skills reload at once. When main has not moved, a skill a repo
+  declared after the build waits for `install --top-up`.
+
+### `install --top-up`
+
+- **Problem:** a repo declared a skill after the snapshot was built.
+- **When:** run in a thread, by the agent or the steward (doctor's `D-skill-missing`).
+- **On its own:** adds only missing skills at the recorded commit; replaces nothing.
+
+## Detect
+
+### Skills line at thread start
+
+- **Problem:** a hook's notice is invisible in a Project thread, so failures went unseen
+  ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)).
+- **When:** every thread start, from the refresh hook, from local files only.
+- **On its own:** adds a short summary to the agent's context: skills in use, `Not updated`,
+  `Declared but not installed`, `Retired`, a `Snapshot` rebuild hint and a `Usage` failure. The
+  agent tells the user in its first reply only what needs them, and says nothing about skills
+  that are fine.
+- **Limits:** the agent is the messenger; the hook cannot speak to the user (see
+  [Limits](#limits-that-shaped-the-design)).
+
+### Doctor (`skf-cloud.mjs doctor`)
+
+- **Problem:** setup problems hide across layers: the install, every cloned repo, the Project
+  instructions and the setup script.
+- **When:** only when run, usually by the steward. It is read-only.
+- **What it checks:** the install against `state.json` (missing, out-of-range, retired or edited
+  skills; a failed setup or refresh; a missing refresh or work hook), every repo under
+  `/home/user` (no `CLAUDE.md`, a managed block, restated rules, personal or workstation-only
+  lines, size, shadowed skills or agents), the Project instructions given with `--context`, the
+  setup script's Skill Forge block given with `--setup-script`, usage push failures, unclaimed
+  changes and waivers from the work gate, and registry skills nothing declares
+  (`D-skill-suggest`).
+- **Output:** findings as text or JSON (`version: 1`), each naming who fixes it: the owner
+  pasting text, a PR, or the thread. A clean report still says what it does not cover: other
+  machines and environments.
+
+### Steward diagnose (`claude-project-steward` section 1)
+
+- **Problem:** doctor checks text mechanically; it cannot judge meaning, and three layers are not
+  on disk (Project instructions, setup script, the thread's own tools).
+- **When:** the owner asks to check the Project's setup, or a thread notices rules or skills
+  missing or loaded twice.
+- **On its own:** runs doctor with the Project instructions and the setup script's Skill Forge
+  block, then works `diagnose.md`: personal preferences in shared files, rules that try to
+  outrank others, repo rules that clash with the Project, kit-first setup, the Defect Drainer
+  pieces, and, since #118 and #119:
+  - **Project instructions drift** (`SD-project-rule`): lines that repeat, clash with or lag
+    behind Skill Forge's rules;
+  - **Coordinator block drift** (`SD-coordinator-block`): the block missing, an older block
+    number, or a line whose wording differs from the template;
+  - **Project memory** (`SD-memory-rule`): memory notes that clash with the rules or a later
+    decision, restate a rule as the Project's own, or were superseded without saying so.
+  It fixes thread-owned findings now (`install --top-up`) and opens repo PRs (the owner merges).
+- **Needs the owner:** Project instructions and the Coordinator block (the steward drafts the
+  text, the owner pastes it), the setup script (approval card), memory edits (only on the
+  owner's yes, never a delete), merges.
+
+## Recommend
+
+### No-match rule (core rules section 12)
+
+- **Problem:** a thread doing work outside its repos (competitor research, a deck) never looks for
+  a skill that fits ([NO-MATCH-SKILL-PROMPT.md](NO-MATCH-SKILL-PROMPT.md)).
+- **When:** a thread starts a task that none of its listed skills covers.
+- **On its own:** asks the user once whether to check the Skill Forge catalog, and carries on
+  with the work that does not depend on the answer. The coordinator asks the same question before
+  it starts a thread (Coordinator block), and its spawn note `skill check first` or
+  `session install: <skill>` saves the thread from asking again.
+
+### Steward task check and gap report (sections 6 and diagnose item 4)
+
+- **Task check:** matches one task to skills: installed ones to load now (no approval needed),
+  catalog skills to suggest with a confidence, and needs the registry does not cover. It installs
+  nothing on its own.
+- **Gap report:** per repo, the skills to add and the declared ones to drop, with evidence (stack,
+  recent PRs, defect items, review feedback) and SKF Cloud usage where available. It only proposes;
+  a declaration changes by PR on the owner's yes.
+
+### skill-forge-import: discovery and session install
+
+- **Discovery** (its section 5): when no registry skill fits, searches the registry's trusted
+  sources only, never the open web; the owner picks what to import (with source, commit, licence
+  and NOTICE).
+- **Session install** (its section 9): puts one SKF catalog skill into this thread alone, declared
+  nowhere, for a one-off task. Only when the owner or the spawn note asks for it; nothing outside
+  the catalog. The refresh leaves it alone, and usage records it with `source: session`.
+
+## Enforce
+
+### Core rules
+
+- **Problem:** without written rules, an agent picks its own process (no tiers, no gates, no
+  review, unsafe git).
+- **What:** the workflow rules (priorities, risk tiers, explore-spec-implement, gates, review,
+  git and PRs, work items, security, docs, tools, reporting), written once in
+  `inventory/agents/core.md` with a shorter cloud variant for threads.
+- **When:** loaded by every thread and cloud session at start, as its own instructions.
+- **Limits:** instructions can be forgotten; what must happen reliably becomes a hook (the work
+  gate). The Project's **coordinator does not load them** (checked 2026-12-01).
+
+### Coordinator block
+
+- **Problem:** the coordinator starts threads and picks their model, but sees only the Project
+  instructions, not the workflow rules.
+- **What:** a short block, owned by the steward (`claude-project-steward` section 2), copied word
+  for word at the end of the Project instructions: ask once about a skill before starting a
+  thread for unusual work; find or file the Defect Drainer item before a fix or feature thread,
+  and let the thread claim it; the model rule. Its heading carries a block number, so the steward
+  can tell an old copy from an edited one.
+- **Changes:** only through the steward's draft, pasted by the owner.
+
+### Work gate (`SKF_WORK_GATE`)
+
+- **Problem:** "every fix or feature starts from a work item" was an instruction agents forgot
+  ([THREAD-WORK-GATE.md](THREAD-WORK-GATE.md)).
+- **When:** `PreToolUse` on edits inside a git checkout, commits, pushes, merges, tags and PR
+  create or merge; `PostToolUse` on Defect Drainer calls to track the active item. Interactive
+  sessions only; off by default, then `warn`, then `block`, set in the environment.
+- **On its own:** in `warn`, lets the change through and tells the agent to claim an item and tell
+  the owner; in `block`, denies it with the reason. Reads and research are never gated. Any hook
+  error lets the call through.
+- **Limits:** a guard against forgetting, not a security boundary; a shell write that is not a
+  commit is not caught. `work --waive "<reason>"` lifts it for one session, logged.
+
+## Record
+
+- **`state.json`:** what install, top-up and refresh wrote, at which commit, what was kept, skipped
+  or failed. Doctor and the skills line read it.
+- **Usage push** (`SKF_CLOUD_URL` and `SKF_CLOUD_TOKEN`): `Stop` and `SessionEnd` hooks start a
+  background push of turn and skill-load metadata (model, token counts, skill and version, load
+  source) to SKF Cloud. Prompts, responses, tool text and file paths are never sent. Off without
+  both variables ([CLOUD-USAGE.md](CLOUD-USAGE.md)).
+- **Install report:** after setup and each refresh, the installed skills, their versions and
+  whether each is current, edited or missing.
+- **`work.log`:** each unclaimed change, block, waiver and hook error from the work gate (no
+  content). Doctor reports it.
+
+These feed the steward's gap report and SKF Cloud's real-use comparison of skill versions.
+
+## Limits that shaped the design
+
+- **Hooks cannot prompt.** A hook cannot ask the user or pause a thread. Its `systemMessage`
+  reaches neither the user nor the agent in a Project thread; only `additionalContext` reaches
+  the agent. So hooks tell the agent, and the agent tells the user.
+- **Repo hooks do not fire in threads.** A thread starts above the clones and skips a repo's
+  `.claude/settings.json`. Everything a thread must run is a user-level hook written by setup.
+- **The coordinator does not load the core rules.** Hence the Coordinator block.
+- **Hooks do mechanical jobs only** (Joe, 2026-11-30): check staleness, install what is declared,
+  report what is in use. Adding a new skill, matching a task to skills, or changing anything the
+  owner owns happens only from a prompt.
+- **Little reaches the current thread.** Pasted settings, a changed setup script and merged PRs
+  reach new threads. In a running thread only `install --top-up`, `install --refresh` and a
+  session install change what is installed.
+- **One environment, one machine.** Doctor and the steward check the environment they run in.
+  Other environments and local machines rely on their own refresh or `ensure` hooks.
+
+## Who changes what
+
+| Layer | Changed by |
+|---|---|
+| Registry (rules, skills, subagents) | PR into skill-forge `dev`, released to `main` |
+| Setup script | Steward proposes, owner approves the `update_environment` card |
+| Project instructions and Coordinator block | Steward drafts, owner pastes |
+| A repo's `CLAUDE.md`, `AGENTS.md`, `skill-forge.json` | Thread opens a PR, owner (or the named reviewer thread) merges |
+| Project memory | Any session adds notes; the steward changes a conflicting one only on the owner's yes |
+| This thread's skills | `install --top-up`, `install --refresh`, session install |

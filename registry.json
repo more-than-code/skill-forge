@@ -588,7 +588,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.18.0",
+      "version": "0.19.0",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -1414,7 +1414,7 @@
     },
     {
       "name": "cloud",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "description": "Compact workflow rules (tiers, gates, independent review, git, security, docs-with-code) for repos worked by cloud sessions and Claude Project threads; no local-only facilities. Needs the claude-code shim.",
       "core": "inventory/agents/variants/cloud/core.md",
       "claude": "inventory/agents/variants/cloud/CLAUDE.md",

@@ -38,7 +38,8 @@ only whether it is present and well formed. It can only add records to its own e
   push is retried whole by the next `Stop`, which is safe because the server keeps each record once. One push runs at a
   time (`usage-push.lock`). Records older than 7 days are not sent.
 - **Install state:** after `install` (`trigger: setup`) and each `install --refresh` (`trigger: refresh`), one
-  `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `repo`
+  `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `project` from the SKF Cloud Project record
+  ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)), `repo`
   with `declared_by` as the clone's GitHub `owner/name`), and state (`current`, `edited` when its files differ from what
   was installed, `missing`). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
   left (one request, 5 s cap), else it runs detached (`usage --report-installs refresh`). A failure is logged and never

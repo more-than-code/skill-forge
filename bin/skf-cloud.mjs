@@ -10,7 +10,9 @@
 //            with SKF_DEFAULT_SKILLS=0), then the skill-forge.json of every repository cloned in
 //            SKF_REPOS_DIR (default: the working directory, /home/user in a setup script) and
 //            installs each registry skill they declare once, unless SKF_SKILLS already provides
-//            it (SKF_FROM_REPOS=0 turns that off). Logs to ~/skf-setup.log. A name or file that
+//            it (SKF_FROM_REPOS=0 turns that off). With SKF_CLOUD_URL and SKF_CLOUD_TOKEN set, it
+//            also installs the Project skills SKF Cloud lists for the environment's project
+//            (docs/PROJECT-SKILLS.md; SKF_PROJECT_SKILLS=0 turns that off). Logs to ~/skf-setup.log. A name or file that
 //            cannot be installed is recorded as failed; everything else still installs, and it
 //            exits 0. Only when nothing is installed and no earlier install is recorded does it
 //            exit 1, with a last line naming the cause (network or declaration): a failing setup
@@ -173,7 +175,7 @@ function readState(root = claudeDir()) {
   for (const name of skills) skillSources[name] = 'env';
   for (const [name, source] of Object.entries(object(raw.skillSources))) {
     if (!isSafeName(name)) continue;
-    if (source === 'env') skillSources[name] = 'env';
+    if (source === 'env' || source === 'project') skillSources[name] = source;
     else if (strings(source).length > 0) skillSources[name] = strings(source);
   }
   const skipped = {};
@@ -204,11 +206,27 @@ function readState(root = claudeDir()) {
     reposDir: typeof raw.reposDir === 'string' && path.isAbsolute(raw.reposDir) ? raw.reposDir : null,
     defaults: typeof raw.defaults === 'boolean' ? raw.defaults : null,
     retired: strings(raw.retired).filter(isSafeName),
+    // The Project skills last read from SKF Cloud (null: never read, or the read is off).
+    project: readProjectCache(raw.project),
     // The setup script's SKF_WORK_GATE and SKF_DD_PROJECT (null: neither set, the release default applies).
     work: raw.work && typeof raw.work === 'object' && !Array.isArray(raw.work)
       ? { gate: WORK_GATES.includes(raw.work.gate) ? raw.work.gate : null, ddProject: DD_PROJECT.test(raw.work.ddProject ?? '') ? raw.work.ddProject : null }
       : null,
     files
+  };
+}
+
+/** state.json `project`, checked: names only, at most PROJECT_SKILLS_MAX; anything else in it is dropped. */
+function readProjectCache(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : null);
+  return {
+    skills: [...new Set(Array.isArray(raw.skills) ? raw.skills.filter((name) => typeof name === 'string' && isSafeName(name)) : [])].slice(0, PROJECT_SKILLS_MAX),
+    etag: text(raw.etag, 200),
+    fetchedAt: text(raw.fetchedAt, 40),
+    id: text(raw.id, 100),
+    name: text(raw.name, 100),
+    error: text(raw.error, 200)
   };
 }
 
@@ -460,10 +478,26 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     }
   }
 
+  // Project skills (SKF Cloud's list for the environment's project): names SKF_SKILLS gives already stay the
+  // environment's, and names a cloned repo declares are left to the repo below, with its ranges. A name the registry
+  // lacks is a skip with no repos, which the skills line and doctor name as a Project skill.
+  const skipped = {};
+  for (const name of decl.project ?? []) {
+    if (higher.has(name) || skillSources[name] || repoNeeds.has(name)) continue;
+    const found = lookupSkill(name);
+    if (found.problem) {
+      const workstation = found.problem === 'workstation-only';
+      skipped[name] = { reason: workstation ? 'workstation-only' : 'not-in-registry', repos: [], detail: workstation ? 'workstation-only' : 'not in the registry', version: null };
+      log(`skipped Project skill ${name} (${skipped[name].detail})`);
+      continue;
+    }
+    skillSources[name] = 'project';
+    await planSkill(found);
+  }
+
   // Repo-declared skills a higher level does not provide: one copy each, at the version pinned
   // by SKF_REF, only when it satisfies every declaring repo's range. A skip is not a failure:
   // the repos asked for something this environment cannot give, and doctor says who fixes it.
-  const skipped = {};
   for (const [name, wants] of [...repoNeeds].sort(([a], [b]) => a.localeCompare(b))) {
     if (higher.has(name)) continue;
     const repos = wants.map((want) => want.repo);
@@ -498,7 +532,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     }
   }
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
-  const retired = [...new Set([...decl.skills, ...repoNeeds.keys(), ...higher])].filter((name) => isSafeName(name)
+  const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => isSafeName(name)
     && (registry.skills || []).some((entry) => entry.name === name && Array.isArray(entry.tags) && entry.tags.includes('retired'))).sort();
   return { planned, failed, failedDests, versions, skillSources, skipped, retired };
 }
@@ -618,6 +652,8 @@ async function runInstall() {
         log(`FAILED reading repositories (installing the declaration only): ${error.code || error.message}`);
       }
     }
+    const project = await readProjectSkills(previous?.project ?? null, log);
+    decl.project = project?.skills ?? [];
     const plan = await planInstall(decl, previous, log, needs);
     const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
     const failed = [...plan.failed, ...applied.failed];
@@ -635,6 +671,7 @@ async function runInstall() {
       skillSources: plan.skillSources,
       skipped: plan.skipped,
       retired: plan.retired,
+      ...(project ? { project } : {}),
       // Recorded only when the setup script chose: otherwise the release's default applies at each refresh.
       ...(workDeclaration() ? { work: workDeclaration() } : {}),
       projectRules: Boolean(decl.projectRulesFile),
@@ -708,20 +745,26 @@ async function runTopUp(args) {
   } else {
     try {
       const repos = findRepos(reposDir);
-      const needs = readRepoNeeds(repos, log);
-      // Check the disk, not only state: a repo-sourced skill whose SKILL.md is gone is missing again.
+      const needs = state.fromRepos ? readRepoNeeds(repos, log) : new Map();
+      // Check the disk, not only state: a repo-sourced or Project skill whose SKILL.md is gone is missing again.
       const higher = new Set(Object.entries(state.skillSources)
         .filter(([name, source]) => source === 'env' || fs.existsSync(path.join(claudeDir(), 'skills', name, 'SKILL.md')))
         .map(([name]) => name));
       const missing = [...needs].filter(([name, wants]) => !higher.has(name)
         && !(Object.hasOwn(state.skipped, name) && stillSkipped(state.skipped[name], wants)));
-      if (!state.fromRepos) {
+      // Project skills listed now and not installed; one the registry lacked at this ref stays skipped.
+      const project = await readProjectSkills(state.project, log);
+      const projectMissing = (project?.skills ?? []).filter((name) => !higher.has(name) && !needs.has(name)
+        && !(state.skipped[name]?.repos.length === 0));
+      if (!state.fromRepos && projectMissing.length === 0) {
         log('nothing changed: this environment does not install repo-declared skills (SKF_FROM_REPOS=0, or a setup from before that feature)');
-      } else if (missing.length === 0) {
+      } else if (missing.length === 0 && projectMissing.length === 0) {
         log('nothing to add: every declared skill is installed');
-      } else {
+      }
+      let next = { ...readJsonFile(statePath()) };
+      if (missing.length > 0 || projectMissing.length > 0) {
         // The source is the environment's (SKF_BASE) or the public registry, never state.json's.
-        const decl = { ref: state.ref, base: process.env.SKF_BASE || DEFAULT_BASE, rules: '', agents: '', skills: [], projectRulesFile: '' };
+        const decl = { ref: state.ref, base: process.env.SKF_BASE || DEFAULT_BASE, rules: '', agents: '', skills: [], projectRulesFile: '', project: projectMissing };
         const plan = await planInstall(decl, null, log, new Map(missing), higher);
         const applied = applyInstall(plan.planned, null, new Set(), log);
         // A file kept because a folder of that name is not ours counts against its skill: it is not added.
@@ -732,12 +775,14 @@ async function runTopUp(args) {
         for (const [name, source] of Object.entries(skillSources)) {
           if (source !== 'env' && needs.has(name)) skillSources[name] = needs.get(name).map((want) => want.repo);
         }
-        // Skips are kept only for names still declared; a name added now is no longer skipped.
+        // Skips are kept only for names still declared (by a repo, or for a Project skill by the list); a name added now
+        // is no longer skipped.
+        const listed = new Set(project?.skills ?? []);
         const skipped = Object.fromEntries(Object.entries({ ...state.skipped, ...plan.skipped })
-          .filter(([name]) => needs.has(name) && !added.includes(name)));
+          .filter(([name, skip]) => (skip.repos.length === 0 ? listed.has(name) : needs.has(name)) && !added.includes(name)));
         const earlier = state.failed.filter((entry) => !added.some((name) => failedFor(entry, name)));
-        const next = {
-          ...readJsonFile(statePath()),
+        next = {
+          ...next,
           version: STATE_VERSION,
           skillSources,
           skipped,
@@ -746,8 +791,13 @@ async function runTopUp(args) {
           failed: [...new Set([...earlier, ...failed])],
           files: { ...state.files, ...applied.files }
         };
-        writeAtomic(statePath(), `${JSON.stringify(next, null, 2)}\n`);
         log(`added: ${added.join(', ') || 'none'}${Object.keys(plan.skipped).length > 0 ? `; skipped: ${Object.keys(plan.skipped).join(', ')}` : ''}`);
+      }
+      // Top-up removes nothing: a name dropped from the list goes at the next refresh or setup, which read the list again.
+      if (project) next.project = project;
+      else delete next.project;
+      if (missing.length > 0 || projectMissing.length > 0 || JSON.stringify(project) !== JSON.stringify(state.project)) {
+        writeAtomic(statePath(), `${JSON.stringify(next, null, 2)}\n`);
       }
     } catch (error) {
       failed = [error.message];
@@ -952,6 +1002,8 @@ async function runRefresh(args) {
   let notice = null;
   let reload = false;
   let cloud = null;
+  // The Project skills read this run (null: the read is off), recorded when the refresh did not write the state itself.
+  let projectRecord;
   const bootstrapFailed = String(process.env.SKF_REFRESH_FAILED ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const release = previous?.ref ? takeRefreshLock() : null;
   if (!previous?.ref) {
@@ -963,12 +1015,17 @@ async function runRefresh(args) {
     try {
       if (bootstrapFailed) throw new Error(bootstrapFailed);
       const ref = resolveMain();
-      if (ref === previous.ref) {
+      // One deadline for the Project-skills read and every fetch of the refresh (REFRESH_DEADLINE_MS).
+      const deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS);
+      const project = await readProjectSkills(previous.project, log, deadline);
+      projectRecord = project;
+      const names = (record) => (record ? [...record.skills].sort().join(',') : null);
+      if (ref === previous.ref && names(project) === names(previous.project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
         refresh = { at, from: previous.ref, to: ref, result: 'current', kept: Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [] };
         log(`already current at ${ref.slice(0, 12)}`);
       } else {
-        const { changed, notWritten, notUpdated, ...record } = await refreshTo(ref, previous, log, at);
+        const { changed, notWritten, notUpdated, ...record } = await refreshTo(ref, previous, log, at, project, deadline);
         refresh = record;
         const oldKept = Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [];
         const newKept = refresh.kept.filter((label) => !oldKept.includes(label));
@@ -991,7 +1048,10 @@ async function runRefresh(args) {
     }
     if (refresh.result !== 'updated') {
       try {
-        writeAtomic(statePath(), `${JSON.stringify({ ...readJsonFile(statePath()), refresh }, null, 2)}\n`);
+        const current = { ...readJsonFile(statePath()), refresh };
+        if (projectRecord) current.project = projectRecord;
+        else if (projectRecord === null) delete current.project;
+        writeAtomic(statePath(), `${JSON.stringify(current, null, 2)}\n`);
       } catch (error) {
         log(`FAILED recording the refresh: ${error.code || error.message}`);
       }
@@ -1112,7 +1172,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   const inUse = new Map();
   for (const [name, source] of Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))) {
     if (!installed(name)) continue;
-    for (const owner of source === 'env' ? ['environment'] : source) {
+    for (const owner of source === 'env' ? ['environment'] : source === 'project' ? ['project'] : source) {
       if (!inUse.has(owner)) inUse.set(owner, []);
       inUse.get(owner).push(`${name} ${version(name)}`);
     }
@@ -1131,9 +1191,10 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
     const target = installed(name) ? stale : missing;
     if (!target.has(name)) target.set(name, installed(name) ? `kept at ${version(name)}: ${clip(entry)}` : clip(entry));
   }
-  // An environment name (SKF_SKILLS, a default) with no copy on disk: its failure is recorded by name, not by path.
+  // An environment name (SKF_SKILLS, a default) or a Project skill with no copy on disk: its failure is recorded by name,
+  // not by path.
   for (const [name, source] of Object.entries(state.skillSources)) {
-    if (source !== 'env' || !isSafeName(name) || installed(name) || missing.has(name)) continue;
+    if ((source !== 'env' && source !== 'project') || !isSafeName(name) || installed(name) || missing.has(name)) continue;
     missing.set(name, clip(state.failed.find((entry) => entry.startsWith(`skill ${name} (`)) ?? 'not installed'));
   }
   for (const label of Array.isArray(state.refresh?.kept) ? state.refresh.kept : []) {
@@ -1197,7 +1258,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
  * Plans everything at `ref`; a failed package keeps its old copy, and only an unreadable registry, lock or script
  * stops the whole refresh. Records what it will write, writes it, then the new state.
  */
-async function refreshTo(ref, previous, log, at) {
+async function refreshTo(ref, previous, log, at, project = null, deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS)) {
   // The source is the environment's (the hook passes the base setup baked in) or the public registry, never state.json's.
   const base = process.env.SKF_BASE || DEFAULT_BASE;
   const root = claudeDir();
@@ -1207,7 +1268,7 @@ async function refreshTo(ref, previous, log, at) {
   const decl = {
     ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: [...new Set([...previous.skills, ...(defaults ? DEFAULT_SKILLS : [])])],
     // One deadline for every fetch: the registry, the files and the script.
-    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: reposDirOf(previous), deadline: AbortSignal.timeout(REFRESH_DEADLINE_MS), reuseLocal: true
+    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: reposDirOf(previous), deadline, reuseLocal: true, project: project?.skills ?? []
   };
   // A refresh an earlier run started but did not record: files whose bytes are what it was writing count as ours,
   // not as edits, so a kill between the writes and the state write never freezes a package.
@@ -1254,15 +1315,16 @@ async function refreshTo(ref, previous, log, at) {
   if (previous.projectRules) plan.failedDests.add(path.join(root, 'rules', 'project.md'));
   // An installed repo skill this plan leaves out (repos not cloned yet, a manifest unreadable, a range main no longer
   // satisfies) is kept: a refresh updates repo skills and adds newly declared ones, but never removes one.
+  // A Project skill the list (or a failed read's cached list) no longer names is not kept: it goes like an env name.
   for (const [name, source] of Object.entries(previous.skillSources)) {
-    if (source === 'env' || plan.skillSources[name] !== undefined) continue;
+    if (source === 'env' || source === 'project' || plan.skillSources[name] !== undefined) continue;
     keepSkill(name);
     plan.skillSources[name] = needs.has(name) ? needs.get(name).map((want) => want.repo) : source;
     if (previous.versions[`skill:${name}`] !== undefined) plan.versions[`skill:${name}`] = previous.versions[`skill:${name}`];
   }
-  // Skips of names no cloned repo declares right now are kept too.
+  // Skips of names no cloned repo declares right now are kept too; a Project skill's skip (no repos) is planned again.
   for (const [name, entry] of Object.entries(previous.skipped)) {
-    if (!needs.has(name) && !Object.hasOwn(plan.skipped, name)) plan.skipped[name] = entry;
+    if (entry.repos.length > 0 && !needs.has(name) && !Object.hasOwn(plan.skipped, name)) plan.skipped[name] = entry;
   }
   // A skill with any edited or foreign file is kept whole, never half updated, at its recorded version.
   const kept = [];
@@ -1301,7 +1363,8 @@ async function refreshTo(ref, previous, log, at) {
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, ...current } = readJsonFile(statePath()) ?? {};
+  const { pending: _done, project: _old, ...current } = readJsonFile(statePath()) ?? {};
+  if (project) current.project = project;
   writeAtomic(statePath(), `${JSON.stringify({
     ...current, version: STATE_VERSION, ref: retry ? previous.ref : ref, base, skills: decl.skills, skillSources: plan.skillSources, skipped: plan.skipped,
     // Names no cloned repo declares right now keep their mark, like their skips above.
@@ -3048,6 +3111,7 @@ async function runDoctor(args) {
       'Unless the setup script sets SKF_REFRESH=0 on purpose (a pinned Project), save the setup script once unchanged: the rebuild runs install, which adds the hook. If it is still missing after that, the script\'s fallback SKF_REF is likely older than 658baf1 (the first commit with the refresh) and ls-remote failed: check it with doctor --setup-script.'));
   }
   checkCloud(findings);
+  checkProjectSkills(findings, state);
   checkWork(findings, state);
   const setupScript = option('--setup-script');
   if (setupScript) await checkSetupScript(findings, setupScript, state, offline, base);
@@ -3066,7 +3130,9 @@ async function runDoctor(args) {
     checkContextBase(findings, context, repos, offline);
   }
   if (inThread()) checkThreadPrompts(findings, repos, Boolean(context));
-  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE };
+  // `project` (issue #124, additive): the Project skills last read from SKF Cloud, or null when the read is off.
+  const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
+  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project };
 
   if (args.includes('--json')) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -3717,7 +3783,7 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
           size += chunk.length;
         });
         response.on('end', () => {
-          resolve({ status: response.statusCode, text: Buffer.concat(chunks).subarray(0, maxBytes).toString('utf8') });
+          resolve({ status: response.statusCode, etag: response.headers.etag ?? null, text: Buffer.concat(chunks).subarray(0, maxBytes).toString('utf8') });
           // One request per tunnel: close it so the process can exit.
           socket.destroy();
         });
@@ -3731,12 +3797,12 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
 }
 
 /** One request to SKF Cloud: through the environment's proxy when it has one for the host, else fetch. */
-async function cloudRequest(url, { method = 'GET', headers, body = null, timeoutMs, maxBytes }) {
-  const signal = AbortSignal.timeout(timeoutMs);
+async function cloudRequest(url, { method = 'GET', headers, body = null, timeoutMs, maxBytes, deadline = null }) {
+  const signal = deadline && AbortSignal.any ? AbortSignal.any([AbortSignal.timeout(timeoutMs), deadline]) : AbortSignal.timeout(timeoutMs);
   const proxy = proxyFor(url);
   if (proxy) return tunnelRequest(proxy, url, { method, headers, body, signal, maxBytes });
   const response = await fetch(url, { method, headers, ...(body === null ? {} : { body }), redirect: 'error', signal });
-  return { status: response.status, text: (await response.text()).slice(0, maxBytes) };
+  return { status: response.status, etag: response.headers.get('etag'), text: (await response.text()).slice(0, maxBytes) };
 }
 
 /** POST one JSON body; { ok, body } or { ok: false, kind, reason, status }. */
@@ -3762,6 +3828,67 @@ async function postCloud(config, route, body) {
     return { ok: false, ...classifyCloud(error, null, null) };
   }
   return { ok: false, status, ...classifyCloud(null, status, parsed) };
+}
+
+// --- Project skills ---
+//
+// SKF Cloud keeps a project's own skill list (skill-forge-platform issue #46, this side skill-forge issue #124,
+// docs/PROJECT-SKILLS.md). install, refresh and top-up read the names for the environment's project with the ingest
+// token and install each from the registry at their own ref; SKF Cloud never supplies content. The last list is kept in
+// state.json `project`, so a failed read keeps the skills the thread had.
+
+const PROJECT_SKILLS_MAX = 50;
+const PROJECT_SKILLS_TIMEOUT_MS = 3000;
+
+/** Whether this environment reads its Project skills: SKF Cloud configured and SKF_PROJECT_SKILLS is not 0. */
+const projectSkillsOn = (env = process.env) => env.SKF_PROJECT_SKILLS !== '0' && Boolean(cloudConfig(env).url);
+
+/**
+ * The environment's Project skills from SKF Cloud, as the state.json `project` record: null when the read is off (no
+ * SKF Cloud, or SKF_PROJECT_SKILLS=0). A failed read (network, 401, 429, 5xx, a malformed body) keeps the cached names
+ * and records `error`; a 404 (an SKF Cloud from before the feature) means no Project skills. Never throws.
+ */
+async function readProjectSkills(cached, log, deadline = null) {
+  if (!projectSkillsOn()) return null;
+  const config = cloudConfig();
+  const at = new Date().toISOString();
+  const keep = (why) => {
+    log(`FAILED reading Project skills from SKF Cloud (kept ${cached?.skills.length ?? 0} cached): ${why}`);
+    return { skills: cached?.skills ?? [], etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
+  };
+  let response;
+  try {
+    response = await cloudRequest(`${config.url}/ingest/v1/project-skills`, {
+      headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(cached?.etag ? { 'if-none-match': cached.etag } : {}) },
+      timeoutMs: PROJECT_SKILLS_TIMEOUT_MS, maxBytes: 64 * 1024, deadline
+    });
+  } catch (error) {
+    return keep(classifyCloud(error, null, null).reason);
+  }
+  if (response.status === 304 && cached) {
+    log(`Project skills unchanged: ${cached.skills.join(', ') || 'none'}`);
+    return { ...cached, fetchedAt: at, error: null };
+  }
+  if (response.status === 404) {
+    log('Project skills: SKF Cloud does not serve them (404), so none');
+    return { skills: [], etag: null, fetchedAt: at, id: null, name: null, error: null };
+  }
+  let body = null;
+  try {
+    body = JSON.parse(response.text);
+  } catch {
+    // Not JSON: a proxy page.
+  }
+  if (response.status !== 200) return keep(classifyCloud(null, response.status, body).reason);
+  const project = body?.project;
+  if (body?.v !== 1 || !Array.isArray(body.skills) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
+    return keep('the answer is not a Project skills list');
+  }
+  const names = body.skills.map((entry) => entry?.name).filter((name) => typeof name === 'string' && isSafeName(name));
+  if (names.length < body.skills.length) log(`Project skills: ${body.skills.length - names.length} unsafe name(s) ignored`);
+  const skills = [...new Set(names)].slice(0, PROJECT_SKILLS_MAX);
+  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}`);
+  return { skills, etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
 }
 
 /** GitHub owner/name of a clone's origin remote, or null. */
@@ -4050,17 +4177,18 @@ async function reportInstalls(trigger, log) {
   const skills = Object.entries(state.skillSources).filter(([name]) => isSafeName(name)).map(([name, source]) => {
     const version = state.versions[`skill:${name}`];
     const installed = lstatOf(path.join(claudeDir(), 'skills', name, 'SKILL.md'))?.isFile() && !failed.some((entry) => failedFor(entry, name));
-    const declaredBy = source === 'env' ? null : source.map((repo) => slugs.get(repo)).find(Boolean);
+    const declaredBy = Array.isArray(source) ? source.map((repo) => slugs.get(repo)).find(Boolean) : null;
     return {
       name,
       ...(typeof version === 'string' ? { version } : {}),
-      origin: source !== 'env' ? 'repo' : state.skills.includes(name) ? 'home' : 'default',
+      origin: source === 'project' ? 'project' : source !== 'env' ? 'repo' : state.skills.includes(name) ? 'home' : 'default',
       ...(declaredBy ? { declared_by: declaredBy } : {}),
       state: !installed ? 'missing' : changedFiles(claudeDir(), name, state.files).length > 0 ? 'edited' : 'current'
     };
   });
   for (const name of Object.keys(state.skipped)) {
-    if (!state.skillSources[name]) skills.push({ name, origin: 'repo', state: 'missing' });
+    // A skip with no repos is a Project skill the registry lacks.
+    if (!state.skillSources[name]) skills.push({ name, origin: state.skipped[name].repos.length === 0 ? 'project' : 'repo', state: 'missing' });
   }
   const sent = await postCloud(config, '/ingest/v1/installs', {
     v: 1, install_id: crypto.randomBytes(16).toString('hex'), at: new Date().toISOString(),
@@ -4073,6 +4201,26 @@ async function reportInstalls(trigger, log) {
   log(`FAILED sending the install state to SKF Cloud: ${sent.reason}`);
   logCloud(sent.kind, sent.reason, sent.status);
   return { ok: false, kind: sent.kind, reason: sent.reason };
+}
+
+/** Doctor: the Project skills read (docs/PROJECT-SKILLS.md): a stale list, a name the registry lacks, an unplaced environment. */
+function checkProjectSkills(findings, state) {
+  const project = state?.project;
+  if (!project || !projectSkillsOn()) return;
+  if (project.error) {
+    findings.push(finding('D-project-skills-stale', 'note', 'thread',
+      `the last read of the Project skills from SKF Cloud failed (${quote(project.error)}), so this thread uses the list from ${project.fetchedAt ? quote(project.fetchedAt) : 'no earlier read (none)'}`,
+      'Nothing is removed while the read fails, and the next thread start reads again. If it keeps failing, the fix is the one doctor names for SKF Cloud (an allowed host or a new ingest token); read ~/skf-setup.log.'));
+  } else if (!project.id) {
+    findings.push(finding('D-project-unplaced', 'note', 'owner-account', 'this environment is in no project in SKF Cloud, so it has no Project skills',
+      'In the Console, put the environment in its project (Projects, Unplaced), or with the Skill Forge connector call place_environment. Its Project skills install at the next thread start.'));
+  }
+  for (const name of project.skills) {
+    if (state.skipped[name]?.repos.length === 0 && state.skipped[name].reason === 'not-in-registry') {
+      findings.push(finding('D-project-skill-unknown', 'issue', 'owner-account', `Project skill ${name} is not in the registry at ${String(state.ref).slice(0, 7)}, so it is not installed`,
+        `On the Console Project page (or with update_project_skills), correct the name or remove it. A registry skill newer than this ref installs once the thread refreshes to a main that has it.`));
+    }
+  }
 }
 
 /** Doctor: a malformed or half-set cloud configuration, and the last push failure since the last success. */

@@ -12,7 +12,8 @@
 //            installs each registry skill they declare once, unless SKF_SKILLS already provides
 //            it (SKF_FROM_REPOS=0 turns that off). With SKF_CLOUD_URL and SKF_CLOUD_TOKEN set, it
 //            also installs the Project skills SKF Cloud lists for the environment's project
-//            (docs/PROJECT-SKILLS.md; SKF_PROJECT_SKILLS=0 turns that off). Logs to ~/skf-setup.log. A name or file that
+//            (docs/PROJECT-SKILLS.md; SKF_PROJECT_SKILLS=0 turns that off). SKF_MCP_HIDE=<Name>,... hides
+//            those account connectors from the environment's threads (docs/CONNECTORS.md). Logs to ~/skf-setup.log. A name or file that
 //            cannot be installed is recorded as failed; everything else still installs, and it
 //            exits 0. Only when nothing is installed and no earlier install is recorded does it
 //            exit 1, with a last line naming the cause (network or declaration): a failing setup
@@ -206,6 +207,8 @@ function readState(root = claudeDir()) {
     reposDir: typeof raw.reposDir === 'string' && path.isAbsolute(raw.reposDir) ? raw.reposDir : null,
     defaults: typeof raw.defaults === 'boolean' ? raw.defaults : null,
     retired: strings(raw.retired).filter(isSafeName),
+    // The SKF_MCP_HIDE names whose deny entries install wrote (empty in a state from before the field).
+    mcpHide: strings(raw.mcpHide).filter((name) => MCP_SERVER_NAME.test(name)),
     // The Project skills last read from SKF Cloud (null: never read, or the read is off).
     project: readProjectCache(raw.project),
     // The setup script's SKF_WORK_GATE and SKF_DD_PROJECT (null: neither set, the release default applies).
@@ -656,6 +659,7 @@ async function runInstall() {
     decl.project = project?.skills ?? [];
     const plan = await planInstall(decl, previous, log, needs);
     const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
+    const mcpHide = syncMcpHide(readMcpHide(process.env, log), previous?.mcpHide ?? [], log);
     const failed = [...plan.failed, ...applied.failed];
     dropFailedRepoSkills(plan.skillSources, failed);
     const state = {
@@ -675,6 +679,7 @@ async function runInstall() {
       // Recorded only when the setup script chose: otherwise the release's default applies at each refresh.
       ...(workDeclaration() ? { work: workDeclaration() } : {}),
       projectRules: Boolean(decl.projectRulesFile),
+      ...(mcpHide.length > 0 ? { mcpHide } : {}),
       versions: plan.versions,
       failed,
       files: applied.files
@@ -946,6 +951,59 @@ function syncHook(event, isOursHook, entry, label, why, log) {
     log(off ? `${label} removed from ${file}${why ? ` (${why})` : ''}` : `${label} -> ${file}`);
   } catch (error) {
     log(`FAILED ${label}: ${error.code || error.message}`);
+  }
+}
+
+// SKF_MCP_HIDE (docs/CONNECTORS.md): account connectors this Project's threads never load, as deny entries.
+const MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The SKF_MCP_HIDE names, each a plain MCP server name; any other entry is logged and skipped. */
+function readMcpHide(env, log) {
+  const names = [];
+  for (const name of (env.SKF_MCP_HIDE || '').split(/[\s,]+/).filter(Boolean)) {
+    if (!MCP_SERVER_NAME.test(name)) log(`SKF_MCP_HIDE: skipped ${JSON.stringify(name.slice(0, 80))}, not an MCP server name`);
+    else if (!names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+/**
+ * Writes permissions.deny "mcp__<Name>" in ~/.claude/settings.json for each name, and removes the entries an earlier
+ * install owned whose name is no longer listed, keeping every other key and every entry it did not write. Returns the
+ * names whose entries it now owns (an entry already there by hand stays the owner's). Never throws: on a settings
+ * file it cannot edit safely it logs and returns the earlier names, so a later install can still remove them.
+ */
+function syncMcpHide(names, owned, log) {
+  const file = path.join(claudeDir(), 'settings.json');
+  if (names.length === 0 && owned.length === 0) return [];
+  try {
+    if (isLink(claudeDir()) || isLink(file)) throw new Error(`${file} is a symlink`);
+    const exists = fs.existsSync(file);
+    const current = exists && lstatOf(file)?.size !== 0 ? readJsonFile(file) : {};
+    const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (!isObject(current) || (current.permissions !== undefined && !isObject(current.permissions))
+      || (current.permissions?.deny !== undefined && !Array.isArray(current.permissions.deny))) {
+      throw new Error(`${file} is not a settings object this can edit`);
+    }
+    const rule = (name) => `mcp__${name}`;
+    const before = current.permissions?.deny ?? [];
+    const nowOwned = names.filter((name) => owned.includes(name) || !before.includes(rule(name)));
+    const drop = new Set(owned.filter((name) => !names.includes(name)).map(rule));
+    const deny = before.filter((entry) => !drop.has(entry));
+    for (const name of nowOwned) if (!deny.includes(rule(name))) deny.push(rule(name));
+    const permissions = { ...current.permissions, deny };
+    // A list or object left empty only because our entries came out goes too; one the user wrote stays.
+    if (deny.length === 0 && (current.permissions?.deny === undefined || drop.size > 0)) delete permissions.deny;
+    const next = { ...current, permissions };
+    if (Object.keys(permissions).length === 0 && (current.permissions === undefined || drop.size > 0)) delete next.permissions;
+    if (JSON.stringify(next) !== JSON.stringify(current)) {
+      writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`, exists ? fs.statSync(file).mode & 0o777 : undefined);
+      log(`hidden MCP servers: ${names.join(', ') || 'none'} -> ${file}`);
+    }
+    return nowOwned;
+  } catch (error) {
+    log(`FAILED hiding MCP servers: ${error.code || error.message}`);
+    return owned;
   }
 }
 
@@ -1994,7 +2052,8 @@ const CONNECTORS_PROMPT = 'From this session\'s own lists of MCP servers and ski
   + 'listed in this session that this Project has no use for (not the skills Skill Forge installed). Judge "no use" from the Project instructions, the repos\' '
   + 'stacks and the work the Project\'s threads do. Give each unused server or skill a rough per-session cost: the characters its skill description, tool names '
   + 'and server instructions add to every session, divided by 4, as "about N tokens". For each, recommend removing it from the account or, where some projects '
-  + 'need it, declaring it per project in skill-forge.json instead (a skill not yet in the Skill Forge registry would first need importing). Name each once. Say these '
+  + 'need it, declaring it per project in skill-forge.json instead (a skill not yet in the Skill Forge registry would first need importing); for a server other '
+  + 'Projects need, hiding it from this Project only with SKF_MCP_HIDE=<Name> in its setup script (docs/CONNECTORS.md). Name each once. Say these '
   + 'are account settings only the owner can change (claude.ai connector, plugin and skill settings) and that switching one off affects all their chats. Do not try to fix them.';
 
 // D-skill-suggest's fix: what the thread's agent does with the listed skills.

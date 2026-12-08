@@ -484,6 +484,11 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
   edits, commits, pushes, tags and PR create or merge without one; interactive sessions only, and any hook error lets
   the call through. `skf-cloud.mjs work --status` shows it, `work --waive "<reason>"` lifts it for one session. See
   [docs/THREAD-WORK-GATE.md](docs/THREAD-WORK-GATE.md).
+- `SKF_MCP_HIDE=Vercel,Gmail,...` (off by default) hides those account connectors (MCP servers, named as in
+  their `mcp__<Name>__` tool names) from this environment's threads: install writes `mcp__<Name>` entries into
+  `permissions.deny` in `~/.claude/settings.json`, removes the ones it wrote when a name is dropped, and leaves every
+  other setting alone. It keeps a Project's tool list small; it is not a security boundary. See
+  [docs/CONNECTORS.md](docs/CONNECTORS.md).
 - `SKF_CLOUD_URL` and `SKF_CLOUD_TOKEN` (an ingest token, pasted into the environment's settings by a
   person, never through an agent) send the thread's usage records and the install state to SKF Cloud:
   `Stop` and `SessionEnd` hooks start a detached push from the transcript; interactive sessions only.

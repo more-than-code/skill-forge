@@ -482,3 +482,8 @@ in Skill Forge.
    `project:` on its skills line, propose the card that drops them from `SKF_SKILLS`. A Project
    skill a repo declares (such as `study-notes` from an older bootstrap) moves the same way, by a
    PR that removes it from `skill-forge.json`, only on the owner's word.
+6. **A skill that needs a Project-instructions line.** Some Project skills only act when the
+   Project instructions say so (`tutored-harness`: its "Capture line" section). After opting such
+   a skill in, draft that line from the skill's own text, filled in for this Project, and give it
+   to the owner to paste (the steward never edits Project instructions). Opting out: name the
+   line to delete. If the skill has a setup step of its own (the Tutored chat feed), offer it once.

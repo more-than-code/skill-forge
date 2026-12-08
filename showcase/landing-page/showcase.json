@@ -40,7 +40,7 @@
   "workflow": [
     "Gather assets, the owner's strategy and the facts from the product's current branch.",
     "Start a claims ledger: every claim with the file, test or doc that proves it.",
-    "Rank the visitor's paths with the owner, post a short spec that orders and weights sections by that rank, then build in rounds with a preview each.",
+    "Rank the visitor's paths with the owner and keep that rank as a section table in the site repo, which an order test checks; post a short spec from it, then build in rounds with a preview each.",
     "Gate unreleased wording behind a build flag and let guard tests fail the build."
   ],
   "inAction": [

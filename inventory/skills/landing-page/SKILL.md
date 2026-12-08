@@ -7,7 +7,9 @@ description: >
   them. Covers inputs, ordering and weighting sections by the visitor's priorities, the
   claims ledger, actions and icons, colour and contrast, gated wording, guides for people
   and their AI agents (llms.txt, connect over MCP), Updated and Added dates from source
-  history, a separate site repo with previews, and visual checks before hand-off.
+  history, a separate site repo with previews, plain section headings, a section ranking
+  table kept in the site repo and checked by an order test, and visual checks before
+  hand-off.
   Activate when building, redesigning or reviewing a landing or marketing page, or its
   comparison table.
 ---
@@ -29,9 +31,14 @@ tools vary per product; the doctrine and the checks below do not.
 4. **Order and weight by priority, not a template.** A stock section order turns the
    page into a list of equal-weight sections and buries what matters. Instead:
    - Rank the visitor's main paths (for example: try it, use it with your AI agent, see
-     how it works, compare) with the owner, and write the ranking in the spec.
+     how it works, compare) with the owner, and keep the ranking in the site repo as the
+     section ranking table (below). The page, its order test and every review follow
+     that table.
    - Order sections by meaning: introduce the product (value, overview or architecture)
      before deeper sections that build on it, such as an agent guide.
+   - Inside the overview, the picture of how it works (who talks to what: a flow or
+     architecture diagram) comes right under the hero. Cards that explain its parts, or
+     why it is safe, follow that picture; they never sit between the hero and it.
    - Key entry points sit at the top and link down: the top-ranked path gets a header
      link and a secondary button beside the primary action in the hero, which jumps to
      its section in its logical place. Do not move the section up to make it visible.
@@ -40,6 +47,22 @@ tools vary per product; the doctrine and the checks below do not.
    - Safety and limits (what the product, or the agent using it, can and cannot do)
      come before the feature list.
    - No sidebar on a landing page; header anchors are enough.
+
+   **Section ranking table.** Each site repo keeps one short table in its site doc (the
+   README or a doc it links to), one row per section of the landing page, in page order:
+
+   | Section id | Question it answers | Rank | Weight |
+   |---|---|---|---|
+   | `how-it-works` | What talks to what when I use it? | 1 | highlight |
+   | `safety` | What can it and its agent not do? | 2 | plain |
+
+   The id is the section's anchor on the page; rank is the visitor-path rank (1 is the
+   most important); weight is how it is shown (for example highlight, plain, expander).
+   The section order test reads this table and fails when the built page's sections, by
+   id, are not in the table's order, or when a section is on the page but not in the
+   table, or the reverse. A change to the page's sections changes the table in the same
+   PR, with the owner's OK for a new rank; a review of any page change checks the page
+   against the table.
 
    A common starting point, to reorder by the ranking: value, see it in action, use
    cases, components, comparison (compact, full table behind an expander), call to
@@ -68,6 +91,15 @@ tools vary per product; the doctrine and the checks below do not.
      its licence.
 9. **No untrue legal claims.** No trademark, certification or compliance line without
    the registration or audit behind it.
+10. **Plain headings.** A section title says, in plain words, what the section answers
+    (the question in its ranking-table row), so a reader who scans only the titles knows
+    what each section is for:
+    - No idioms, slogans or wordplay ("Hand AI the work, not the keys"): a reader whose
+      first language is not English, or a translation tool, must read it literally.
+    - No title repeats the hero headline or another section's title, in words or in
+      meaning.
+    - Prefer the product's own nouns and verbs ("How Deploybot runs a deploy") to
+      abstractions; the hero may carry the value line, the sections carry the facts.
 
 Where the `role-product-design` skill is also loaded, its rules on claims, privacy in
 visuals and audits apply too. The two agree on release gating: a claim about a feature
@@ -128,8 +160,8 @@ publish, previews included.
 
 ## 3. Post a short spec, then build
 
-Before building, post a short spec for the owner: the value statement, the section list
-with the visual planned for each, the comparison rows, the palette, and the open
+Before building, post a short spec for the owner: the value statement, the section
+ranking table (doctrine 4) with the title and the visual planned for each section, the comparison rows, the palette, and the open
 questions. Wait for the owner's answers to the open questions before building. Then
 build in short rounds: one preview link per round, the owner's feedback,
 the next round.
@@ -211,6 +243,8 @@ Show visitors how fresh the site and its contents are:
 
 - Claims that depend on unreleased features sit behind a build flag, off by default.
   The flag is turned on only in the release that ships the feature.
+- The section order test (doctrine 4) fails the build when the page's sections differ
+  from the section ranking table, in order or in membership.
 - Guard tests fail the build when: gated wording appears with its flag off; a real
   customer, project, person or infrastructure name appears; a third-party URL appears
   that is not on an allowlist; client JavaScript appears where none is allowed; a legal
@@ -281,6 +315,11 @@ same settings under other names.
 - Check that each element's position and weight match its importance in the ranking
   (doctrine 4): is the top path reachable from the first screen, and does nothing minor
   look as prominent as it?
+- Check the page against the section ranking table: same sections in the same order,
+  each shown at its weight; the how-it-works picture right under the hero, with the
+  explaining cards after it.
+- Read the section titles alone, in order (doctrine 10): each says what its section
+  answers, in plain literal words, and none repeats the hero or another title.
 - Check the copy against the released product, not the branch you are building on.
 - Remove CSS and components a restructure leaves unused.
 
@@ -295,6 +334,11 @@ review.
 
 - [ ] Value first; visitor paths ranked; position and weight match each element's
       importance (doctrine 4); safety and limits before features; each point has a visual
+- [ ] Section ranking table in the site repo's doc (id, question, rank, weight); the
+      order test follows it; page changes update it in the same PR
+- [ ] How-it-works picture right under the hero; explaining cards after it
+- [ ] Section titles plain and literal, each answering its table row's question; no
+      idioms or slogans; none repeats the hero or another title
 - [ ] Claims ledger complete; outcome claims have a dated owner source; planned items
       left out or owner-approved
 - [ ] Siblings used for principles only, viewed live or from the remote

@@ -147,16 +147,16 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.20.0",
+      "version": "0.21.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-5DdSqQN5inMDGuLNIu4yurv2XuOkzxHzpL8S07hrJwI=",
+      "integrity": "sha256-EvFHEx9KsWJwPTgb8p6N12WqysrLLYFWOOpcDnsiRa0=",
       "files": {
         "bootstrap.md": "sha256-VpX0aQSmdxxOb6kNdk2347CGv9ewv6qKu+jqoaPMRy8=",
         "diagnose.md": "sha256-oSggPmtIPV9dCtksPTY4lGVylWo36zzf1c/P03YvxLA=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
-        "SKILL.md": "sha256-k6RPugIUqUzRloRnYrQHAMWYLUQ7S57zYfU7tnB1gUI="
+        "SKILL.md": "sha256-BjkjNEOsdzsCNJbWoDjXYIDf4XiMKaKjXtDpaY30+v0="
       }
     },
     "inventory/skills/code-quality": {
@@ -946,13 +946,13 @@
     },
     "inventory/skills/study-notes": {
       "name": "study-notes",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-5vIcpv4kE6A7dfXSTsp5uMY3xza2J20iLaWDSIxELE0=",
+      "integrity": "sha256-pKJivQiNSZODZmx96Fbc/wogS6hMOSvWOgQwcgBzuQM=",
       "files": {
-        "SKILL.md": "sha256-+xEUglnHBpHRq73mqlXTTtVIb3dNz8SzrNaQdC6qgNg="
+        "SKILL.md": "sha256-iqsLCVw568TnLxPJmaz8VTKD0QJ53ABRX9cMnzd82XE="
       }
     },
     "inventory/skills/supabase-postgres": {
@@ -975,6 +975,18 @@
       "integrity": "sha256-ttm+uOQxKSfznAiLdZ9IKUi0CdTuXVheC2fmc3sFvks=",
       "files": {
         "SKILL.md": "sha256-5EQq1VxIMOIKAJjTVMwsw4yuGaemzno6RWAiA1tfp7U="
+      }
+    },
+    "inventory/skills/tutored-harness": {
+      "name": "tutored-harness",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-XE2ETU7yp1cKyh9p+Pf1lilv7naOAJO2wvkVd+CEfWw=",
+      "files": {
+        "feed.md": "sha256-r8MmnZRaOqcfzotIBM7Nuce7ILlbmZBenZl0CPQMgH0=",
+        "SKILL.md": "sha256-zdgo81FK+Z3ye799mrws6ctIr2msPK9fOks8OJPintE="
       }
     },
     "inventory/skills/ui-design-tokens": {

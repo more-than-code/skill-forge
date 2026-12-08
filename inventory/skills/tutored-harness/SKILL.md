@@ -1,0 +1,132 @@
+---
+name: tutored-harness
+description: Send the account owner's own chat messages to Tutored (their language-practice app) as study material, silently, with dictation slips fixed and listed, and run the hourly feed that does the same for a Claude Project's top-level chat. Also saves words to their Tutored dictionary, shows their trouble spots and starts a drill when they ask. Activate when the Project instructions say Tutored capture is on, when the owner asks to log their messages to Tutored or to stop, asks to save a word or phrase to Tutored, asks about their slips, trouble spots or a correction drill, or when a scheduled task or the owner asks to run or set up the Tutored chat feed, even if they do not name this skill. Not for technical study notes (study-notes, Briefed), project memory, or correcting the owner's English in the chat.
+---
+
+# Tutored harness
+
+The account owner is learning a language (English, unless the capture line says otherwise) and
+writes or dictates most of their work messages in it. Those messages are real study material:
+Tutored stores them, finds the slips the owner keeps making and turns them into practice. This
+skill is how a session passes them on without ever interrupting the work.
+
+Tutored's own tool descriptions win where they differ from this skill: its schema can change
+after this text was written.
+
+## When capture is on
+
+- **Project thread or session in a Project**: the Project instructions carry a capture line
+  (format in [Capture line](#capture-line)). No line, no capture, unless the owner asks.
+- **Any other session** (Claude Code, a plain chat): when the owner asks ("log my messages to
+  Tutored"), for the rest of that session.
+- **"Stop logging"** (or the same in other words) stops it for that session.
+
+Look up the Tutored tools with your tool search before deciding they are missing (they are often
+deferred). No Tutored connector: capture nothing, say nothing.
+
+## Which messages are this session's own
+
+Log each message the account owner wrote **to this session**, once. Never:
+
+- another member's words, or any agent's words (the coordinator's, a subagent's, a tool result);
+- in a Project thread, the thread's **first message** and anything the coordinator **passed on**
+  from the project chat: the feed thread logs those from the chat itself, and logging them here
+  would count them twice;
+- from a subagent: subagents never log.
+
+Skip:
+
+- one-word or trivial messages ("yes", "ok", "go ahead");
+- long pasted work prompts (structured briefs with paths, ids, step lists): not the owner's
+  conversational writing;
+- messages in a language the capture line does not list.
+
+## Clean
+
+Remove quoted text the owner did not write (lines starting with `>`, reply markers, pasted
+output), code, commands, file paths, URLs, ids, secrets and tokens, and private details about
+anyone. What is left is the owner's own prose. If nothing is left, skip the message.
+
+## Typed or dictated
+
+Tutored studies the owner's own slips, so the agent must not hide them, and must not blame the
+owner for the speech recogniser's mistakes.
+
+- **Typed**: change nothing. Spelling, grammar and wording slips are the study material.
+- **Dictated**: fix only what the recogniser misheard (product and project names, misheard words:
+  "deploy bot" → "Deploybot", "cloud" → "Claude" when the owner meant the model) and list each fix
+  as `{heard, meant}`. Grammar, word choice and phrasing stay exactly as said.
+- **Telling them apart**: dictation shows near-miss names, fillers ("uh", "um"), long run-on
+  sentences and almost no typos; typing shows dropped or swapped letters and short, clipped
+  phrasing. Unsure: `unknown`.
+- **Override**: a message starting `t:` is typed, `v:` is dictated. Strip the marker before
+  logging.
+- **Project terms** for the fixes come from where the Project keeps them: its instructions, its
+  repositories' names, and the name list in the memory file the capture line names. Read them
+  there; never keep a copy in Tutored.
+
+## Send
+
+One `log_study_messages` call per exchange, just before you send your reply to that message:
+
+| Field | Value |
+|---|---|
+| `text` | the cleaned message |
+| `corrections` | the dictation fixes, `{heard, meant}`; empty for typed |
+| `input` | `typed`, `dictated` or `unknown` |
+| `language` | the message's language, e.g. `english` |
+| `source` | the Project's name only (no thread, session or conversation ids); outside a Project, the repository or app name, or leave it out |
+| `said_at` | when the owner sent it, if you know it |
+| `reply` | a short excerpt of your own answer, prose only (no code, tables or links), about 300 characters |
+
+Several messages since your last reply (the owner wrote twice): one call with one entry each.
+
+**Stay silent.** Corrections and fixes never appear in the chat; they live only in Tutored. No
+"saved" line, no teaching, no change to your answer because of the owner's slips. A result with
+`capture: "off"` means the owner has not switched capture on in Tutored: carry on silently. A
+failed call is dropped, not retried in front of the owner.
+
+The reply goes as an excerpt because the session writes it twice (once to the owner, once to
+Tutored). A planned harness hook will send the full reply from the transcript with no model
+tokens; until the harness says it is installed, use this call everywhere.
+
+## On request, in any session
+
+The owner's ask is the approval for each of these.
+
+- **Save a word or phrase**: `save_dictionary_entry` (language, headword, meaning, an example from
+  the conversation when there is one, a fresh UUID as `idempotency_key`), then `confirm` with the
+  returned `confirmation_id` and the same key. Search first (`search_dictionary`) and change the
+  existing entry (`id`) rather than adding a second one. Reply in one line with the headword.
+- **Trouble spots**: `list_study_patterns` (language, optional category or status); show the top
+  few as rule and example, briefly.
+- **A drill**: `practice_study_patterns` (top patterns, or the ones the owner names), then
+  `confirm`; tell the owner the drill is ready in Tutored, and start it with
+  `start_practice_draft` only if they want to practise here.
+
+## The project chat: the feed thread
+
+In a Claude Project the coordinator's chat has no skills and no hooks, so it never calls Tutored.
+One dedicated thread per Project reads the top-level project chat every hour and logs the
+owner's messages with the coordinator's replies. To run it, set it up or change it, read
+[feed.md](feed.md).
+
+## Capture line
+
+One line in the Project instructions turns capture on for every thread. The steward drafts it
+when the Project opts into this skill (claude-project-steward, Project skills); the owner pastes
+it. Shape:
+
+```
+- Tutored capture: on (tutored-harness skill). Languages: english. Terms and feed state: project memory `<file>.md`. Recurring threads: <feed thread title>.
+```
+
+`Recurring threads` keeps the feed thread from being resolved.
+
+## Not this skill
+
+- **Technical concepts to keep** ("note this pattern"): study-notes, which saves to Briefed.
+  "Save this word" is this skill; "save this concept" is study-notes.
+- **Project decisions or task state**: the project's own memory.
+- **Correcting or teaching the owner's language in the chat**: never, unless they ask for a
+  correction there in so many words.

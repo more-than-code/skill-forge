@@ -1,6 +1,6 @@
 ---
 name: study-notes
-description: Save a technical concept the user wants to keep as a short, self-contained study note in their Briefed Library folder "study-notes", through the Briefed MCP connector, so their notes live in one place whichever Project or session they come from. Activate when the user asks to note, save, write down or remember a technical concept, pattern, term or lesson ("put that in my study notes", "take a note of this", "save this so I can study it later", "add it to my notes"), even when they do not name Briefed. Not for project decisions or working memory (the project's own memory), repo docs, or polished pages to share (artifacts or docs).
+description: Save a technical concept the user wants to keep as a short, self-contained study note in their Briefed Library folder "study-notes", through the Briefed MCP connector, so their notes live in one place whichever Project or session they come from. Activate when the user asks to note, save, write down or remember a technical concept, pattern, term or lesson ("put that in my study notes", "take a note of this", "save this so I can study it later", "add it to my notes"), even when they do not name Briefed. Not for project decisions or working memory (the project's own memory), repo docs, polished pages to share (artifacts or docs), or words and phrases for language practice (tutored-harness, Tutored).
 ---
 
 # Study notes

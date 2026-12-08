@@ -14,7 +14,7 @@ A Claude Project thread loads, at start and only at start:
 | `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), this steward (installed by default) and any `SKF_SKILLS` extras | Steward proposes it with `update_environment` (owner approves the card); repos declare skills by PR |
 | Project skills: the SKF Cloud project's list (Console Project page), read at every thread start; without SKF Cloud, `SKF_SKILLS` | Skills about the Project or its owner, whatever repo the task is in (§8) | Owner in the Console, or the steward on the owner's ask (§8) |
 | Each repo's `CLAUDE.md` (= `@AGENTS.md`) on its **default branch** | That repo's facts and its own gates | Threads, by PR |
-| Account connectors, plugins, claude.ai skills | Tools | Owner, in claude.ai |
+| Account connectors, plugins, claude.ai skills | Tools; a connector one Project never uses is hidden there with `SKF_MCP_HIDE` | Owner, in claude.ai; `SKF_MCP_HIDE` by the steward's `update_environment` card |
 | Project memory (memory tools; the index loads at start, about 16 KB sure to load) | The owner's preferences, facts found by test, terms, pointers; an index of pointers only ([memory.md](memory.md)) | Sessions write; the steward trims on the owner's yes |
 
 Every line belongs in exactly one layer. Facts behind this table (tested 2026-11-24/25):
@@ -103,8 +103,9 @@ Three layers are not on disk. Write what you received at start into a file and c
 3. Your own tool and skill lists: count tools per connector, and list connectors and account
    or plugin skills this Project's work never uses, each with a rough per-session cost in tokens
    (doctor's `D-connectors-unchecked` note). Report them to the owner as account choices
-   (switching one off affects all their chats), or as skills to declare per project in
-   `skill-forge.json` instead.
+   (switching one off affects all their chats), as skills to declare per project in
+   `skill-forge.json` instead, or, for a connector other Projects use, as a name to add to
+   this Project's `SKF_MCP_HIDE`.
 
 Then read [diagnose.md](diagnose.md) in this skill and work its checklist on doctor's report
 (`doctor --context <file> --json`, with `$DOCTOR` from above). It judges what doctor cannot:
@@ -195,6 +196,7 @@ export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
 export SKF_SKILLS="<process skills not every repo declares>"   # drop this line when empty
 export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
 export SKF_WORK_GATE=warn SKF_DD_PROJECT=<prj_... id>   # drop when the Project does not use Defect Drainer
+export SKF_MCP_HIDE=<Name,...>   # account connectors this Project never uses; drop when empty
 curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
   && node /tmp/skf-cloud.mjs install || SKF_FAILED=1
 # <<< skill-forge <<<
@@ -238,6 +240,12 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
   the `prj_...` id of the DD project the Project instructions and `AGENTS.md` name. Start at
   `warn`; move to `block` only on the owner's word, after a week of `warn` with every warning
   explained. Without `SKF_DD_PROJECT` the gate stays off.
+- `SKF_MCP_HIDE`: account connectors (MCP servers, named as in their `mcp__<Name>__` tools)
+  this Project's threads never use but other Projects do, such as `Vercel,Gmail`. Install writes
+  a `mcp__<Name>` deny entry for each into `~/.claude/settings.json` and removes it when the name
+  is dropped (`docs/CONNECTORS.md` in Skill Forge). Add a name only on the owner's word, after
+  the check in diagnose step 3 found it unused. It trims the tool list; it is not a security
+  boundary. A connector no Project uses is better switched off in claude.ai.
 - Drop the project-rules lines when there is nothing to put there.
 
 **Topic line:** one or two sentences: what the Project is and which repo owns what.

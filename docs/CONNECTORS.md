@@ -1,6 +1,6 @@
 # Hiding account connectors per Project (spec)
 
-Status: proposed, waiting for Joe's approval (DD `1bae`). Tier 3: it adds an optional
+Status: approved by Joe 2026-12-08 ("Approve and build"), built in PR #129 (DD `1bae`). Tier 3: it adds an optional
 declaration variable to `bin/skf-cloud.mjs` and an optional `state.json` field. Trimmed on
 2026-12-08 from the parked spec in PR #50 to the hide part only.
 
@@ -47,15 +47,16 @@ fails over it).
   every other key and every deny entry it did not write;
 - removes an entry it wrote earlier (listed in the previous `state.json` `mcpHide`) when that
   name is no longer listed;
-- records the names as `mcpHide` in `state.json`. A `state.json` without it reads as an empty
-  list.
+- records the names whose entries it owns as `mcpHide` in `state.json`. A name whose entry the
+  owner had already written by hand is not recorded, so dropping it never removes the owner's
+  entry. A `state.json` without the field reads as an empty list.
 
 `install --refresh` does not touch the deny entries and keeps `mcpHide` in the state it writes.
 
 ### Steward
 
-`claude-project-steward` names the variable in its setup-script section (one line, like
-`SKF_WORK_GATE`), and in a gap report offers it for connected servers the Project never uses.
+`claude-project-steward` (0.22.0) names the variable in its setup-script section (one line, like
+`SKF_WORK_GATE`), and its connector check offers it for connected servers the Project never uses.
 The change to a Project's setup script goes to the owner as an `update_environment` approval
 card, as every setup-script change does.
 

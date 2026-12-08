@@ -1735,6 +1735,57 @@ test('doctor: a settings file holding only the ensure hook is not reported; a ho
   assert.match(pins[0].fix, /ensure --write-hook/);
 });
 
+// --- SKF_MCP_HIDE (docs/CONNECTORS.md) ---
+
+test('SKF_MCP_HIDE writes owned deny entries, keeps other settings and hand-written entries, and removes a dropped name', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const settingsFile = path.join(homeDir, '.claude/settings.json');
+  const settings = async () => JSON.parse(await read(settingsFile));
+  const state = async () => JSON.parse(await read(path.join(homeDir, '.claude/skill-forge/state.json')));
+
+  // Without the variable nothing is written and nothing is recorded.
+  await install(mirror, homeDir, DECL);
+  assert.equal(await exists(settingsFile), false);
+  assert.equal((await state()).mcpHide, undefined);
+
+  await fs.writeFile(settingsFile, JSON.stringify({ model: 'x', permissions: { allow: ['Bash(ls)'], deny: ['mcp__Gmail', 'Bash(rm)'] } }));
+  const log = await install(mirror, homeDir, { ...DECL, SKF_MCP_HIDE: 'Vercel, Gmail Google_Calendar,Vercel,mcp__*,a/b' });
+  assert.match(log, /SKF_MCP_HIDE: skipped "mcp__\*", not an MCP server name/);
+  assert.match(log, /SKF_MCP_HIDE: skipped "a\/b"/);
+  assert.deepEqual(await settings(), { model: 'x', permissions: { allow: ['Bash(ls)'], deny: ['mcp__Gmail', 'Bash(rm)', 'mcp__Vercel', 'mcp__Google_Calendar'] } });
+  assert.deepEqual((await state()).mcpHide, ['Vercel', 'Google_Calendar'], 'the hand-written Gmail entry stays the owner\'s');
+
+  const before = await read(settingsFile);
+  await install(mirror, homeDir, { ...DECL, SKF_MCP_HIDE: 'Vercel,Gmail,Google_Calendar' });
+  assert.equal(await read(settingsFile), before, 'a second install changes nothing');
+
+  await install(mirror, homeDir, { ...DECL, SKF_MCP_HIDE: 'Vercel' });
+  assert.deepEqual((await settings()).permissions.deny, ['mcp__Gmail', 'Bash(rm)', 'mcp__Vercel']);
+  assert.deepEqual((await state()).mcpHide, ['Vercel']);
+
+  await install(mirror, homeDir, DECL);
+  assert.deepEqual(await settings(), { model: 'x', permissions: { allow: ['Bash(ls)'], deny: ['mcp__Gmail', 'Bash(rm)'] } });
+  assert.equal((await state()).mcpHide, undefined);
+});
+
+test('SKF_MCP_HIDE on a fresh home creates the entries and takes out only what it added', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-cloud-home-');
+  const settingsFile = path.join(homeDir, '.claude/settings.json');
+  await install(mirror, homeDir, { ...DECL, SKF_MCP_HIDE: 'Vercel' });
+  assert.deepEqual(JSON.parse(await read(settingsFile)), { permissions: { deny: ['mcp__Vercel'] } });
+  await install(mirror, homeDir, DECL);
+  assert.deepEqual(JSON.parse(await read(settingsFile)), {});
+
+  // A settings file it cannot edit is left alone; the names stay recorded so a later install can still remove them.
+  await install(mirror, homeDir, { ...DECL, SKF_MCP_HIDE: 'Vercel' });
+  await fs.writeFile(settingsFile, JSON.stringify({ permissions: { deny: 'mcp__Vercel' } }));
+  assert.match(await install(mirror, homeDir, DECL), /FAILED hiding MCP servers: .* is not a settings object this can edit/);
+  assert.equal(await read(settingsFile), JSON.stringify({ permissions: { deny: 'mcp__Vercel' } }));
+  assert.deepEqual(JSON.parse(await read(path.join(homeDir, '.claude/skill-forge/state.json'))).mcpHide, ['Vercel']);
+});
+
 // --- install --refresh and its thread-start hook (docs/THREAD-REFRESH.md) ---
 
 /**
@@ -1779,7 +1830,7 @@ test('install --refresh updates untouched files to main, keeps edited packages w
   const homeDir = await tempDir('skf-cloud-home-');
   const rulesFile = path.join(homeDir, 'project-rules.md');
   await fs.writeFile(rulesFile, '# Project rules\n');
-  await install(mirror, homeDir, { ...DECL, SKF_PROJECT_RULES_FILE: rulesFile });
+  await install(mirror, homeDir, { ...DECL, SKF_PROJECT_RULES_FILE: rulesFile, SKF_MCP_HIDE: 'Vercel' });
   await fs.rm(rulesFile); // gone by thread start, like the setup script's environment
   const claude = path.join(homeDir, '.claude');
   await fs.appendFile(path.join(claude, 'skills/alpha/EXAMPLES.md'), 'my note\n');
@@ -1809,6 +1860,8 @@ test('install --refresh updates untouched files to main, keeps edited packages w
   assert.equal(state.versions['agents:claude-code'], '0.2.0', 'an edited subagent keeps its set at the recorded version');
   assert.equal(await read(path.join(claude, 'agents/validator.md')), `${VALIDATOR}Validate two.\n`, 'its untouched sibling is updated');
   assert.equal(state.projectRules, true);
+  assert.deepEqual(state.mcpHide, ['Vercel'], 'refresh keeps the hidden servers');
+  assert.deepEqual(JSON.parse(await read(path.join(claude, 'settings.json'))).permissions.deny, ['mcp__Vercel'], 'and leaves their entries');
   assert.ok(path.join(claude, 'rules/project.md') in state.files);
   assert.deepEqual({ ...state.refresh, at: undefined }, { at: undefined, from: REF, to: main.next, result: 'updated', kept: ['alpha (EXAMPLES.md)', 'agents/reviewer.md'] });
   assert.match(await read(path.join(claude, 'skill-forge/skf-cloud.mjs')), /\/\/ main's copy\n$/, 'the doctor copy is main\'s script');

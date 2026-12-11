@@ -1,136 +1,122 @@
 {
-  "value": "A project leaves an old machine with nothing lost: unpushed work, docs and decisions reach the repos and the Project first, secrets never move, and nothing is deleted until a cloud session has seen it all arrive and the owner says yes to the exact list.",
+  "value": "For anyone handing back a laptop or moving a project off one. It finds the work that isn't in Git yet, moves what matters to your repos and Project, and only then removes the project from the machine.",
+  "highlights": [
+    {
+      "title": "Nothing worth keeping is lost",
+      "line": "Unpushed work, docs and decisions reach your repos and Project before anything is deleted."
+    },
+    {
+      "title": "Secrets never leave the machine",
+      "line": "A secrets scan runs before every push and copy. Keys and .env files are never copied anywhere."
+    },
+    {
+      "title": "Nothing is deleted without your yes",
+      "line": "It looks first without changing anything, then deletes only the exact list you approve."
+    }
+  ],
   "model": {
-    "title": "Every item on the machine gets one destination, and secrets get none",
+    "title": "Every item gets one destination. Secrets get none.",
     "layers": [
       {
-        "name": "Unpushed commits, stashes, edits",
-        "holds": "a rescue/ branch on the repo's own remote",
-        "owner": "Pushed after the owner's yes"
+        "name": "Unpushed work",
+        "holds": "a rescue/ branch on its own repo",
+        "owner": "You, after a yes"
       },
       {
-        "name": "Docs, specs, plans, assets",
-        "holds": "the repo's docs/ or assets/, by PR",
-        "owner": "Thread, by PR"
+        "name": "Docs and assets",
+        "holds": "the repo, by pull request",
+        "owner": "You, when you merge"
       },
       {
-        "name": "Decisions and preferences",
-        "holds": "Project memory or the repo's decision log",
-        "owner": "Proposed with their source"
+        "name": "Decisions",
+        "holds": "Project memory or the decision log",
+        "owner": "You, in the plan"
       },
       {
-        "name": "Local rules, skills and hooks",
-        "holds": "Project setup, drafted by claude-project-steward",
-        "owner": "Owner pastes"
+        "name": "Local rules and skills",
+        "holds": "Project setup",
+        "owner": "You, pasting the draft"
       },
       {
-        "name": "Secrets and database dumps",
-        "holds": "nowhere: never to a repo, file or memory",
-        "owner": "Owner confirms stored elsewhere",
+        "name": "Secrets and data dumps",
+        "holds": "nowhere: never copied",
+        "owner": "Nobody: your store has them",
         "accent": true
       },
       {
-        "name": "Caches, build output, archives",
-        "holds": "nothing: regenerable, deleted at the end",
-        "owner": "Deleted from the exact list"
+        "name": "Caches and build output",
+        "holds": "deleted at the end",
+        "owner": "Nobody: regenerable"
       }
     ],
-    "caption": "From the harvest plan's destination table. Lines the table answers take its default without a question."
+    "caption": "Each line of the plan takes this default without a question, and you can change any line. A secret your secrets store lacks is listed for you to save first."
   },
   "operation": {
-    "title": "It audits read-only, moves only confirmed lines, and deletes last",
+    "title": "It looks first, moves only what you approve, and deletes last",
     "reads": [
       {
-        "name": "Each clone",
+        "name": "Clones",
         "lines": [
-          "unpushed commits, stashes,",
-          "edits, checked with ls-remote"
+          "unpushed commits and edits"
         ]
       },
       {
-        "name": "Claude session data",
+        "name": "Claude sessions",
         "lines": [
-          "~/.claude/projects, app",
-          "sessions, scheduled tasks"
+          "notes, memory, tasks"
         ]
       },
       {
-        "name": "Files outside repos",
+        "name": "Everything else",
         "lines": [
-          "umbrella docs, copies,",
-          "links, running servers"
+          "local files, backups, copies"
         ]
       }
     ],
     "steps": [
       {
-        "name": "Audit, read-only",
-        "lines": [
-          "changes no file, ref or",
-          "process"
-        ]
+        "name": "Audit, read-only"
       },
       {
-        "name": "Harvest plan",
-        "lines": [
-          "defaults apply; one yes for",
-          "lines leaving the machine"
-        ]
+        "name": "Plan, you say yes"
       },
       {
-        "name": "Rescue",
-        "lines": [
-          "secrets scan before every",
-          "push and every copy"
-        ]
+        "name": "Rescue, after a scan"
       },
       {
-        "name": "Check from the cloud",
-        "lines": [
-          "each branch, PR and file",
-          "arrived"
-        ]
+        "name": "Check from the cloud"
       },
       {
-        "name": "Delete",
-        "lines": [
-          "only the exact list the",
-          "owner said yes to"
-        ]
+        "name": "Delete your list"
       }
     ],
     "outputs": [
       {
         "name": "Repos",
         "lines": [
-          "rescue/ branches and doc",
-          "PRs, never the default branch"
+          "rescue branches, doc PRs"
         ]
       },
       {
         "name": "Project",
         "lines": [
-          "memory entries and files;",
-          "the steward drafts setup"
+          "memory and files"
         ]
       },
       {
-        "name": "Owner decides",
+        "name": "You decide",
         "lines": [
-          "secrets the store lacks,",
-          "items with no destination,",
-          "the exact delete list"
+          "secrets, the delete list"
         ]
       },
       {
         "name": "The machine",
         "lines": [
-          "the project removed and",
-          "the space freed, reported"
+          "clean, space freed"
         ]
       }
     ],
-    "caption": "Steps 1, 3 and 5 run on the machine; step 4 always runs from a cloud session of the Project."
+    "caption": "Audit, rescue and delete run on the machine; the check runs from a cloud session. Repos get branches and PRs, never a push to the default branch."
   },
   "fit": {
     "title": "It hands setup to the steward and leaves machines that stay to other skills",
@@ -171,8 +157,8 @@
   },
   "useCases": [
     {
-      "ask": "Move this project off my laptop to cloud threads.",
-      "get": "A read-only audit report, then a numbered harvest plan with a destination for every item."
+      "ask": "I'm handing this laptop back. What isn't in Git?",
+      "get": "A read-only audit of each project on it: unpushed work, local-only files and session notes, then a plan that moves what matters before anything is deleted."
     },
     {
       "ask": "Is everything in these clones pushed?",
@@ -181,18 +167,26 @@
     {
       "ask": "Keep what matters from my local Claude sessions.",
       "get": "Decisions and preferences proposed as Project memory entries, each with its source; whole transcripts are never copied."
-    },
-    {
-      "ask": "Clean the project off this machine.",
-      "get": "An exact delete list with paths and sizes, run only after your yes, and a report of the space freed."
     }
   ],
   "workflow": [
     "Agree the scope with the owner: one product and the exact folders, clones and session entries that belong to it.",
     "Audit read-only: unpushed work in every clone and worktree, files outside repos, session data and scheduled tasks.",
-    "Post the harvest plan; defaults apply, and the owner gives one yes for the lines that leave the machine.",
+    "Post the harvest plan: every item has a destination by default, and the owner gives one yes for the lines that leave the machine.",
     "Rescue the confirmed lines, scanning for secrets before every push and every copy.",
     "Check from a cloud session that everything arrived.",
     "Delete exactly the list the owner confirmed, and report the space freed."
+  ],
+  "inAction": [
+    {
+      "caption": "The first run retired Defect Drainer from the owner's Mac. Nothing was lost, including an old clone with 17 commits that had never been pushed. Summary of the owner's run report; its 14 lessons became version 0.2.0.",
+      "source": "local-to-cloud-migration 0.1.0 on the owner's Mac, 2026-11-29, driven from a Project thread through Remote Control; run report filed in Defect Drainer",
+      "excerpt": "Retired:      Defect Drainer, from the owner's Mac\nRemoved:      about 6.2 GB\nLost:         nothing\nFound late:   an old clone with 17 never-pushed commits\nTask notes:   18 open items checked, 2 still real, filed\nFed back:     14 revisions, shipped in 0.2.0"
+    },
+    {
+      "caption": "The second run retired Briefed. Four things surfaced that the audit had missed, some only after the delete, and each became a rule in version 0.3.0. Summary of the owner's run reports.",
+      "source": "local-to-cloud-migration on the owner's Mac, 2026-11-30; run reports filed in Defect Drainer, fixed in skill-forge PR #44 (version 0.3.0)",
+      "excerpt": "Cached refs said pushed: one commit and uncommitted work were not\nScheduled task:  still ran from the folder about to be deleted\nApp sessions:    25 kept listing after their history was gone\nBackup copy:     found by the owner outside the workspace\nNow in 0.3.0:    live remote check, task pause, home-folder search"
+    }
   ]
 }

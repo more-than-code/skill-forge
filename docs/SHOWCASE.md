@@ -45,9 +45,22 @@ most 200).
 | `operation` | Three columns joined by connectors: `reads` (1 to 4 boxes: what the skill reads), `steps` (2 to 5, drawn inside the skill's own box) and `outputs` (1 to 4: what it hands back, named by who acts). Boxes have a `name` (at most 22; steps 24) and `lines` (at most 32 each: reads 1 to 2, steps 0 to 2, outputs 1 to 3). Shown in place of `howItWorks` when both exist |
 | `fit.parts` | 1 to 4 neighbours drawn around the skill: `name` (at most 26), 1 to 2 `lines` (at most 30: the relation), optional `skill: true` when `name` is a registry skill (validate checks it; the Site links it) |
 | `useCases` | 2 to 6 cards: `ask` (what someone says, at most 100) and `get` (what they get back, at most 200) |
+| `highlights` | 2 to 3 points a visitor should take away at a glance: `title` (at most 40) and `line` (one sentence, at most 100). The most important things the skill guarantees, in the reader's words |
 
-The Site shows them in this order: value, model, operation (or howItWorks), fit, use cases,
-workflow, in action.
+The Site shows a skill page in layers, so a visitor learns what the skill is before the detail:
+
+1. The skill's name, its one-line summary and `value`: what it is and who it is for.
+2. `highlights`, short.
+3. The diagrams: model, then operation (or howItWorks).
+4. Workflow, use cases and in action, then how to install it.
+5. Fit (related skills), the full description and the files.
+
+### Short labels
+
+Each diagram should read at a glance on a phone and as a picture on its own. Keep box text to a
+few words: a `name` of two or three words and at most one short line; put the explanation in the
+diagram's `caption` or in `workflow`, not in the boxes. Check every diagram by screenshot at phone
+and desktop width before the change is merged.
 
 All text is in English (the Site shows no CJK characters; `validate` refuses them) and is shown as plain text: Markdown, HTML and links appear literally, so leave them out. The Site draws the diagram and swatches itself with its
 own design tokens, so a showcase holds no SVG, CSS or script. SVG text does not wrap, which is why

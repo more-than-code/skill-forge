@@ -3,8 +3,8 @@
   "registry": {
     "name": "skill-forge",
     "version": "1.4.0",
-    "commit": "069ed28e8ac6aa867cc7b62d3736b5eb25de56c5",
-    "lockIntegrity": "sha256-PYUoZh9qNBNFEF6Rcferdw7NY3/t+KVkAQ7BPvOvtdg="
+    "commit": "84177f29dd6827db219622d23a2cd704195c1407",
+    "lockIntegrity": "sha256-atnkoacXnTbxcXx4JCWqUH/vgf9/bN0HGj2i+pjgYik="
   },
   "skills": {
     "code-quality": {
@@ -43,8 +43,8 @@
       "source": "registry"
     },
     "skill-explainer": {
-      "version": "0.1.0",
-      "integrity": "sha256-IW1ekSEcP0h+tKdBDuL89jQuL6zGAKIjS/EBjEyc7og=",
+      "version": "0.2.0",
+      "integrity": "sha256-NOkw2f3wzsQcS/HaPeb0BVspjX7oiCLT4gY8afzL1vg=",
       "source": "registry"
     },
     "skill-forge-authoring": {
@@ -53,8 +53,8 @@
       "source": "registry"
     },
     "skill-forge-import": {
-      "version": "0.1.5",
-      "integrity": "sha256-ZuRzQ3LiWtvClt2bCSZ0CjNQMoKffTbJ0zwOXlVeIS8=",
+      "version": "0.1.7",
+      "integrity": "sha256-EROZjPjvOoz9fK25NFVme4gycEW7LPVpsUH6cytH9Oc=",
       "source": "registry"
     },
     "skill-forge-project": {

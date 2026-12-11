@@ -184,6 +184,7 @@ const explainer = () => ({
   },
   fit: { title: 'Neighbours', parts: [{ name: 'known-skill', lines: ['finds skills'], skill: true }, { name: 'A tool', lines: ['runs it'] }] },
   useCases: [{ ask: 'Set it up', get: 'Text to paste' }, { ask: 'Why missing?', get: 'Findings' }],
+  highlights: [{ title: 'Nothing is lost', line: 'Work reaches the repos first.' }, { title: 'Asks first', line: 'Deletes only what you approve.' }],
   workflow: ['Do one', 'Do two']
 });
 
@@ -214,4 +215,17 @@ test('explainer limits, unknown keys and fit skill names are checked', () => {
   for (const pattern of [/layers\[0\].name is longer/, /more than one accent layer/, /operation.steps must be a list of 2/, /reads\[0\] has unknown key "colour"/, /marked as a skill but is not/, /useCases must be a list of 2/]) {
     assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
   }
+});
+
+test('highlights take two or three short title and line pairs', () => {
+  const check = (highlights) => {
+    const errors = [];
+    checkShowcaseData({ ...explainer(), highlights }, 'showcase/x', errors, new Set(['known-skill']));
+    return errors;
+  };
+  assert.deepEqual(check([{ title: 'One', line: 'a' }, { title: 'Two', line: 'b' }, { title: 'Three', line: 'c' }]), []);
+  assert.ok(check([{ title: 'Only one', line: 'a' }]).some((e) => /highlights must be a list of 2 to 3/.test(e)));
+  assert.ok(check([{ title: 'x'.repeat(41), line: 'a' }, { title: 'Two', line: 'b' }]).some((e) => /highlights\[0\].title is longer/.test(e)));
+  assert.ok(check([{ title: 'One', line: 'y'.repeat(101) }, { title: 'Two', line: 'b' }]).some((e) => /highlights\[0\].line is longer/.test(e)));
+  assert.ok(check([{ title: 'One', line: 'a', more: 1 }, { title: 'Two', line: 'b' }]).some((e) => /unknown key "more"/.test(e)));
 });

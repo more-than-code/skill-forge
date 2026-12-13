@@ -1327,7 +1327,7 @@
     {
       "type": "skill",
       "name": "study-notes",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/study-notes",
       "installable": true,
@@ -1347,6 +1347,18 @@
         "language",
         "study",
         "tutored"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "course-notes",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/course-notes",
+      "installable": true,
+      "tags": [
+        "notes",
+        "learning"
       ]
     }
   ],

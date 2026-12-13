@@ -51,7 +51,12 @@
           "edits, checked on the remote"
         ],
         "step": 1,
-        "icon": "repo"
+        "icon": "repo",
+        "tools": [
+          "GitHub",
+          "GitLab",
+          "Bitbucket"
+        ]
       },
       {
         "name": "Agent session data",
@@ -59,7 +64,10 @@
           "transcripts, memory notes,",
           "sessions, scheduled tasks"
         ],
-        "step": 1
+        "step": 1,
+        "tools": [
+          "Claude Code"
+        ]
       },
       {
         "name": "Files outside repos",
@@ -133,7 +141,12 @@
           "rescue/ branches, doc pull",
           "requests, open work items"
         ],
-        "step": 3
+        "step": 3,
+        "tools": [
+          "GitHub",
+          "Defect Drainer",
+          "Jira"
+        ]
       },
       {
         "name": "Cloud workspace",
@@ -142,7 +155,10 @@
           "setup drafted for the owner"
         ],
         "step": 3,
-        "icon": "cloud"
+        "icon": "cloud",
+        "tools": [
+          "Claude Projects"
+        ]
       },
       {
         "name": "A cleared machine",
@@ -154,48 +170,7 @@
         "icon": "machine"
       }
     ],
-    "caption": "Operating model: the audit, rescue and delete run on the machine, the check runs from the cloud, and the plan runs wherever the work is driven."
-  },
-  "adapters": {
-    "title": "The core names no tool: any agent, code host and tracker can fill its four roles",
-    "roles": [
-      {
-        "name": "Agent harness",
-        "needs": "where its session data and scheduled tasks live; how a cloud session runs commands there",
-        "tools": [
-          "Claude Code"
-        ]
-      },
-      {
-        "name": "Cloud workspace",
-        "needs": "shared files, a memory store, and the instructions and setup new sessions load",
-        "tools": [
-          "Claude Projects"
-        ],
-        "icon": "cloud"
-      },
-      {
-        "name": "Code host",
-        "needs": "a check from the cloud that a commit is on the remote, and pull requests",
-        "tools": [
-          "GitHub",
-          "GitLab",
-          "Bitbucket"
-        ],
-        "icon": "repo"
-      },
-      {
-        "name": "Tracker",
-        "needs": "where still-open work items from local notes are logged, one item each",
-        "tools": [
-          "Defect Drainer",
-          "GitHub Issues",
-          "Jira"
-        ],
-        "icon": "tracker"
-      }
-    ],
-    "caption": "Adapters for Claude Code with Claude Projects, GitHub and Defect Drainer ship with the skill; with any other tool, run the core and find the same facts in its docs."
+    "caption": "Operating model: audit, rescue and delete run on the machine, the check from the cloud, the plan wherever the work is driven. Tools under a box are examples; the steps name none."
   },
   "fit": {
     "title": "It hands setup to the steward and leaves machines that stay to other skills",

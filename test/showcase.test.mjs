@@ -244,16 +244,18 @@ test('bad heads, places, gates, connector steps and fit relations are errors', (
   }
 });
 
-test('adapters list roles with example tools, and bad ones are errors', () => {
+test('reads and outputs may name example tools on one line, and bad ones are errors', () => {
   const data = explainer();
-  data.adapters = { title: 'Tools fill three roles', roles: [{ name: 'Tracker', needs: 'where open work items go', tools: ['Defect Drainer', 'Jira'] }] };
+  data.operation.reads[0].tools = ['GitHub', 'GitLab'];
   let errors = [];
   checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
   assert.deepEqual(errors, []);
-  data.adapters.roles = [{ name: 'Tracker', needs: 'x', tools: [], colour: 'red' }];
+  data.operation.reads[0].tools = [];
+  data.operation.outputs[0].tools = ['Defect Drainer', 'GitHub Issues', 'Jira'];
+  data.adapters = { title: 'gone', roles: [] };
   errors = [];
   checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
-  for (const pattern of [/roles\[0\] has unknown key "colour"/, /roles\[0\].tools must be a list of 1 to 4/]) {
+  for (const pattern of [/reads\[0\].tools must be a list of 1 to 3/, /outputs\[0\].tools must fit one line/, /unknown key "adapters"/]) {
     assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
   }
 });
@@ -276,10 +278,10 @@ test('icons: known names only, one icon per place, and at most five kinds', () =
   assert.deepEqual(errors, []);
   data.operation.steps[1].icon = 'cloud';
   data.operation.outputs[0].icon = 'rocket';
-  data.adapters = { title: 't', roles: ['tracker', 'files', 'lock', 'person'].map((icon) => ({ name: icon, needs: 'x', tools: ['y'], icon })) };
+  data.operation.reads = ['tracker', 'files', 'lock', 'person'].map((icon) => ({ name: icon, lines: ['x'], icon }));
   errors = [];
   checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
-  for (const pattern of [/steps\[1\].icon differs from another step that runs "in the session"/, /outputs\[0\].icon must be one of/, /uses 7 kinds of icon/]) {
+  for (const pattern of [/steps\[1\].icon differs from another step that runs "in the session"/, /outputs\[0\].icon must be one of/, /uses 6 kinds of icon/]) {
     assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
   }
 });

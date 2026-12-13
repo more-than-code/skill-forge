@@ -17,8 +17,8 @@ The diagrams it can use:
    step runs and where a person must say yes)
 3. **What does it work with?** (`fit`: neighbours, each with its relation)
 4. **When would I reach for it?** (`useCases`: what someone asks, what they get)
-5. **Which tools can fill its open roles?** (`adapters`: roles such as tracker or code host, each
-   with example tools)
+5. **Which tools fill its open roles?** (`tools` on the operation's read and output boxes: a
+   short line of examples, such as GitHub for the code host or Defect Drainer for the tracker)
 
 The format, limits and order are in skill-forge `docs/SHOWCASE.md`; `node bin/cli.js validate`
 enforces them. This skill is about choosing what goes in.
@@ -46,13 +46,16 @@ without the owner's yes, and nothing is deleted before the cloud sees it arrive"
 the title of the diagram that shows it, and the test in step 6 checks the drawing against it.
 If the sentence needs the skill's own jargon to make sense, it is not the idea yet.
 
-## 3. Core first, tools as adapters
+## 3. Core first, tools as examples on its boxes
 
 Draw the skill's core workflow first, in tool-agnostic words: "log it in the tracker", "push to
 the code host", "the agent's session data", not a product name. Products (Defect Drainer, Jira,
-GitHub, Claude Code and the like) never appear in the model or the steps; they go in
-`adapters`, one role per entry with the tools that fill it, as examples only, so a reader with
-other tools sees the skill still fits. Commands and file names the core itself runs stay in the
+GitHub, Claude Code and the like) never appear in the model or the steps. They go in the same
+operation diagram, as `tools` on the read or output box whose role they fill (the clones on the
+code host: GitHub, GitLab; the work items in the tracker: Defect Drainer, Jira), one short line
+of examples, so the reader sees the core and how it is used in one picture, and a reader with
+other tools sees the skill still fits. Add them only where they help a reader place the box;
+a box that is plainly the machine's own files needs none. No separate section lists them. Commands and file names the core itself runs stay in the
 boxes (`git ls-remote`). When the skill's own text ties a step to one product, say so in the PR
 and propose splitting the skill into a core and adapters before drawing it; do not hide the tie
 in the picture. A product the skill works with as a neighbour (a skill it calls, a script it
@@ -69,7 +72,7 @@ caption:
 | Things sorted into destinations or kinds | `model` as a mapping | `heads` naming both columns (for example "On the machine, and where it goes" / "How it moves"), `holds` = the destination |
 | A point where a person must say yes | `operation` | `gate` on the step it unlocks ("Owner's yes to the exact list") |
 | An output one step produces, an input one step reads | `operation` | `step` on that read or output, so its connector meets that step |
-| Roles the core leaves to a tool (tracker, code host, agent harness) | `adapters` | `roles`: `name`, `needs`, and `tools` as examples |
+| Roles the core leaves to a tool (tracker, code host, agent harness) | `operation` | `tools` on the read or output box that role fills: up to three examples on one line; never on steps |
 | Neighbours of different kinds | `fit` | `relation` on each part: `calls`, `called-by`, `hands-to`, `instead` or `follows` |
 
 - `operation`: always, unless the skill is a plain list of rules (then `howItWorks` alone). Two
@@ -88,7 +91,7 @@ caption:
   owner's computer), `cloud` (a cloud session or workspace), `person` (a person decides; every gate shows it), `repo` (a code repository or
   host), `tracker` (work items), `files` (shared files), `lock` (secrets). Put `icon` only on
   the key roles: a step (it stands for the step's place, so steps that run in the same place
-  share one), a read or output that is one of these things, an adapter role. Never on layers,
+  share one), and a read or output that is one of these things. Never on layers,
   lines or use cases. An icon sits beside its label and never replaces it, and it means the
   same thing everywhere on the page. Use at most five kinds on a page, and leave a box without
   one when no icon fits it exactly: an approximate icon teaches the wrong thing, and too many
@@ -135,6 +138,6 @@ the step 2 sentence as its title.
    Then read the step 2 sentence: does the drawing show it without the caption? Any answer
    that needs the caption or the skill's text is a gap in the drawing; fix the fields, not the
    caption. Last: would someone who uses other tools (another tracker, code host or
-   agent) see that the core fits them? If a product name sits in the core, move it to `adapters`.
+   agent) see that the core fits them? If a product name sits in a step or the model, move it to `tools` on the box it fills.
 4. Open the skill-forge PR into the repo's base branch with a screenshot of each page. The Site
    shows the explainer after its next catalog refresh from skill-forge `main`.

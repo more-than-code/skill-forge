@@ -1,64 +1,74 @@
 {
   "value": "Every piece of work a session does shows up in Defect Drainer, from filing to resolution, and is verified by DD's own checks and reviewer before it counts as fixed, with a record of which skills did the work.",
   "operation": {
-    "title": "A session files, claims and fixes an item, and DD verifies before it resolves",
+    "title": "The session does the work, DD checks it, and only the owner's merge resolves the item",
     "reads": [
       {
         "name": "The owner's request",
         "lines": [
-          "work asked for in a thread",
+          "work asked for in a thread,",
           "or a DD item id"
-        ]
+        ],
+        "step": 1
       },
       {
         "name": "DD project",
         "lines": [
           "get_project: repos, base",
-          "branches, verify commands"
-        ]
+          "branches, checks to run"
+        ],
+        "step": 3
       },
       {
         "name": "Job brief",
         "lines": [
           "get_job_brief: the brief",
           "DD gives its own agents"
-        ]
+        ],
+        "step": 3
       }
     ],
     "steps": [
       {
         "name": "File first",
+        "where": "in the session",
         "lines": [
-          "find it or report_defect;",
-          "features need direction"
+          "find the item or file one;",
+          "a feature waits for direction"
         ]
       },
       {
         "name": "Claim",
+        "gate": "Owner's direction for features",
+        "where": "in the session",
         "lines": [
-          "keep the claim_token; a",
-          "call every 4 hours or less"
+          "keep the claim token private;",
+          "call DD at least every 4 hours"
         ]
       },
       {
         "name": "Fix and show",
+        "where": "in the session",
         "lines": [
-          "repo's own gates; after",
-          "screenshots or no-visual"
+          "the repo's own gates, then",
+          "after screenshots or a reason"
         ]
       },
       {
-        "name": "Submit",
+        "name": "Submit, DD verifies",
+        "where": "on a DD worker",
         "lines": [
-          "submit_fix with branch or PR,",
-          "summary and skills used"
+          "DD runs the project's checks",
+          "and its reviewer, opens the PR"
         ]
       },
       {
-        "name": "Resolve after merge",
+        "name": "Resolve",
+        "gate": "Owner merges the PR",
+        "where": "on the code host",
         "lines": [
           "the merged PR resolves it;",
-          "the owner merges"
+          "the session never merges"
         ]
       }
     ],
@@ -66,32 +76,36 @@
       {
         "name": "DD item",
         "lines": [
-          "progress, evidence and a",
-          "skills-used timeline"
-        ]
+          "filed or found, with similar",
+          "open items named"
+        ],
+        "step": 1
       },
       {
-        "name": "Pushed branch or PR",
+        "name": "A checked PR",
         "lines": [
           "DD pins the commit and",
           "opens the PR on a pass"
-        ]
+        ],
+        "step": 4
       },
       {
-        "name": "Owner decides",
+        "name": "Resolved item",
         "lines": [
-          "direction for requirements,",
-          "settings, workers, merges"
-        ]
+          "progress, evidence and",
+          "which skills did the work"
+        ],
+        "step": 5
       }
     ],
-    "caption": "DD's tool schemas are the contract and win over the skill; call whats_new when a tool is missing."
+    "caption": "Operating model: the session files, claims and fixes; a DD worker verifies; the merge on the code host resolves. DD's tool schemas win over the skill."
   },
   "fit": {
     "title": "It drives DD's tools and leaves each repo's workflow in charge",
     "parts": [
       {
         "name": "Defect Drainer MCP tools",
+        "relation": "calls",
         "lines": [
           "report, claim, progress,",
           "evidence, submit, resolve"
@@ -106,6 +120,7 @@
       },
       {
         "name": "DD verifier and reviewer",
+        "relation": "hands-to",
         "lines": [
           "run the project's checks",
           "on a worker, then review"

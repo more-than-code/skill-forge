@@ -50,13 +50,18 @@ If the sentence needs the skill's own jargon to make sense, it is not the idea y
 
 A visitor decides in a few seconds whether the page is for them. The Site shows a page with a
 showcase in layers (`docs/SHOWCASE.md`): what it is, the key points, the diagrams, the detail,
-then related skills and the rest. Write each layer for its place in that order:
+then related skills and the rest, with the skill's long description folded away at the end.
 
-- **`value` says what the skill is and who it is for.** Open with the situation a reader would
-  recognise ("Retire a laptop"), then what the skill does about it. Mechanics come later.
-- **`highlights` are the two or three things that matter most**: what the skill guarantees, in
-  the reader's words. Check each against the skill's text; one that is true of most items but
-  not all is reworded until it is true of all ("Nothing worth keeping is lost", not "every file
+**Every explainer page opens the same way: a one-line value statement, then three key points.**
+Write both for every showcase, new or refreshed; the long description stays folded below, so
+nothing a newcomer needs first may live only there. Write each layer for its place in that order:
+
+- **`value` is one line: what the skill is and who it is for.** Open with the situation a reader
+  would recognise ("Retire a laptop"), then what the skill does about it, in one sentence.
+  Mechanics and guarantees go to the key points and the diagrams.
+- **`highlights` are the three things that matter most**: what the skill guarantees, in
+  the reader's words (two only when a third would repeat one). Check each against the skill's
+  text; one that is true of most items but not all is reworded until it is true of all ("Nothing worth keeping is lost", not "every file
   gets a place" when caches are deleted on purpose).
 - **Short, plain, quotable lines.** A post, a reply or a slide about the skill is cut from the
   page, so `value` and `highlights` must read well lifted out alone, about the length of a
@@ -152,7 +157,7 @@ the step 2 sentence as its title.
   short way to say it rather than a fragment.
 - **One accent at most**, on the layer that matters most. Gates are drawn in their own colour,
   so they need no accent.
-- `value` and `workflow` stay required. The Site shows `workflow` only when there is no
+- `value` and `workflow` are required by `validate`, and the page rule above asks for `highlights` too. The Site shows `workflow` only when there is no
   `operation` diagram, so keep it the full ordered list. Add `inAction` only with a real run
   (its `source` names the commit or version and date). Look for one first: run reports, tracker
   items filed after a run, PRs that cite a run. Leave it out rather than invent one, and say in
@@ -171,7 +176,8 @@ the step 2 sentence as its title.
    caption. Last: would someone who uses other tools (another tracker, code host or
    agent) see that the core fits them? If a product name sits in a step or the model, move it to `tools` on the box it fills.
 4. **First-glance test.** Screenshot the page before and after at 390px and at desktop width.
-   From the first screen alone, can a newcomer say what the skill is and whether it fits them?
+   Does the page open with the one-line value and three key points? From the first screen
+   alone, can a newcomer say what the skill is and whether it fits them?
    For each diagram: is it clear at a glance, readable on a phone, and would it work as an
    image on its own? Too much text in the boxes is the usual fault.
 5. Open the skill-forge PR into the repo's base branch with the before and after screenshots of

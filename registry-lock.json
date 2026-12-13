@@ -871,9 +871,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-5OPBHf+HudrR4suQx28mg26ZfQVj1pzcs7OymyzbB7I=",
+      "integrity": "sha256-Qo06t1k3nNZczjUI9cBUBM41bL0E0ogrDp9DGKw6fqE=",
       "files": {
-        "SKILL.md": "sha256-bgfAql2cdyMxoEICYVzJrlkX3+ZCQu0Kdt7fGuIqSKA="
+        "SKILL.md": "sha256-mCMAGa13CGdi5i3qHAM6yjODgA/Ia38YMH0+57Gsz0c="
       }
     },
     "inventory/skills/skill-forge-authoring": {

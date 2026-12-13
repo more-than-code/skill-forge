@@ -178,7 +178,7 @@ const explainer = () => ({
   operation: {
     title: 'Reads, steps, outputs',
     reads: [{ name: 'Report', lines: ['doctor'] }],
-    steps: [{ name: 'Diagnose' }, { name: 'Fix', lines: ['by PR'] }],
+    steps: [{ name: 'Diagnose', where: 'in the session' }, { name: 'Fix', lines: ['by PR'], where: 'in the session' }],
     outputs: [{ name: 'PRs', lines: ['one per repo'] }],
     caption: 'A note'
   },
@@ -214,4 +214,92 @@ test('explainer limits, unknown keys and fit skill names are checked', () => {
   for (const pattern of [/layers\[0\].name is longer/, /more than one accent layer/, /operation.steps must be a list of 2/, /reads\[0\] has unknown key "colour"/, /marked as a skill but is not/, /useCases must be a list of 2/]) {
     assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
   }
+});
+
+test('column heads, step places and gates, connector steps and fit relations pass', () => {
+  const data = explainer();
+  data.model.heads = { name: 'On the machine, and where it goes', owner: 'How it moves' };
+  data.operation.steps[0].where = 'on the machine';
+  data.operation.steps[1].gate = "Owner's yes to the plan";
+  data.operation.reads[0].step = 1;
+  data.operation.outputs[0].step = 2;
+  data.fit.parts[0].relation = 'hands-to';
+  const errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.deepEqual(errors, []);
+});
+
+test('bad heads, places, gates, connector steps and fit relations are errors', () => {
+  const data = explainer();
+  data.model.heads = { name: 'x'.repeat(37), owner: 'Who', extra: 'no' };
+  data.operation.steps[0].where = 'x'.repeat(17);
+  data.operation.steps[1].gate = 'x'.repeat(31);
+  data.operation.reads[0].step = 3;
+  data.operation.outputs[0].step = 0;
+  data.fit.parts[1].relation = 'loves';
+  const errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  for (const pattern of [/heads.name is longer/, /heads has unknown key "extra"/, /steps\[0\].where is longer/, /steps\[1\].gate is longer/, /reads\[0\].step must be a step number from 1 to 2/, /outputs\[0\].step must be a step number/, /parts\[1\].relation must be one of/]) {
+    assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
+  }
+});
+
+test('reads and outputs may name example tools on one line, and bad ones are errors', () => {
+  const data = explainer();
+  data.operation.reads[0].tools = ['GitHub', 'GitLab'];
+  let errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.deepEqual(errors, []);
+  data.operation.reads[0].tools = [];
+  data.operation.outputs[0].tools = ['Defect Drainer', 'GitHub Issues', 'Jira'];
+  data.adapters = { title: 'gone', roles: [] };
+  errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  for (const pattern of [/reads\[0\].tools must be a list of 1 to 3/, /outputs\[0\].tools must fit one line/, /unknown key "adapters"/]) {
+    assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
+  }
+});
+
+test('every operation step must say where it runs', () => {
+  const data = explainer();
+  delete data.operation.steps[1].where;
+  const errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.ok(errors.some((e) => /steps\[1\].where is required/.test(e)), errors.join('; '));
+});
+
+test('icons: known names only, one icon per place, and at most five kinds', () => {
+  const data = explainer();
+  data.operation.steps[0].icon = 'machine';
+  data.operation.steps[1].icon = 'machine';
+  data.operation.reads[0].icon = 'repo';
+  let errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.deepEqual(errors, []);
+  data.operation.steps[1].icon = 'cloud';
+  data.operation.outputs[0].icon = 'rocket';
+  data.operation.reads = ['tracker', 'files', 'lock', 'person'].map((icon) => ({ name: icon, lines: ['x'], icon }));
+  errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  for (const pattern of [/steps\[1\].icon differs from another step that runs "in the session"/, /outputs\[0\].icon must be one of/, /uses 6 kinds of icon/]) {
+    assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
+  }
+});
+
+test('icons: one icon never stands for two places, and every gate counts as a person icon', () => {
+  const data = explainer();
+  data.operation.steps[0].icon = 'machine';
+  data.operation.steps[1].where = 'machine or cloud';
+  data.operation.steps[1].icon = 'machine';
+  let errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.ok(errors.some((e) => /icon "machine" already stands for "in the session"/.test(e)), errors.join('; '));
+  const gated = explainer();
+  gated.operation.steps[0].gate = "Owner's yes";
+  gated.operation.steps[0].icon = 'machine';
+  gated.operation.steps[1].icon = 'machine';
+  gated.operation.reads = ['cloud', 'repo', 'tracker', 'files'].map((icon) => ({ name: icon, lines: ['x'], icon }));
+  errors = [];
+  checkShowcaseData(gated, 'showcase/x', errors, new Set(['known-skill']));
+  assert.ok(errors.some((e) => /uses 6 kinds of icon/.test(e)), errors.join('; '));
 });

@@ -1,90 +1,110 @@
 {
   "value": "Projects get the skills they need from plugins and public repos without loading whole plugins account-wide, and every imported skill keeps its source, commit and licence so updates and credit stay traceable.",
   "operation": {
-    "title": "It checks for overlap first, copies only what a licence allows, and records the source",
+    "title": "Nothing is copied until the owner settles every overlap, and only skills whose licence allows sharing",
     "reads": [
       {
         "name": "The inventory",
         "lines": [
           "skf skill list: same name",
           "or overlapping purpose"
-        ]
+        ],
+        "step": 1
       },
       {
         "name": "Trusted sources",
         "lines": [
-          "trustedSources repos, or an",
-          "installed plugin copy"
-        ]
+          "the registry's list, or an",
+          "installed copy; their licences"
+        ],
+        "step": 2
       },
       {
-        "name": "Licence and files",
+        "name": "Every file",
         "lines": [
-          "root and skill licences;",
-          "every file before copying"
-        ]
+          "SKILL.md, references,",
+          "scripts and assets"
+        ],
+        "step": 3
       }
     ],
     "steps": [
       {
         "name": "Check overlap",
+        "where": "in the session",
         "lines": [
-          "owner decides on clashes",
-          "before any copy"
+          "against every inventory skill;",
+          "one list with a recommendation"
         ]
       },
       {
         "name": "Pin the source",
+        "gate": "Owner settles each overlap",
+        "where": "in the session",
         "lines": [
-          "40-character commit;",
-          "permissive licences only"
+          "the exact commit; licences",
+          "that allow copying only"
         ]
       },
       {
         "name": "Read, then copy",
+        "where": "in the session",
         "lines": [
-          "skills folders only; mark",
-          "every change made"
+          "stop on hidden or risky code;",
+          "mark every change made"
         ]
       },
       {
         "name": "Register",
+        "where": "in the session",
         "lines": [
-          "skf skill write, upstream",
-          "block, NOTICE, gates, PR"
+          "source, commit and licence",
+          "in the registry and NOTICE"
+        ]
+      },
+      {
+        "name": "Declare per project",
+        "where": "in the session",
+        "lines": [
+          "each repo that uses it lists",
+          "it in skill-forge.json"
         ]
       }
     ],
     "outputs": [
       {
+        "name": "Overlap list",
+        "lines": [
+          "for the owner, one line",
+          "per finding"
+        ],
+        "step": 1
+      },
+      {
         "name": "Inventory PR",
         "lines": [
           "the skills, their licence",
           "files and NOTICE entries"
-        ]
+        ],
+        "step": 4
       },
       {
         "name": "Project profiles",
         "lines": [
           "skills declared in each",
           "repo's skill-forge.json"
-        ]
-      },
-      {
-        "name": "Owner decides",
-        "lines": [
-          "what to import, overlaps,",
-          "when a plugin can go"
-        ]
+        ],
+        "step": 5
       }
     ],
-    "caption": "Connectors, commands, hooks and agents never move; only skills/<name>/ folders are copied."
+    "caption": "Operating model: every step runs in the session. Connectors, commands, hooks and agents never move; only skills/<name>/ folders are copied."
   },
   "fit": {
     "title": "The steward calls its discovery, and a weekly Action keeps imports current",
     "parts": [
       {
         "name": "claude-project-steward",
+        "relation": "called-by",
         "lines": [
           "calls its discovery when a",
           "project needs a new skill"
@@ -93,6 +113,7 @@
       },
       {
         "name": "skill-forge-authoring",
+        "relation": "calls",
         "lines": [
           "the skf skill CLI it writes",
           "through; own skills go here"
@@ -108,6 +129,7 @@
       },
       {
         "name": "skill-forge-project",
+        "relation": "hands-to",
         "lines": [
           "declares skills from the",
           "inventory per project"

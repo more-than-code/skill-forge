@@ -556,14 +556,17 @@
     },
     "inventory/skills/local-to-cloud-migration": {
       "name": "local-to-cloud-migration",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-gPF6i3m3U8AscuknUfweTwAVunFGW4VFGiHDjhjS+pI=",
+      "integrity": "sha256-AXR2QbgLw8MV07ETC5SK2EOgXXJVSr/3e/sVwNEgXRw=",
       "files": {
+        "adapters/claude-code.md": "sha256-WZc/wD/2bB9VmMwWKIcw6lUzRZ069uZSPPufT+FRnDo=",
+        "adapters/defect-drainer.md": "sha256-E5pAeUSNmy7pP93CKGAIcIa6HeLYBxxPMgzeIEvNn04=",
+        "adapters/github.md": "sha256-BnLno7aSh+1wI8/QkCZkIVQVLUviszNepQxGF4UR9oM=",
         "scripts/secret-scan.mjs": "sha256-jGc0oPx0pcdphdY8VbFbML6SxA3Op8/jfGngtcy7KE0=",
-        "SKILL.md": "sha256-fsxnjTVRxrCTTeYbF0IqXx5Pe8ifZjB6rXRiVY3bfoM="
+        "SKILL.md": "sha256-KUywAkH6Iq5Dwp/WVXAciqsGQ/WE/fi8LbKVbgb0VoY="
       }
     },
     "inventory/skills/migration-deprecation": {
@@ -864,13 +867,13 @@
     },
     "inventory/skills/skill-explainer": {
       "name": "skill-explainer",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-IW1ekSEcP0h+tKdBDuL89jQuL6zGAKIjS/EBjEyc7og=",
+      "integrity": "sha256-Q7AOSSVaiH7AuVu0oBDBrgv/iQ7s1TQ5WPgrGdPi6OA=",
       "files": {
-        "SKILL.md": "sha256-lhVe7N8VFIy+2Bk26YuycIjOMuOzlvMXKGqNJyVTCdo="
+        "SKILL.md": "sha256-b7w/wOgRNpgGU+bCJ6l+9OndOv7/goXMZ8T8cvwA3sw="
       }
     },
     "inventory/skills/skill-forge-authoring": {

@@ -22,7 +22,8 @@ no announcement bar, no language or theme switch unless the owner asks for one.
 | 5 | Menu | The phone menu toggle, labelled `Menu` | At or below the phone boundary only (section 2) |
 
 The brand sits at the left edge; entries 2 to 5 form one group at the right edge, in the
-order above. Header height is 64 px; every entry is at least 44 px tall.
+order above. Header height is 64 px; every entry is at least 44 px tall, and at least
+44 px wide where it shows only an icon (the GitHub mark with its word hidden).
 
 Gated entries (Sign in behind a build flag until the console is live) are left out, not
 greyed out; the remaining entries keep their order.

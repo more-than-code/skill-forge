@@ -1,5 +1,19 @@
 {
   "value": "Retire a laptop without losing work. Everything worth keeping reaches your repos, your tracker and your cloud workspace first, secrets never move, and nothing is deleted until a cloud session has seen it all arrive and you approve the exact list.",
+  "highlights": [
+    {
+      "title": "Nothing worth keeping is lost",
+      "line": "Unpushed work, docs and decisions reach your repos and workspace before anything is deleted."
+    },
+    {
+      "title": "Secrets never leave the machine",
+      "line": "A secrets scan runs before every push and copy. Keys and .env files are never copied anywhere."
+    },
+    {
+      "title": "Nothing is deleted without your yes",
+      "line": "It looks first without changing anything, then deletes only the exact list you approve."
+    }
+  ],
   "model": {
     "title": "Every item on the machine gets one destination, and secrets get none",
     "heads": {

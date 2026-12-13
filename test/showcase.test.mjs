@@ -265,3 +265,21 @@ test('every operation step must say where it runs', () => {
   checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
   assert.ok(errors.some((e) => /steps\[1\].where is required/.test(e)), errors.join('; '));
 });
+
+test('icons: known names only, one icon per place, and at most five kinds', () => {
+  const data = explainer();
+  data.operation.steps[0].icon = 'machine';
+  data.operation.steps[1].icon = 'machine';
+  data.operation.reads[0].icon = 'repo';
+  let errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.deepEqual(errors, []);
+  data.operation.steps[1].icon = 'cloud';
+  data.operation.outputs[0].icon = 'rocket';
+  data.adapters = { title: 't', roles: ['tracker', 'files', 'lock', 'person'].map((icon) => ({ name: icon, needs: 'x', tools: ['y'], icon })) };
+  errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  for (const pattern of [/steps\[1\].icon differs from another step that runs "in the session"/, /outputs\[0\].icon must be one of/, /uses 7 kinds of icon/]) {
+    assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
+  }
+});

@@ -50,7 +50,8 @@
           "unpushed commits, stashes,",
           "edits, checked on the remote"
         ],
-        "step": 1
+        "step": 1,
+        "icon": "repo"
       },
       {
         "name": "Agent session data",
@@ -76,7 +77,8 @@
         "lines": [
           "changes no file, branch",
           "or process; ends in a report"
-        ]
+        ],
+        "icon": "machine"
       },
       {
         "name": "Harvest plan",
@@ -93,7 +95,8 @@
         "lines": [
           "secrets scan before every",
           "push and every copy"
-        ]
+        ],
+        "icon": "machine"
       },
       {
         "name": "Check it arrived",
@@ -101,7 +104,8 @@
         "lines": [
           "each branch, pull request,",
           "file and item, read back"
-        ]
+        ],
+        "icon": "cloud"
       },
       {
         "name": "Delete",
@@ -110,7 +114,8 @@
         "lines": [
           "re-audit first, then only",
           "the listed paths"
-        ]
+        ],
+        "icon": "machine"
       }
     ],
     "outputs": [
@@ -136,7 +141,8 @@
           "files and memory entries;",
           "setup drafted for the owner"
         ],
-        "step": 3
+        "step": 3,
+        "icon": "cloud"
       },
       {
         "name": "A cleared machine",
@@ -144,7 +150,8 @@
           "the project's folders gone,",
           "the space freed, reported"
         ],
-        "step": 5
+        "step": 5,
+        "icon": "machine"
       }
     ],
     "caption": "Operating model: the audit, rescue and delete run on the machine, the check runs from the cloud, and the plan runs wherever the work is driven."
@@ -164,7 +171,8 @@
         "needs": "shared files, a memory store, and the instructions and setup new sessions load",
         "tools": [
           "Claude Projects"
-        ]
+        ],
+        "icon": "cloud"
       },
       {
         "name": "Code host",
@@ -173,7 +181,8 @@
           "GitHub",
           "GitLab",
           "Bitbucket"
-        ]
+        ],
+        "icon": "repo"
       },
       {
         "name": "Tracker",
@@ -182,7 +191,8 @@
           "Defect Drainer",
           "GitHub Issues",
           "Jira"
-        ]
+        ],
+        "icon": "tracker"
       }
     ],
     "caption": "Adapters for Claude Code with Claude Projects, GitHub and Defect Drainer ship with the skill; with any other tool, run the core and find the same facts in its docs."

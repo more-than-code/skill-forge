@@ -81,6 +81,19 @@ caption:
   delete run on the machine; the check runs from the cloud"). `validate` refuses a step without
   `where`. Give every read and output a
   `step` when one step reads or produces it; leave it out only when the skill as a whole does.
+- **Icons, sparingly.** An icon lets a reader get the rough idea at first glance: which steps
+  stay on the machine, which run in the cloud, where a person decides. Icons come from Lucide,
+  the open-source icon library (ISC licence), so their style is consistent and many are already
+  familiar. The Site draws a small fixed set of them, each with one meaning: `machine` (the
+  owner's computer), `cloud` (a cloud session or workspace), `person` (a person decides; every gate shows it), `repo` (a code repository or
+  host), `tracker` (work items), `files` (shared files), `lock` (secrets). Put `icon` only on
+  the key roles: a step (it stands for the step's place, so steps that run in the same place
+  share one), a read or output that is one of these things, an adapter role. Never on layers,
+  lines or use cases. An icon sits beside its label and never replaces it, and it means the
+  same thing everywhere on the page. Use at most five kinds on a page, and leave a box without
+  one when no icon fits it exactly: an approximate icon teaches the wrong thing, and too many
+  lose their meaning. `validate` refuses an unknown icon, two icons for one place, and a sixth
+  kind.
 - `model`: only when the skill rests on a structure a reader must hold in their head. A skill
   with no such structure gets none; an invented stack misleads. A mapping is not a stack: name
   its columns with `heads`, or the page labels them "Layer" and "Who changes it".

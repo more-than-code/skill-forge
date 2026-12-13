@@ -10,7 +10,9 @@ description: >
   history, a separate site repo with previews, plain section headings, a section ranking
   table kept in the site repo and checked by an order test, link previews (og:image and
   the X large card on every page, with a guard test), the product name in the header,
-  the code host's icon in the header, and visual checks before hand-off. Activate when
+  one exact header shared by every family Site (HEADER.md: entries and order, GitHub
+  icon with its label, phone menu, no wrap, guard test), and visual checks before
+  hand-off. Activate when
   building, redesigning or reviewing a landing or marketing page or its comparison table,
   and for any change to a product Site's header, footer, navigation or pages, even a
   phone, layout or copy fix that does not mention the landing page.
@@ -71,15 +73,16 @@ tools vary per product; the doctrine and the checks below do not.
    action.
 5. **Siblings are references, not templates.** Learn principles from the owner's other
    product sites; keep this product's own logic, brand, colours and voice. Never mirror
-   a sibling's layout or copy.
+   a sibling's layout or copy. The one exception is the header, which every family Site
+   shares exactly (doctrine 12).
 6. **Facts only.** Every claim matches what ships today on the product's default or
    integration branch. Planned work is left out by default; it appears publicly, marked
    "Planned, not built yet", only with the owner's explicit approval for that item.
 7. **Illustrative, never real.** Mocks are labelled "Illustrative interface" and use a
    made-up app and data. Real console screenshots leak customer, project and host names.
 8. **One place per action.** No duplicate navigation or calls to action on one screen:
-   - Header: section links and other secondary links, plus a single persistent sign-in
-     (if the product has one).
+   - Header: the family header (doctrine 12): page links, the GitHub entry and a single
+     persistent sign-in (if the product has one), nothing else.
    - Hero: only the most important actions: one primary action that the header does not
      carry, plus at most one secondary button, which may repeat the header link to the
      top-ranked path (doctrine 4) and nothing else.
@@ -88,11 +91,11 @@ tools vary per product; the doctrine and the checks below do not.
    - Closing band: may repeat the primary action; sign-in only as a small text link.
    - One action style system: one primary button, the rest secondary buttons. No bare
      text links mixed in among buttons.
-   - The header's source link points at the main product repo and is shown as the code
-     host's brand mark (the GitHub icon), not as a text link, with an accessible name
-     that says where it goes (`aria-label="<open-source part> on GitHub"`) and the mark
-     itself hidden from screen readers. The site's own repo goes in the footer ("Site
-     source"). An open-source section lists every product repo with its licence.
+   - The header's source link points at the main product repo and is the GitHub mark
+     followed by the visible text "GitHub" (HEADER.md section 1); never the text alone,
+     and the mark alone only where the header row has no room for the word (HEADER.md
+     section 2); on phones it sits in the menu with mark and word. The site's own repo goes in the footer ("Site source"). An
+     open-source section lists every product repo with its licence.
 9. **No untrue legal claims.** No trademark, certification or compliance line without
    the registration or audit behind it.
 10. **Plain headings.** A section title says, in plain words, what the section answers
@@ -115,6 +118,15 @@ tools vary per product; the doctrine and the checks below do not.
     - When both names exist and the owner has not said which one the site sells, ask
       before building. Record both names and what each covers in the site repo's doc,
       and have a guard test check the header brand.
+12. **One header for the family.** Every family Site's header matches
+    [HEADER.md](HEADER.md) exactly: brand (mark and product name), page links in
+    ranking order, the GitHub mark with its "GitHub" label, Sign in as the one header
+    button; one row at every width above 640 px, and brand, Sign in and Menu at or
+    below it; the word "GitHub" hidden, or a short name used, only across the widths
+    where the row has no room, as recorded. Read HEADER.md before
+    any header change, keep the site repo's header record (HEADER.md section 5) and run
+    its guard test. A Site that cannot follow a rule asks the owner and records the
+    exception; it never improvises a variant.
 
 Where the `role-product-design` skill is also loaded, its rules on claims, privacy in
 visuals and audits apply too. The two agree on release gating: a claim about a feature
@@ -187,10 +199,9 @@ the next round.
   licence shipped in the site. Reuse the set the site already has; brand marks (GitHub
   and the like) come separately from their owners' kits.
 - Icons only where they carry meaning, at card or item level. None on section headings,
-  internal header links or hero buttons. The header's link to the code host is the one
-  header icon: the brand mark alone, with an accessible label (doctrine 8). Other
-  external links to a brand (GitHub, an app store) get its mark beside the text. Never
-  two levels of icons on one element.
+  internal header links or hero buttons. The header's GitHub entry is the one header
+  icon, and like every external link to a brand (GitHub, an app store) it shows the
+  mark beside the text (HEADER.md). Never two levels of icons on one element.
 - Interactive diagrams (a hero flow, say): hover, tap or keyboard focus lifts one step,
   in its own colour, and fades the rest; a fixed-height panel beside or under the
   diagram explains that step in terms of real product behaviour, and its empty state is
@@ -356,8 +367,10 @@ and with `twitter:card` `summary` it shows a small square.
 - At phone width, `document.documentElement.scrollWidth` equals the viewport width:
   no horizontal scroll.
 - Check the header and hero together for duplicate actions (doctrine 8).
-- Check the header's brand reads as the product's name (doctrine 11) and its code-host
-  link is the brand-mark icon with an accessible label (doctrine 8), on every page.
+- Check the header against HEADER.md on every page (doctrine 12): the product's name in
+  the brand (doctrine 11), entries in order, the GitHub mark with its "GitHub" label,
+  and the widths in HEADER.md section 4 (one row from 641 px up; brand, Sign in and
+  Menu at 640 px and below; no wrap, no sideways scroll).
 - Check that each element's position and weight match its importance in the ranking
   (doctrine 4): is the top path reachable from the first screen, and does nothing minor
   look as prominent as it?
@@ -393,7 +406,9 @@ review.
       claims
 - [ ] Product's name in the header brand, titles, `og:site_name` and `llms.txt`; the
       open-source part named only where the text is about it (doctrine 11)
-- [ ] Header's code-host link is the GitHub icon with an accessible label
+- [ ] Header matches HEADER.md: brand, page links in ranking order, GitHub mark plus
+      "GitHub" label, one Sign in button, Menu at 640 px and below; one row at every
+      width; header record in the site repo's doc; header guard test on every page
 - [ ] Icons only at card or item level otherwise; brand marks on external links only
 - [ ] `llms.txt` visible to people with a paste-ready prompt; MCP connect card if the
       product has a server; page and `llms.txt` URLs checked equal by a test

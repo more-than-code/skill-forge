@@ -80,6 +80,7 @@
       },
       {
         "name": "Harvest plan",
+        "where": "machine or cloud",
         "lines": [
           "a destination for every",
           "item; defaults need no answer"
@@ -146,7 +147,7 @@
         "step": 5
       }
     ],
-    "caption": "The plan also asks about anything with no default, such as a secret not stored anywhere else."
+    "caption": "Operating model: the audit, rescue and delete run on the machine, the check runs from the cloud, and the plan runs wherever the work is driven."
   },
   "adapters": {
     "title": "The core names no tool: any agent, code host and tracker can fill its four roles",

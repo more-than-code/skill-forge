@@ -178,7 +178,7 @@ const explainer = () => ({
   operation: {
     title: 'Reads, steps, outputs',
     reads: [{ name: 'Report', lines: ['doctor'] }],
-    steps: [{ name: 'Diagnose' }, { name: 'Fix', lines: ['by PR'] }],
+    steps: [{ name: 'Diagnose', where: 'in the session' }, { name: 'Fix', lines: ['by PR'], where: 'in the session' }],
     outputs: [{ name: 'PRs', lines: ['one per repo'] }],
     caption: 'A note'
   },
@@ -256,4 +256,12 @@ test('adapters list roles with example tools, and bad ones are errors', () => {
   for (const pattern of [/roles\[0\] has unknown key "colour"/, /roles\[0\].tools must be a list of 1 to 4/]) {
     assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
   }
+});
+
+test('every operation step must say where it runs', () => {
+  const data = explainer();
+  delete data.operation.steps[1].where;
+  const errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.ok(errors.some((e) => /steps\[1\].where is required/.test(e)), errors.join('; '));
 });

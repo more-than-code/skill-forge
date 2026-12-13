@@ -65,6 +65,7 @@
       {
         "name": "Resolve",
         "gate": "Owner merges the PR",
+        "where": "on the code host",
         "lines": [
           "the merged PR resolves it;",
           "the session never merges"
@@ -97,7 +98,7 @@
         "step": 5
       }
     ],
-    "caption": "DD's tool schemas are the contract and win over the skill; call whats_new when a tool is missing."
+    "caption": "Operating model: the session files, claims and fixes; a DD worker verifies; the merge on the code host resolves. DD's tool schemas win over the skill."
   },
   "fit": {
     "title": "It drives DD's tools and leaves each repo's workflow in charge",

@@ -139,7 +139,7 @@
         "step": 3
       }
     ],
-    "caption": "Pasted settings and merged PRs reach only new threads, which is why the check runs in a new one."
+    "caption": "Operating model: diagnose, draft and fix run in this thread; the check runs in a new one, because pasted settings and merged PRs reach only new threads."
   },
   "fit": {
     "title": "It runs Skill Forge's cloud installer and calls on two other skills",

@@ -67,14 +67,19 @@ caption:
 |---|---|---|
 | Layers or tiers that load or override in order | `model` as a stack | `layers` (`owner` = who changes it); default column heads |
 | Things sorted into destinations or kinds | `model` as a mapping | `heads` naming both columns (for example "On the machine, and where it goes" / "How it moves"), `holds` = the destination |
-| Steps that run in different places | `operation` | `where` on each step ("on the machine", "from the cloud") |
 | A point where a person must say yes | `operation` | `gate` on the step it unlocks ("Owner's yes to the exact list") |
 | An output one step produces, an input one step reads | `operation` | `step` on that read or output, so its connector meets that step |
 | Roles the core leaves to a tool (tracker, code host, agent harness) | `adapters` | `roles`: `name`, `needs`, and `tools` as examples |
 | Neighbours of different kinds | `fit` | `relation` on each part: `calls`, `called-by`, `hands-to`, `instead` or `follows` |
 
 - `operation`: always, unless the skill is a plain list of rules (then `howItWorks` alone). Two
-  to five steps: merge sub-steps rather than abbreviate them. Give every read and output a
+  to five steps: merge sub-steps rather than abbreviate them. **Every step says where it runs**
+  (`where`: "on the machine", "from the cloud", "in the session", "with the owner"; when the
+  skill lets a step run in more than one place, say so, as in "machine or cloud"). Where each
+  step runs is the skill's operating model: it shows what stays local and what touches the
+  cloud or another system, so the caption states it in one sentence ("The audit, rescue and
+  delete run on the machine; the check runs from the cloud"). `validate` refuses a step without
+  `where`. Give every read and output a
   `step` when one step reads or produces it; leave it out only when the skill as a whole does.
 - `model`: only when the skill rests on a structure a reader must hold in their head. A skill
   with no such structure gets none; an invented stack misleads. A mapping is not a stack: name
@@ -113,7 +118,7 @@ the step 2 sentence as its title.
    then `pnpm build` and look at `/skills/<name>` in light, dark and at 390px. A box whose
    text overflows is a text fix, not a layout change.
 3. **Newcomer test.** From the diagrams alone, without the skill's text, answer: what moves or
-   changes, where each step runs, when a person decides, and which step produces each output.
+   changes, where each step runs (every step, none left blank), when a person decides, and which step produces each output.
    Then read the step 2 sentence: does the drawing show it without the caption? Any answer
    that needs the caption or the skill's text is a gap in the drawing; fix the fields, not the
    caption. Last: would someone who uses other tools (another tracker, code host or

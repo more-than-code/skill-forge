@@ -31,6 +31,7 @@
     "steps": [
       {
         "name": "Check overlap",
+        "where": "in the session",
         "lines": [
           "against every inventory skill;",
           "one list with a recommendation"
@@ -39,6 +40,7 @@
       {
         "name": "Pin the source",
         "gate": "Owner settles each overlap",
+        "where": "in the session",
         "lines": [
           "the exact commit; licences",
           "that allow copying only"
@@ -46,6 +48,7 @@
       },
       {
         "name": "Read, then copy",
+        "where": "in the session",
         "lines": [
           "stop on hidden or risky code;",
           "mark every change made"
@@ -53,6 +56,7 @@
       },
       {
         "name": "Register",
+        "where": "in the session",
         "lines": [
           "source, commit and licence",
           "in the registry and NOTICE"
@@ -60,6 +64,7 @@
       },
       {
         "name": "Declare per project",
+        "where": "in the session",
         "lines": [
           "each repo that uses it lists",
           "it in skill-forge.json"
@@ -92,7 +97,7 @@
         "step": 5
       }
     ],
-    "caption": "Connectors, commands, hooks and agents never move; only skills/<name>/ folders are copied."
+    "caption": "Operating model: every step runs in the session. Connectors, commands, hooks and agents never move; only skills/<name>/ folders are copied."
   },
   "fit": {
     "title": "The steward calls its discovery, and a weekly Action keeps imports current",

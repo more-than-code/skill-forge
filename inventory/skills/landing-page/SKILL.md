@@ -9,9 +9,11 @@ description: >
   and their AI agents (llms.txt, connect over MCP), Updated and Added dates from source
   history, a separate site repo with previews, plain section headings, a section ranking
   table kept in the site repo and checked by an order test, link previews (og:image and
-  the X large card on every page, with a guard test), and visual checks before hand-off.
-  Activate when building, redesigning or reviewing a landing or marketing page, or its
-  comparison table.
+  the X large card on every page, with a guard test), the product name in the header,
+  the code host's icon in the header, and visual checks before hand-off. Activate when
+  building, redesigning or reviewing a landing or marketing page or its comparison table,
+  and for any change to a product Site's header, footer, navigation or pages, even a
+  phone, layout or copy fix that does not mention the landing page.
 ---
 
 # Landing Page
@@ -86,9 +88,11 @@ tools vary per product; the doctrine and the checks below do not.
    - Closing band: may repeat the primary action; sign-in only as a small text link.
    - One action style system: one primary button, the rest secondary buttons. No bare
      text links mixed in among buttons.
-   - The header's source link points at the main product repo; the site's own repo goes
-     in the footer ("Site source"). An open-source section lists every product repo with
-     its licence.
+   - The header's source link points at the main product repo and is shown as the code
+     host's brand mark (the GitHub icon), not as a text link, with an accessible name
+     that says where it goes (`aria-label="<open-source part> on GitHub"`) and the mark
+     itself hidden from screen readers. The site's own repo goes in the footer ("Site
+     source"). An open-source section lists every product repo with its licence.
 9. **No untrue legal claims.** No trademark, certification or compliance line without
    the registration or audit behind it.
 10. **Plain headings.** A section title says, in plain words, what the section answers
@@ -100,6 +104,17 @@ tools vary per product; the doctrine and the checks below do not.
       meaning.
     - Prefer the product's own nouns and verbs ("How Deploybot runs a deploy") to
       abstractions; the hero may carry the value line, the sections carry the facts.
+11. **Name the product the site sells.** The header brand next to the mark, the page
+    titles, `og:site_name`, the link-preview image and the first line of `llms.txt` use
+    the name of the product a visitor signs up for, written as the owner writes it.
+    - When an open-source part and the product that includes it carry different names
+      (an open core inside a hosted or closed-source product), the site uses the
+      product's name. The open-source part appears under its own name only where the
+      text is about it (the open-source section, licence lines, repo links, the GitHub
+      icon's label), described as part of the product.
+    - When both names exist and the owner has not said which one the site sells, ask
+      before building. Record both names and what each covers in the site repo's doc,
+      and have a guard test check the header brand.
 
 Where the `role-product-design` skill is also loaded, its rules on claims, privacy in
 visuals and audits apply too. The two agree on release gating: a claim about a feature
@@ -172,8 +187,10 @@ the next round.
   licence shipped in the site. Reuse the set the site already has; brand marks (GitHub
   and the like) come separately from their owners' kits.
 - Icons only where they carry meaning, at card or item level. None on section headings,
-  internal header links or hero buttons; external links (GitHub) get their brand mark.
-  Never two levels of icons on one element.
+  internal header links or hero buttons. The header's link to the code host is the one
+  header icon: the brand mark alone, with an accessible label (doctrine 8). Other
+  external links to a brand (GitHub, an app store) get its mark beside the text. Never
+  two levels of icons on one element.
 - Interactive diagrams (a hero flow, say): hover, tap or keyboard focus lifts one step,
   in its own colour, and fades the rest; a fixed-height panel beside or under the
   diagram explains that step in terms of real product behaviour, and its empty state is
@@ -339,6 +356,8 @@ and with `twitter:card` `summary` it shows a small square.
 - At phone width, `document.documentElement.scrollWidth` equals the viewport width:
   no horizontal scroll.
 - Check the header and hero together for duplicate actions (doctrine 8).
+- Check the header's brand reads as the product's name (doctrine 11) and its code-host
+  link is the brand-mark icon with an accessible label (doctrine 8), on every page.
 - Check that each element's position and weight match its importance in the ranking
   (doctrine 4): is the top path reachable from the first screen, and does nothing minor
   look as prominent as it?
@@ -372,7 +391,10 @@ review.
 - [ ] Mocks labelled "Illustrative interface"; no real names
 - [ ] One place per action; one primary button, the rest secondary; no unbacked legal
       claims
-- [ ] Icons only at card or item level; brand marks on external links only
+- [ ] Product's name in the header brand, titles, `og:site_name` and `llms.txt`; the
+      open-source part named only where the text is about it (doctrine 11)
+- [ ] Header's code-host link is the GitHub icon with an accessible label
+- [ ] Icons only at card or item level otherwise; brand marks on external links only
 - [ ] `llms.txt` visible to people with a paste-ready prompt; MCP connect card if the
       product has a server; page and `llms.txt` URLs checked equal by a test
 - [ ] Palette with semantic status colours; WCAG AA in light and dark

@@ -8,8 +8,8 @@ description: >
   claims ledger, actions and icons, colour and contrast, gated wording, guides for people
   and their AI agents (llms.txt, connect over MCP), Updated and Added dates from source
   history, a separate site repo with previews, plain section headings, a section ranking
-  table kept in the site repo and checked by an order test, and visual checks before
-  hand-off.
+  table kept in the site repo and checked by an order test, link previews (og:image and
+  the X large card on every page, with a guard test), and visual checks before hand-off.
   Activate when building, redesigning or reviewing a landing or marketing page, or its
   comparison table.
 ---
@@ -303,6 +303,33 @@ an upload-only project), production branch `main`, preview branch control limite
 agent prefixes. Other hosts (Vercel, Netlify, GitHub Pages, a static bucket) have the
 same settings under other names.
 
+## 6a. Link previews on every page
+
+A link to any page of the Site, pasted into X, Slack, LinkedIn or a chat app, shows the
+brand card, never the platform's placeholder. Without an image tag X shows a grey box,
+and with `twitter:card` `summary` it shows a small square.
+
+- One shared head component sets these on every public page, so no page can miss them:
+  - `<title>` and `<meta name="description">`, specific to the page.
+  - `og:title`, `og:description`, `og:url` (the canonical URL) and `og:site_name`.
+  - `og:image`: an **absolute** `https://` URL on the production domain (crawlers do not
+    resolve relative paths, and a preview host's URL breaks once it moves), with
+    `og:image:width` 1200, `og:image:height` 630, `og:image:type` and `og:image:alt`.
+  - `twitter:card` `summary_large_image`, `twitter:image` (the same URL) and
+    `twitter:image:alt`; `twitter:title` and `twitter:description` as well, since some
+    clients read only the `twitter:` tags.
+- The image: a 1200x630 PNG or JPEG (under 5 MB; aim for under 300 KB) with the brand
+  mark, product name and a one-line value statement, readable at a small size, with
+  nothing important near the edges. Commit its source (an SVG) next to it and say in the
+  README how it is rendered. One shared image is enough; per-page images come only when
+  real sharing needs them.
+- A guard test on the built output checks every page except the 404: the tags are
+  present, `og:image` and `twitter:image` are absolute URLs on the production domain, the
+  card is `summary_large_image`, and the image file exists at 1200x630.
+- An image a crawler cannot fetch is the same as none: no auth, no redirect to a
+  preview host, and served as an image type. After release, check one link in a
+  card validator or by pasting it into a draft post; platforms cache old previews.
+
 ## 7. Verify visually before hand-off
 
 - Run the site's gates: type or template check with warnings as errors, build, guard
@@ -351,6 +378,8 @@ review.
 - [ ] Palette with semantic status colours; WCAG AA in light and dark
 - [ ] Design skills loaded where they apply (tokens, brand palette, quiet UI for app-like pages)
 - [ ] Comparison rows are buyer questions, sourced and dated; full table behind an expander
+- [ ] Every page: title, description, absolute 1200x630 `og:image` with size and alt,
+      `twitter:card` `summary_large_image` and `twitter:image`; guard test on the build
 - [ ] Updated and Added dates from source history, not build time; date guard in the build
 - [ ] Guard tests for gated wording, names, URLs, JavaScript, legal claims
 - [ ] CI never deploys; previews only for agent branches; domain switch on the owner's yes

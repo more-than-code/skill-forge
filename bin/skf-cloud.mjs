@@ -57,8 +57,8 @@
 // Skill scripts are written without an executable bit: run them through
 // their interpreter (`node x.mjs`, `python3 x.py`).
 //
-// Specs: README.md ("Claude Project threads") and docs/ in the skill-forge repository
-// (THREAD-REFRESH.md, THREAD-SKILLS-LINE.md, THREAD-USAGE.md, REPO-SKILL-INSTALL.md, INSTALL-COVERAGE.md).
+// Specs: README.md (the setup block) and docs/ in the skill-forge repository
+// (CLOUD-THREADS.md, THREAD-REFRESH.md, THREAD-SKILLS-LINE.md, THREAD-USAGE.md, REPO-SKILL-INSTALL.md, INSTALL-COVERAGE.md).
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';

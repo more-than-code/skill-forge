@@ -92,8 +92,9 @@ tools vary per product; the doctrine and the checks below do not.
    - One action style system: one primary button, the rest secondary buttons. No bare
      text links mixed in among buttons.
    - The header's source link points at the main product repo and is the GitHub mark
-     followed by the visible text "GitHub" (HEADER.md section 1); never the mark alone
-     or the text alone. The site's own repo goes in the footer ("Site source"). An
+     followed by the visible text "GitHub" (HEADER.md section 1); never the text alone,
+     and the mark alone only where the header row has no room for the word (HEADER.md
+     section 2); on phones it sits in the menu with mark and word. The site's own repo goes in the footer ("Site source"). An
      open-source section lists every product repo with its licence.
 9. **No untrue legal claims.** No trademark, certification or compliance line without
    the registration or audit behind it.
@@ -121,7 +122,8 @@ tools vary per product; the doctrine and the checks below do not.
     [HEADER.md](HEADER.md) exactly: brand (mark and product name), page links in
     ranking order, the GitHub mark with its "GitHub" label, Sign in as the one header
     button; one row at every width above 640 px, and brand, Sign in and Menu at or
-    below it; a short name only where the full name does not fit. Read HEADER.md before
+    below it; the word "GitHub" hidden, or a short name used, only across the widths
+    where the row has no room, as recorded. Read HEADER.md before
     any header change, keep the site repo's header record (HEADER.md section 5) and run
     its guard test. A Site that cannot follow a rule asks the owner and records the
     exception; it never improvises a variant.

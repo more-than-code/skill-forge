@@ -17,7 +17,7 @@ no announcement bar, no language or theme switch unless the owner asks for one.
 |---|---|---|---|
 | 1 | Brand | The product's mark and its name as text, one link to `/` | The name is the product a visitor signs up for, as the owner writes it (doctrine 11). The mark is an `<img alt="">` (the text names the link). The link's accessible name is the full name at every width |
 | 2 | Page links | 2 to 5 text links to the Site's own pages or sections | In section-ranking-table order: the top-ranked path first. Plain labels of one or two words, sentence case. No icons |
-| 3 | GitHub | The GitHub mark followed by the visible text `GitHub`, linking to the main product repo | Mark 20 to 24 px, `aria-hidden="true"`, before the text. Accessible name `<open-source part> on GitHub` (it contains the visible word, WCAG 2.5.3). Not icon alone, not text alone. The site's own repo goes in the footer, never here |
+| 3 | GitHub | The GitHub mark followed by the visible text `GitHub`, linking to the main product repo | Mark 20 to 24 px, `aria-hidden="true"`, before the text. Accessible name `<open-source part> on GitHub` (it contains the visible word, WCAG 2.5.3). Never text alone; icon alone only in the narrow-row range of section 2. The site's own repo goes in the footer, never here |
 | 4 | Sign in | The header's only button, to the product's sign-in page | Only when the product has a sign-in. The Site's primary button style. Label `Sign in` |
 | 5 | Menu | The phone menu toggle, labelled `Menu` | At or below the phone boundary only (section 2) |
 
@@ -34,10 +34,17 @@ RULES.md section 1). One boundary for the header; the only other width rule is t
 name below.
 
 **Above 640 px:** all entries 1 to 4 in one row. The row never wraps and never scrolls
-sideways at any width from 641 px up. If the row does not fit at 641 px, the fix is, in
-this order: fewer page links in the row (the lowest-ranked ones move to the footer, with
-the owner's OK), shorter link labels, tighter gaps. Never a second header row, never a
-second breakpoint for the links.
+sideways at any width from 641 px up. Just above the phone boundary the row may lack
+room; the fixes, in this order, each only across the width range where it is needed:
+
+1. Hide the word `GitHub` in the row; the mark stays, and the accessible name is
+   unchanged.
+2. Show the short name (below) in place of the full name.
+3. Tighter gaps, shorter link labels, then fewer page links in the row (the
+   lowest-ranked move to the footer, with the owner's OK).
+
+Never a second header row. Each range used goes in the header record (section 5); from
+the end of the widest range up, the full name and the word `GitHub` both show.
 
 **At or below 640 px:** one row of three entries: brand, Sign in, Menu. The page links and
 the GitHub entry move into the menu, in the same order as the wide row, with GitHub as
@@ -46,11 +53,11 @@ the page scrolls (`position: sticky`). The menu is a `<details>` disclosure, so 
 with no script; it opens as a panel under the header row, full width, each item at least
 44 px tall.
 
-**Short name:** the full name shows at every width where it fits on at most two lines
-beside Sign in and Menu, down to 320 px. Only when it does not fit, the site uses one
-short name, approved by the owner and written in the site repo's doc, below a single
-width (for example `SKF Cloud` below 360 px). The link's accessible name stays the full
-name.
+**Short name:** the full name shows wherever it fits: on phones, on at most two lines
+beside Sign in and Menu, down to 320 px; above 640 px, on the one row. Only where it
+does not fit, the site uses one short name, approved by the owner, across the width
+ranges written in the header record (for example `SKF Cloud` below 360 px and from 641
+to 699 px). The link's accessible name stays the full name.
 
 ## 3. Reference markup
 
@@ -98,15 +105,18 @@ later change cannot drift from this file:
 - The header holds, in this order: brand, the page links listed in the site repo's
   header record, the GitHub link, Sign in (when gated on), and the menu.
 - The GitHub link's `href` is the main product repo, it contains an `aria-hidden` SVG and
-  the visible text `GitHub`, and its accessible name ends in `on GitHub`.
+  the text `GitHub` (in the row and in the menu), and its accessible name ends in
+  `on GitHub`.
 - Exactly one element with the button class in the header.
 - The menu lists the same page links in the same order, then the GitHub link.
 
 And at the visual check (section 7 of SKILL.md), measured in a browser on the home page
 and one inner page:
 
-- At 1280, 1024, 800 and 641 px: the header is one row (its height is the 64 px row
-  height) and `scrollWidth` equals the viewport width.
+- At 1280, 1024, 800 and 641 px, and at each edge of the ranges in the header record:
+  the header is one row (its height is the 64 px row height) and `scrollWidth` equals
+  the viewport width. The word `GitHub` and the full name are visible at every width
+  outside the record's ranges.
 - At 640, 390, 360 and 320 px: brand, Sign in and Menu in one row; the opened menu shows
   every page link and GitHub (mark and text); every tap target at least 44 px; no
   sideways scroll.
@@ -119,7 +129,8 @@ the guard test and every review read the same facts:
 | Field | Example |
 |---|---|
 | Product name (brand) | Skill Forge Cloud |
-| Short name, and below which width | SKF Cloud, below 360 px |
+| Short name, and its width ranges | SKF Cloud, below 360 px and 641-699 px |
+| `GitHub` word hidden in the row | 641-739 px |
 | Open-source part (GitHub label) | Skill Forge |
 | Main product repo | `https://github.com/more-than-code/skill-forge` |
 | Page links, in order | Skills, Harness, Agent setup, Search |

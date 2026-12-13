@@ -864,13 +864,13 @@
     },
     "inventory/skills/skill-explainer": {
       "name": "skill-explainer",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-IW1ekSEcP0h+tKdBDuL89jQuL6zGAKIjS/EBjEyc7og=",
+      "integrity": "sha256-gaCkxBKcN0xXIUgDAs7V/HdqHPHZuCuo/lp3cTAYz94=",
       "files": {
-        "SKILL.md": "sha256-lhVe7N8VFIy+2Bk26YuycIjOMuOzlvMXKGqNJyVTCdo="
+        "SKILL.md": "sha256-KkXBblw1ahaDFtXVBqWMoxhL/dv47Q/Xaz2jnwAjlmM="
       }
     },
     "inventory/skills/skill-forge-authoring": {

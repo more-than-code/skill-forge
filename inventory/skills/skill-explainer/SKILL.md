@@ -1,16 +1,21 @@
 ---
 name: skill-explainer
-description: Explain how a Skill Forge skill works, as diagrams on its Site page - its mental model, what it reads, its steps and what it hands back, the skills and tools it works with, and its use cases - by writing the explainer fields of showcase/<skill>/showcase.json from the skill's own text. Activate when asked to illustrate, diagram, explain or visualise how a registry skill operates, or to add or refresh a skill's showcase. Not for selling a product (landing-page) or for one-off diagrams in chat or artifacts.
+description: Explain how a Skill Forge skill works, as diagrams on its Site page - its mental model, what it reads, its steps and what it hands back, where each step runs and where a person decides, the skills and tools it works with, and its use cases - by writing the explainer fields of showcase/<skill>/showcase.json from the skill's own text. Activate when asked to illustrate, diagram, explain or visualise how a registry skill operates, or to add or refresh a skill's showcase. Not for selling a product (landing-page) or for one-off diagrams in chat or artifacts.
 ---
 
 # Skill explainer
 
 A skill page lists a description and files; a reader still cannot tell what the skill does
-when it runs. An explainer answers four questions with pictures the Site draws itself:
+when it runs. An explainer shows it with pictures the Site draws itself. A good one is not a
+correct table of the skill's parts: it makes the one idea a newcomer needs visible at a glance.
 
-1. **What does it assume about the world?** (`model`: a stack of layers, each with who changes it)
-2. **What does it read, do and hand back?** (`operation`: reads, steps, outputs)
-3. **What does it work with?** (`fit`: skills and tools around it)
+The diagrams it can use:
+
+1. **What does it assume about the world?** (`model`: rows with two named columns; a stack of
+   layers by default)
+2. **What does it read, do and hand back?** (`operation`: reads, steps, outputs, with where each
+   step runs and where a person must say yes)
+3. **What does it work with?** (`fit`: neighbours, each with its relation)
 4. **When would I reach for it?** (`useCases`: what someone asks, what they get)
 
 The format, limits and order are in skill-forge `docs/SHOWCASE.md`; `node bin/cli.js validate`
@@ -23,19 +28,41 @@ it cites. Note, with the line each comes from:
 
 - the nouns it manages (layers, files, branches, items, phases) and who changes each;
 - what it reads before acting, and what it writes or proposes, split by **who acts** on each
-  output (the agent now, the owner, a PR, another system);
-- the steps it numbers, and the things it must never do;
+  output (the agent now, the owner, a PR, another system), and which step produces it;
+- the steps it numbers, **where each runs** (this machine, a cloud thread, CI) and **where a
+  person must decide** before the next one;
+- the things it must never do;
 - the skills, scripts and tools it names, and the verb that joins them;
 - the triggers in its description.
 
-## 2. Choose the diagrams
+## 2. Write the one idea first
 
-- `operation`: always, unless the skill is a plain list of rules (then `howItWorks` alone). Reads on the left, the
-  skill's numbered steps in its own box, outputs on the right grouped by who acts. Two to five
-  steps: merge sub-steps rather than abbreviate them.
-- `model`: only when the skill rests on a structure a reader must hold in their head (load
-  layers, phases, tiers, an approval ladder). A skill with no such structure gets none; an
-  invented stack misleads.
+Before choosing any picture, write one sentence: what must a newcomer understand first about
+this skill? Name what moves or changes, where, and who decides ("Nothing leaves the machine
+without the owner's yes, and nothing is deleted before the cloud sees it arrive"). It becomes
+the title of the diagram that shows it, and the test in step 5 checks the drawing against it.
+If the sentence needs the skill's own jargon to make sense, it is not the idea yet.
+
+## 3. Choose the shape that shows it
+
+Pick each diagram for what it must show, and fill every fact from step 1 into a field, not a
+caption:
+
+| The skill's structure | Use | Fields that carry it |
+|---|---|---|
+| Layers or tiers that load or override in order | `model` as a stack | `layers` (`owner` = who changes it); default column heads |
+| Things sorted into destinations or kinds | `model` as a mapping | `heads` naming both columns (for example "On the machine, and where it goes" / "How it moves"), `holds` = the destination |
+| Steps that run in different places | `operation` | `where` on each step ("on the machine", "from the cloud") |
+| A point where a person must say yes | `operation` | `gate` on the step it unlocks ("Owner's yes to the exact list") |
+| An output one step produces, an input one step reads | `operation` | `step` on that read or output, so its connector meets that step |
+| Neighbours of different kinds | `fit` | `relation` on each part: `calls`, `called-by`, `hands-to`, `instead` or `follows` |
+
+- `operation`: always, unless the skill is a plain list of rules (then `howItWorks` alone). Two
+  to five steps: merge sub-steps rather than abbreviate them. Give every read and output a
+  `step` when one step reads or produces it; leave it out only when the skill as a whole does.
+- `model`: only when the skill rests on a structure a reader must hold in their head. A skill
+  with no such structure gets none; an invented stack misleads. A mapping is not a stack: name
+  its columns with `heads`, or the page labels them "Layer" and "Who changes it".
 - `fit`: when the skill names other skills or tools it calls, hands off to or is called by.
   Mark registry skills `skill: true` so the Site links them. At most four; pick the ones a
   reader would otherwise confuse with it or need beside it.
@@ -43,25 +70,36 @@ it cites. Note, with the line each comes from:
   `get` names the concrete thing returned (a report, a PR, text to paste), not a benefit.
 
 Each diagram's `title` states the finding ("It reads the whole setup, then hands each fix to
-whoever can make it"), not a label ("Operation").
+whoever can make it"), not a label ("Operation"). The diagram that shows the one idea carries
+the step 2 sentence as its title.
 
-## 3. Write it
+## 4. Write it
 
 - **Facts only.** Every box traces to the skill's text. Nothing planned, no counts, no claims
   of use. If the text is unclear, quote it in the PR and ask; do not guess.
-- **Plain words, the skill's own terms.** Command names and file names as written
-  (`install --top-up`, `skill-forge.json`); no marketing adjectives.
+- **Plain words.** Command and file names as written (`install --top-up`, `skill-forge.json`).
+  A term the skill coins ("lines", "the store", "harvest") is replaced with a plain word or
+  explained once where it first appears; a box must make sense to someone who has not read the
+  skill. No marketing adjectives.
 - **Fit the boxes.** SVG text does not wrap, so the limits in `docs/SHOWCASE.md` are hard.
-  Split a line at a natural break; never cut a word.
-- **One accent at most**, on the layer or step that matters most.
-- `value` and `workflow` stay required; add `inAction` only with a real run (its `source` names
-  the commit and date). Leave it out rather than invent one.
+  Split a line at a natural break; never cut a word. When a fact does not fit, find the plain
+  short way to say it rather than a fragment.
+- **One accent at most**, on the layer that matters most. Gates are drawn in their own colour,
+  so they need no accent.
+- `value` and `workflow` stay required. The Site shows `workflow` only when there is no
+  `operation` diagram, so keep it the full ordered list. Add `inAction` only with a real run
+  (its `source` names the commit and date). Leave it out rather than invent one.
 
-## 4. Check and hand off
+## 5. Check and hand off
 
 1. `node bin/cli.js validate` in skill-forge (showcases need no lock or version bump).
 2. Preview on the Site: in a skill-forge-site checkout, `pnpm catalog <skill-forge checkout>`,
    then `pnpm build` and look at `/skills/<name>` in light, dark and at 390px. A box whose
    text overflows is a text fix, not a layout change.
-3. Open the skill-forge PR into the repo's base branch with a screenshot of each page. The Site
+3. **Newcomer test.** From the diagrams alone, without the skill's text, answer: what moves or
+   changes, where each step runs, when a person decides, and which step produces each output.
+   Then read the step 2 sentence: does the drawing show it without the caption? Any answer
+   that needs the caption or the skill's text is a gap in the drawing; fix the fields, not the
+   caption.
+4. Open the skill-forge PR into the repo's base branch with a screenshot of each page. The Site
    shows the explainer after its next catalog refresh from skill-forge `main`.

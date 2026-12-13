@@ -14,7 +14,7 @@
       "review-checklist": "^0.1.0",
       "skill-forge-import": "^0.1.0",
       "defect-drainer-workflow": "^0.3.0",
-      "skill-explainer": "^0.1.0"
+      "skill-explainer": "^0.2.0"
     },
     "shims": [
       "claude-code"

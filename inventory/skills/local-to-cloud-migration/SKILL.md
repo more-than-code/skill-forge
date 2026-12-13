@@ -41,7 +41,7 @@ core as written and find the same facts in that tool's own docs.
 |---|---|---|
 | **Agent harness**: the AI coding agent used on the machine | Where its session data, memory and scheduled tasks live; how a cloud session can run commands on the machine; anything it refuses to delete | [Claude Code](adapters/claude-code.md) |
 | **Cloud workspace**: where the work continues | The shared files, the memory or notes store, and the instructions and setup new sessions load | [Claude Projects](adapters/claude-code.md) (same file) |
-| **Code host**: where the repos' remotes live | How to check a commit is on the remote from the cloud side; how pull requests and protected branches work | [GitHub](adapters/github.md) |
+| **Code host**: where the repos' remotes live | How to check a commit is on the remote from the cloud side; how pull requests and protected branches work | [GitHub](adapters/github.md); GitLab, Bitbucket and the like the same way, through their own remote checks |
 | **Tracker**: where open work items go | How to find, file and link an item in the owning product's tracker | [Defect Drainer](adapters/defect-drainer.md); GitHub Issues, Jira and the like the same way |
 
 ## Rules for every step

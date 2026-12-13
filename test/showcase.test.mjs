@@ -285,3 +285,21 @@ test('icons: known names only, one icon per place, and at most five kinds', () =
     assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
   }
 });
+
+test('icons: one icon never stands for two places, and every gate counts as a person icon', () => {
+  const data = explainer();
+  data.operation.steps[0].icon = 'machine';
+  data.operation.steps[1].where = 'machine or cloud';
+  data.operation.steps[1].icon = 'machine';
+  let errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.ok(errors.some((e) => /icon "machine" already stands for "in the session"/.test(e)), errors.join('; '));
+  const gated = explainer();
+  gated.operation.steps[0].gate = "Owner's yes";
+  gated.operation.steps[0].icon = 'machine';
+  gated.operation.steps[1].icon = 'machine';
+  gated.operation.reads = ['cloud', 'repo', 'tracker', 'files'].map((icon) => ({ name: icon, lines: ['x'], icon }));
+  errors = [];
+  checkShowcaseData(gated, 'showcase/x', errors, new Set(['known-skill']));
+  assert.ok(errors.some((e) => /uses 6 kinds of icon/.test(e)), errors.join('; '));
+});

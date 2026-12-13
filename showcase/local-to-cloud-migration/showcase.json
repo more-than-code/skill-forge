@@ -86,7 +86,8 @@
           "changes no file, branch",
           "or process; ends in a report"
         ],
-        "icon": "machine"
+        "icon": "machine",
+        "gate": "Owner agrees the scope"
       },
       {
         "name": "Harvest plan",
@@ -138,14 +139,14 @@
       {
         "name": "Repos and tracker",
         "lines": [
-          "rescue/ branches, doc pull",
-          "requests, open work items"
+          "code host: rescue/ branches,",
+          "doc pull requests",
+          "tracker: open work items"
         ],
         "step": 3,
         "tools": [
           "GitHub",
-          "Defect Drainer",
-          "Jira"
+          "Defect Drainer"
         ]
       },
       {

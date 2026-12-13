@@ -55,7 +55,16 @@ operation diagram, as `tools` on the read or output box whose role they fill (th
 code host: GitHub, GitLab; the work items in the tracker: Defect Drainer, Jira), one short line
 of examples, so the reader sees the core and how it is used in one picture, and a reader with
 other tools sees the skill still fits. Add them only where they help a reader place the box;
-a box that is plainly the machine's own files needs none. No separate section lists them. Commands and file names the core itself runs stay in the
+a box that is plainly the machine's own files needs none. No separate section lists them. When one box
+holds two roles (repos and tracker), name each role in its lines and give one example per role,
+in the same order, so no reader takes a tracker for a code host. Name only tools the skill's own
+text names (its roles table or adapters); add an alternative to the skill first, not just to
+the picture.
+
+**Exception: the product is the subject.** When a skill exists to work one product (the Defect
+Drainer workflow, the steward of a Claude Project), that product is the skill's subject, not an
+open role: name it in the model and steps ("DD verifies", "Project instructions"), since a
+tool-neutral word would hide what the skill is for. Every other product still goes in `tools`. Commands and file names the core itself runs stay in the
 boxes (`git ls-remote`). When the skill's own text ties a step to one product, say so in the PR
 and propose splitting the skill into a core and adapters before drawing it; do not hide the tie
 in the picture. A product the skill works with as a neighbour (a skill it calls, a script it

@@ -215,3 +215,31 @@ test('explainer limits, unknown keys and fit skill names are checked', () => {
     assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
   }
 });
+
+test('column heads, step places and gates, connector steps and fit relations pass', () => {
+  const data = explainer();
+  data.model.heads = { name: 'On the machine, and where it goes', owner: 'How it moves' };
+  data.operation.steps[0].where = 'on the machine';
+  data.operation.steps[1].gate = "Owner's yes to the plan";
+  data.operation.reads[0].step = 1;
+  data.operation.outputs[0].step = 2;
+  data.fit.parts[0].relation = 'hands-to';
+  const errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.deepEqual(errors, []);
+});
+
+test('bad heads, places, gates, connector steps and fit relations are errors', () => {
+  const data = explainer();
+  data.model.heads = { name: 'x'.repeat(37), owner: 'Who', extra: 'no' };
+  data.operation.steps[0].where = 'x'.repeat(17);
+  data.operation.steps[1].gate = 'x'.repeat(31);
+  data.operation.reads[0].step = 3;
+  data.operation.outputs[0].step = 0;
+  data.fit.parts[1].relation = 'loves';
+  const errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  for (const pattern of [/heads.name is longer/, /heads has unknown key "extra"/, /steps\[0\].where is longer/, /steps\[1\].gate is longer/, /reads\[0\].step must be a step number from 1 to 2/, /outputs\[0\].step must be a step number/, /parts\[1\].relation must be one of/]) {
+    assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
+  }
+});

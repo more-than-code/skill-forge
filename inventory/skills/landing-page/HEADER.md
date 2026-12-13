@@ -22,7 +22,7 @@ no announcement bar, no language or theme switch unless the owner asks for one.
 | 5 | Menu | The phone menu toggle, labelled `Menu` | At or below the phone boundary only (section 2) |
 
 The brand sits at the left edge; entries 2 to 5 form one group at the right edge, in the
-order above. Header height is 64 px; every entry is at least 44 px tall, and at least
+order above. The row is 64 px tall, plus a 1 px bottom hairline (65 px measured); every entry is at least 44 px tall, and at least
 44 px wide where it shows only an icon (the GitHub mark with its word hidden).
 
 Gated entries (Sign in behind a build flag until the console is live) are left out, not
@@ -115,7 +115,7 @@ And at the visual check (section 7 of SKILL.md), measured in a browser on the ho
 and one inner page:
 
 - At 1280, 1024, 800 and 641 px, and at each edge of the ranges in the header record:
-  the header is one row (its height is the 64 px row height) and `scrollWidth` equals
+  the header is one row (65 px measured: the 64 px row and its hairline) and `scrollWidth` equals
   the viewport width. The word `GitHub` and the full name are visible at every width
   outside the record's ranges. Where the word is hidden, the GitHub link's box is at
   least 44 x 44 px.

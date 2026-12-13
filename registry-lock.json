@@ -527,9 +527,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-BygY0HH/g7uYUdwqwV04mlqRDKEFuceahxS8kweILUg=",
+      "integrity": "sha256-qp3wBm074kJ/AsNW5U0CfaVzkTFF3bYuE5LppJxzRbA=",
       "files": {
-        "HEADER.md": "sha256-jdJEPobFkUzeHV/g9yz4nDiFFHdLHgllSvFdwrms8LI=",
+        "HEADER.md": "sha256-IPjD7gWWmzm5ye5QXoPBdEUb8OnZaPPS/2DvrvnJkj4=",
         "SKILL.md": "sha256-oF3LniHqBE+HL1qrrdjbYxsPx+Rd8rHwKBw9WZSvgzI="
       }
     },

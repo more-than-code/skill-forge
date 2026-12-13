@@ -116,7 +116,8 @@ and one inner page:
 - At 1280, 1024, 800 and 641 px, and at each edge of the ranges in the header record:
   the header is one row (its height is the 64 px row height) and `scrollWidth` equals
   the viewport width. The word `GitHub` and the full name are visible at every width
-  outside the record's ranges.
+  outside the record's ranges. Where the word is hidden, the GitHub link's box is at
+  least 44 x 44 px.
 - At 640, 390, 360 and 320 px: brand, Sign in and Menu in one row; the opened menu shows
   every page link and GitHub (mark and text); every tap target at least 44 px; no
   sideways scroll.

@@ -1,24 +1,24 @@
 {
   "value": "Every thread in a Project starts with the same rules, skills and subagents, each loaded once. When one is missing or doubled, the steward names the layer at fault and drafts the exact fix for whoever can make it.",
   "model": {
-    "title": "A thread loads five layers at start, and every line belongs in exactly one",
+    "title": "A thread loads its setup in layers at start, and every line belongs in exactly one",
     "layers": [
       {
-        "name": "Topic line",
-        "holds": "what the Project is, in 1 or 2 sentences",
-        "owner": "Owner pastes"
-      },
-      {
-        "name": "Project instructions",
-        "holds": "how it works across repos: base branch, who merges",
-        "owner": "Owner pastes"
+        "name": "Topic line and Project instructions",
+        "holds": "what the Project is and how it works across repos",
+        "owner": "Owner pastes the steward's draft"
       },
       {
         "name": "~/.claude from the setup script",
         "holds": "workflow rules, subagents, each declared skill once",
-        "owner": "Owner pastes the declaration",
+        "owner": "Owner approves the steward's card",
         "ownerNote": "repos declare skills by PR",
         "accent": true
+      },
+      {
+        "name": "Project skills",
+        "holds": "skills about the Project, whatever repo the task is in",
+        "owner": "Owner in the Console, or on ask"
       },
       {
         "name": "Each repo's CLAUDE.md = @AGENTS.md",
@@ -29,103 +29,124 @@
         "name": "Account connectors and plugins",
         "holds": "tools, in every chat of the account",
         "owner": "Owner, in claude.ai"
+      },
+      {
+        "name": "Project memory",
+        "holds": "preferences, tested facts, terms; an index of pointers",
+        "owner": "Sessions write",
+        "ownerNote": "trimmed on the owner's yes"
       }
     ],
-    "caption": "From the skill's layer table, tested in Project threads 2026-11-24 to 11-28. The steward checks all five; repo hooks never run in a thread."
+    "caption": "From the skill's layer table, tested in Project threads. Repo hooks never run in a thread, so they are not a layer."
   },
   "operation": {
-    "title": "It reads the whole setup, then hands each fix to whoever can make it",
+    "title": "It finds the layer at fault, then hands each fix to whoever can make it",
     "reads": [
       {
         "name": "Doctor report",
         "lines": [
-          "skf-cloud.mjs doctor: setup,",
-          "repos, skills, SKF_REF"
-        ]
+          "the installer's check of setup,",
+          "repos, skills and version"
+        ],
+        "step": 1
       },
       {
         "name": "Start-up context",
         "lines": [
           "Project instructions and the",
           "setup-script block received"
-        ]
+        ],
+        "step": 1
       },
       {
         "name": "Each repo",
         "lines": [
           "CLAUDE.md, AGENTS.md,",
           "skill-forge.json, branches"
-        ]
+        ],
+        "step": 1
       },
       {
         "name": "Its own tool list",
         "lines": [
           "connectors and skills the",
           "Project never uses"
-        ]
+        ],
+        "step": 1
       }
     ],
     "steps": [
       {
         "name": "Diagnose",
+        "where": "in this thread",
         "lines": [
-          "doctor, then the diagnose.md",
-          "checklist; skill gap report"
+          "doctor, then the checklist;",
+          "a skill gap report per repo"
         ]
       },
       {
         "name": "Draft",
+        "where": "in this thread",
         "lines": [
-          "exact text the owner pastes"
+          "exact text and setup script",
+          "for the owner"
         ]
       },
       {
         "name": "Fix repos by PR",
+        "where": "in this thread",
         "lines": [
-          "one per repo, into the base"
+          "one per repo, into the base;",
+          "it never merges"
         ]
       },
       {
         "name": "Verify",
+        "gate": "Owner pastes and merges",
+        "where": "in a new thread",
         "lines": [
-          "a new thread runs doctor:",
-          "no issues, each skill once"
+          "doctor shows no issues,",
+          "each skill once"
         ]
       }
     ],
     "outputs": [
       {
-        "name": "Thread fixes now",
+        "name": "Fixed in this thread",
         "lines": [
           "install --top-up adds missing",
           "skills; --refresh updates",
           "this thread to main"
-        ]
+        ],
+        "step": 1
       },
       {
-        "name": "Owner pastes",
+        "name": "For the owner",
         "lines": [
-          "setup-script block, topic",
-          "line, Project instructions",
-          "(it cannot edit settings)"
-        ]
+          "the setup script on an",
+          "approval card; topic line",
+          "and instructions to paste"
+        ],
+        "step": 2
       },
       {
-        "name": "Thread opens PRs",
+        "name": "PRs, one per repo",
         "lines": [
-          "CLAUDE.md = @AGENTS.md, drop",
-          "vendored copies, add or drop",
-          "declared skills; never merges"
-        ]
+          "CLAUDE.md = @AGENTS.md, no",
+          "committed skill copies,",
+          "declared skills added or dropped"
+        ],
+        "step": 3
       }
     ],
-    "caption": "doctor is read-only. Pasted settings and merged PRs reach new threads; a top-up or refresh also reaches the current one."
+    "caption": "Pasted settings and merged PRs reach only new threads, which is why the check runs in a new one."
   },
   "fit": {
     "title": "It runs Skill Forge's cloud installer and calls on two other skills",
     "parts": [
       {
         "name": "skf-cloud.mjs",
+        "relation": "calls",
         "lines": [
           "runs its doctor, install",
           "--top-up and --refresh"
@@ -133,6 +154,7 @@
       },
       {
         "name": "skill-forge-import",
+        "relation": "calls",
         "lines": [
           "finds skills the registry",
           "lacks, trusted sources only"
@@ -148,6 +170,7 @@
       },
       {
         "name": "skill-forge-project",
+        "relation": "instead",
         "lines": [
           "proposes skills in local",
           "sessions without the report"

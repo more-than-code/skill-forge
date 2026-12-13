@@ -1,5 +1,19 @@
 {
-  "value": "Retire a laptop without losing work. Everything worth keeping reaches your repos, your tracker and your cloud workspace first, secrets never move, and nothing is deleted until a cloud session has seen it all arrive and you approve the exact list.",
+  "value": "Retire a laptop without losing work: everything worth keeping reaches your repos, your tracker and your cloud workspace first.",
+  "highlights": [
+    {
+      "title": "Nothing worth keeping is lost",
+      "line": "Unpushed work, docs and decisions reach your repos and workspace before anything is deleted."
+    },
+    {
+      "title": "Secrets never leave the machine",
+      "line": "A secrets scan runs before every push and copy. Keys and .env files are never copied anywhere."
+    },
+    {
+      "title": "Nothing is deleted without your yes",
+      "line": "It looks first without changing anything, then deletes only the exact list you approve."
+    }
+  ],
   "model": {
     "title": "Every item on the machine gets one destination, and secrets get none",
     "heads": {
@@ -82,48 +96,28 @@
       {
         "name": "Audit, read-only",
         "where": "on the machine",
-        "lines": [
-          "changes no file, branch",
-          "or process; ends in a report"
-        ],
         "icon": "machine",
         "gate": "Owner agrees the scope"
       },
       {
         "name": "Harvest plan",
-        "where": "machine or cloud",
-        "lines": [
-          "a destination for every",
-          "item; defaults need no answer"
-        ]
+        "where": "machine or cloud"
       },
       {
         "name": "Rescue",
         "gate": "Owner's yes to the plan lines",
         "where": "on the machine",
-        "lines": [
-          "secrets scan before every",
-          "push and every copy"
-        ],
         "icon": "machine"
       },
       {
         "name": "Check it arrived",
         "where": "from the cloud",
-        "lines": [
-          "each branch, pull request,",
-          "file and item, read back"
-        ],
         "icon": "cloud"
       },
       {
         "name": "Delete",
         "gate": "Owner's yes to the exact list",
         "where": "on the machine",
-        "lines": [
-          "re-audit first, then only",
-          "the listed paths"
-        ],
         "icon": "machine"
       }
     ],
@@ -246,14 +240,14 @@
   ],
   "inAction": [
     {
-      "caption": "First real run: moving Defect Drainer, one of our products, off the owner's Mac. A summary of what the run taught the skill, taken from the revision it led to; no paths or folder names.",
+      "caption": "First run: retiring Defect Drainer, one of our products, from the owner's Mac. Nothing was lost, including an old clone with 17 commits that had never been pushed. A summary of the owner's run report.",
       "source": "Run on 2026-11-29; its 14 lessons became local-to-cloud-migration 0.2.0 (skill-forge PR #34, commit 286d091)",
-      "excerpt": "What the run changed in the skill (summary):\n- Pushed or not is checked against the remote itself, never against cached refs\n- It never enters a folder it will delete: Claude Code refuses to delete a former working folder\n- Copies and backups anywhere in the home folder are found in the first pass\n- Active app sessions come from the app's session list, with any Remote Control client named\n- Archived transcripts go on the delete list as one line\n- Without a secrets scanner, a hit is told from a test value by its length only, never printed"
+      "excerpt": "What the run came to:\nRemoved:     about 6.2 GB from the Mac\nLost:        nothing\nFound:       an old clone with 17 never-pushed commits\nOpen to-dos: 18 checked, the 2 still real filed as work items\nFed back:    14 lessons, all in version 0.2.0"
     },
     {
-      "caption": "Second real run: moving Briefed, another of our products, off the same Mac. A summary of the ten work items filed from the run, taken from the revision that fixed them.",
+      "caption": "Second run: retiring Briefed, another of our products, from the same Mac. A live check caught work that cached data called pushed, and what the audit missed became rules. A summary of the run's work items.",
       "source": "Run on 2026-11-30; its 10 work items became local-to-cloud-migration 0.3.0 (skill-forge PR #44, commit f0f09e0)",
-      "excerpt": "What the run changed in the skill (summary):\n- Defaults apply; the owner answers three kinds of question, each batched into one message\n- The owner's yes typed in the thread reaches the Remote Control session on the machine; a relayed yes does not\n- Database dumps and backups never move; they are deleted once production keeps its own backups\n- Scheduled tasks are found and paused before the delete\n- Large sets of docs get one plan line per folder or kind, not one per file\n- A built-in secrets scan for machines with no scanner: it prints the kind and length of a hit, never the value"
+      "excerpt": "What the run came to:\nCaught:   one unpushed commit and uncommitted work that cached\n          data called pushed, by checking the remote itself\nMissed:   a scheduled task still running from the folder to delete\nMissed:   25 app sessions left listed after their history was gone\nMissed:   a backup copy outside the workspace, found by the owner\nFed back: 10 work items, all fixed in version 0.3.0, which now\n          pauses scheduled tasks and searches the whole home folder"
     }
   ]
 }

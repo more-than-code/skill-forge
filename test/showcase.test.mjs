@@ -303,3 +303,16 @@ test('icons: one icon never stands for two places, and every gate counts as a pe
   checkShowcaseData(gated, 'showcase/x', errors, new Set(['known-skill']));
   assert.ok(errors.some((e) => /uses 6 kinds of icon/.test(e)), errors.join('; '));
 });
+
+test('highlights take two or three short title and line pairs', () => {
+  const check = (highlights) => {
+    const errors = [];
+    checkShowcaseData({ ...valid(), highlights }, 'showcase/x', errors);
+    return errors;
+  };
+  assert.deepEqual(check([{ title: 'One', line: 'a' }, { title: 'Two', line: 'b' }, { title: 'Three', line: 'c' }]), []);
+  assert.ok(check([{ title: 'Only one', line: 'a' }]).some((e) => /highlights must be a list of 2 to 3/.test(e)));
+  assert.ok(check([{ title: 'x'.repeat(41), line: 'a' }, { title: 'Two', line: 'b' }]).some((e) => /highlights\[0\].title is longer/.test(e)));
+  assert.ok(check([{ title: 'One', line: 'y'.repeat(101) }, { title: 'Two', line: 'b' }]).some((e) => /highlights\[0\].line is longer/.test(e)));
+  assert.ok(check([{ title: 'One', line: 'a', more: 1 }, { title: 'Two', line: 'b' }]).some((e) => /unknown key "more"/.test(e)));
+});

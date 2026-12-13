@@ -48,10 +48,18 @@ most 200).
 | `icon` | Optional, on a step, a read or an output only: one of `machine`, `cloud`, `person`, `repo`, `tracker`, `files`, `lock`, drawn from Lucide (laptop, cloud, user, git-branch, list-checks, files, lock) beside the label, never in place of it. A step's icon stands for its `where`, so steps in the same place share one; a gate always shows `person`. At most five kinds on a page |
 | `tools` | Optional, on a read or output only (never a step): 1 to 3 example tools that fill that box's role, such as "GitHub", "GitLab", at most 28 characters together. Drawn as one line under the box's text ("e.g. GitHub, GitLab"), as examples, never requirements; steps stay tool-neutral |
 | `useCases` | 2 to 6 cards: `ask` (what someone says, at most 100) and `get` (what they get back, at most 200) |
+| `highlights` | Optional to `validate`, but every explainer page should have three (skill-explainer's first-glance rule). 2 to 3 points a visitor should take away at a glance: `title` (at most 40) and `line` (one sentence, at most 100). What the skill guarantees, in the reader's words, true of every case |
 
-The Site shows them in this order: value, model, operation (or howItWorks), fit, use cases,
-workflow, in action. The workflow list shows only when there is no `operation` diagram, which
-already lists the steps.
+A skill page with a showcase reads in layers, so a visitor learns what the skill is and whether
+it fits before any detail:
+
+1. The skill's name, its one-line summary and `value` (one line): what it is and who it is for.
+2. `highlights`, short.
+3. The diagrams: model, then operation (or howItWorks).
+4. Use cases, the workflow and in action, then how to install it.
+5. Fit (related skills), the full description (folded) and the files.
+
+The workflow list shows only when there is no `operation` diagram, which already lists the steps.
 
 All text is in English (the Site shows no CJK characters; `validate` refuses them) and is shown as plain text: Markdown, HTML and links appear literally, so leave them out. The Site draws the diagram and swatches itself with its
 own design tokens, so a showcase holds no SVG, CSS or script. SVG text does not wrap, which is why

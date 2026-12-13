@@ -556,7 +556,7 @@
     },
     "inventory/skills/local-to-cloud-migration": {
       "name": "local-to-cloud-migration",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
@@ -867,13 +867,13 @@
     },
     "inventory/skills/skill-explainer": {
       "name": "skill-explainer",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-Q7AOSSVaiH7AuVu0oBDBrgv/iQ7s1TQ5WPgrGdPi6OA=",
+      "integrity": "sha256-Qo06t1k3nNZczjUI9cBUBM41bL0E0ogrDp9DGKw6fqE=",
       "files": {
-        "SKILL.md": "sha256-b7w/wOgRNpgGU+bCJ6l+9OndOv7/goXMZ8T8cvwA3sw="
+        "SKILL.md": "sha256-mCMAGa13CGdi5i3qHAM6yjODgA/Ia38YMH0+57Gsz0c="
       }
     },
     "inventory/skills/skill-forge-authoring": {

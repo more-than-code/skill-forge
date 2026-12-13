@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // skf-cloud.mjs: the dependency-free installer and doctor for Claude Project threads
-// (README.md, "Claude Project threads"). Install reads a fixture registry through SKF_BASE, a
+// (docs/CLOUD-THREADS.md). Install reads a fixture registry through SKF_BASE, a
 // local mirror laid out as <base>/<ref>/<path>, exactly like raw.githubusercontent.com.
 
 const run = promisify(execFile);
@@ -627,7 +627,7 @@ test('doctor flags a repo line that forbids committing or pushing, which the clo
   assert.doesNotMatch((await report('No external workers.')).fix, /pointer/, 'the pointer hint only for a commit ban');
 });
 
-// --- Repo manifests drive skill installs (README.md, "Repositories declare skills") ---
+// --- Repo manifests drive skill installs (docs/CLOUD-THREADS.md, "Repositories declare skills") ---
 
 const manifest = (dependencies, extra = {}) => JSON.stringify({ schemaVersion: 2, skills: { dependencies, ...extra } });
 const readStateFile = async (homeDir) => JSON.parse(await read(path.join(homeDir, '.claude/skill-forge/state.json')));

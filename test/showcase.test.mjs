@@ -243,3 +243,17 @@ test('bad heads, places, gates, connector steps and fit relations are errors', (
     assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
   }
 });
+
+test('adapters list roles with example tools, and bad ones are errors', () => {
+  const data = explainer();
+  data.adapters = { title: 'Tools fill three roles', roles: [{ name: 'Tracker', needs: 'where open work items go', tools: ['Defect Drainer', 'Jira'] }] };
+  let errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  assert.deepEqual(errors, []);
+  data.adapters.roles = [{ name: 'Tracker', needs: 'x', tools: [], colour: 'red' }];
+  errors = [];
+  checkShowcaseData(data, 'showcase/x', errors, new Set(['known-skill']));
+  for (const pattern of [/roles\[0\] has unknown key "colour"/, /roles\[0\].tools must be a list of 1 to 4/]) {
+    assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern} in ${errors.join('; ')}`);
+  }
+});

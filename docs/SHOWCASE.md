@@ -45,9 +45,10 @@ most 200).
 | `model.heads` | Optional. The two column heads, when the rows are not a stack of layers (a mapping of items to destinations, say): `name` (the left column, at most 36) and `owner` (the right, at most 24). Without it the Site uses "Layer, top to bottom" and "Who changes it" |
 | `operation` | Three columns joined by connectors: `reads` (1 to 4 boxes: what the skill reads), `steps` (2 to 5, drawn inside the skill's own box) and `outputs` (1 to 4: what it hands back, named by who acts). Boxes have a `name` (at most 22; steps 24) and `lines` (at most 32 each: reads 1 to 2, steps 0 to 2, outputs 1 to 3). A step may have `where` (where it runs, at most 16, such as "on the machine") and `gate` (a decision a person makes before it, at most 30, drawn as a marker above the step). A read or output may have `step` (a step number): its connector meets that step; without one it meets the skill's name. Shown in place of `howItWorks` when both exist |
 | `fit.parts` | 1 to 4 neighbours drawn around the skill: `name` (at most 26), 1 to 2 `lines` (at most 30: the relation), optional `skill: true` when `name` is a registry skill (validate checks it; the Site links it), optional `relation` (what the part is to the skill: `calls`, `called-by`, `hands-to`, `instead` or `follows`; the Site writes it on the connector) |
+| `adapters.roles` | Optional. When the skill's core names no particular tool: 1 to 6 roles the core leaves open, each with `name` (the role, at most 32, such as "Tracker"), `needs` (what the core needs from it, at most 100) and `tools` (1 to 4 example tools that fill it, at most 24 each, such as "Defect Drainer"). Shown after the operation diagram, as examples, never as requirements |
 | `useCases` | 2 to 6 cards: `ask` (what someone says, at most 100) and `get` (what they get back, at most 200) |
 
-The Site shows them in this order: value, model, operation (or howItWorks), fit, use cases,
+The Site shows them in this order: value, model, operation (or howItWorks), adapters, fit, use cases,
 workflow, in action. The workflow list shows only when there is no `operation` diagram, which
 already lists the steps.
 

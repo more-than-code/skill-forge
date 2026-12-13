@@ -1,5 +1,5 @@
 {
-  "value": "Retire a laptop without losing work. Everything worth keeping reaches your repos and your Project first, secrets never move, and nothing is deleted until a cloud session has seen it all arrive and you approve the exact list.",
+  "value": "Retire a laptop without losing work. Everything worth keeping reaches your repos, your tracker and your cloud workspace first, secrets never move, and nothing is deleted until a cloud session has seen it all arrive and you approve the exact list.",
   "model": {
     "title": "Every item on the machine gets one destination, and secrets get none",
     "heads": {
@@ -14,18 +14,18 @@
       },
       {
         "name": "Docs, specs, plans, assets",
-        "holds": "to the repo's docs/ or assets/, or Project files",
+        "holds": "to the repo's docs/ or assets/, or workspace files",
         "owner": "A pull request, after the yes"
       },
       {
-        "name": "Decisions and preferences",
-        "holds": "to Project memory or the repo's decision log",
+        "name": "Decisions, rules, preferences",
+        "holds": "to the workspace's memory or its instructions",
         "owner": "Proposed with their source"
       },
       {
-        "name": "Local rules, skills and hooks",
-        "holds": "to the Project setup",
-        "owner": "Steward drafts, owner pastes"
+        "name": "Open work items in local notes",
+        "holds": "to the product's tracker, if still real",
+        "owner": "Logged after the owner's yes"
       },
       {
         "name": "Secrets and database dumps",
@@ -53,10 +53,10 @@
         "step": 1
       },
       {
-        "name": "Claude session data",
+        "name": "Agent session data",
         "lines": [
-          "transcripts and memory,",
-          "app sessions, scheduled tasks"
+          "transcripts, memory notes,",
+          "sessions, scheduled tasks"
         ],
         "step": 1
       },
@@ -98,8 +98,8 @@
         "name": "Check it arrived",
         "where": "from the cloud",
         "lines": [
-          "each branch, PR, file and",
-          "memory entry, read back"
+          "each branch, pull request,",
+          "file and item, read back"
         ]
       },
       {
@@ -122,18 +122,18 @@
         "step": 1
       },
       {
-        "name": "Repos",
+        "name": "Repos and tracker",
         "lines": [
-          "rescue/ branches and doc",
-          "PRs, never the default branch"
+          "rescue/ branches, doc pull",
+          "requests, open work items"
         ],
         "step": 3
       },
       {
-        "name": "Project",
+        "name": "Cloud workspace",
         "lines": [
-          "memory entries and files;",
-          "setup the steward drafts"
+          "files and memory entries;",
+          "setup drafted for the owner"
         ],
         "step": 3
       },
@@ -148,6 +148,44 @@
     ],
     "caption": "The plan also asks about anything with no default, such as a secret not stored anywhere else."
   },
+  "adapters": {
+    "title": "The core names no tool: any agent, code host and tracker can fill its four roles",
+    "roles": [
+      {
+        "name": "Agent harness",
+        "needs": "where its session data and scheduled tasks live; how a cloud session runs commands there",
+        "tools": [
+          "Claude Code"
+        ]
+      },
+      {
+        "name": "Cloud workspace",
+        "needs": "shared files, a memory store, and the instructions and setup new sessions load",
+        "tools": [
+          "Claude Projects"
+        ]
+      },
+      {
+        "name": "Code host",
+        "needs": "a check from the cloud that a commit is on the remote, and pull requests",
+        "tools": [
+          "GitHub",
+          "GitLab",
+          "Bitbucket"
+        ]
+      },
+      {
+        "name": "Tracker",
+        "needs": "where still-open work items from local notes are logged, one item each",
+        "tools": [
+          "Defect Drainer",
+          "GitHub Issues",
+          "Jira"
+        ]
+      }
+    ],
+    "caption": "Adapters for Claude Code with Claude Projects, GitHub and Defect Drainer ship with the skill; with any other tool, run the core and find the same facts in its docs."
+  },
   "fit": {
     "title": "It hands setup to the steward and leaves machines that stay to other skills",
     "parts": [
@@ -155,8 +193,8 @@
         "name": "claude-project-steward",
         "relation": "hands-to",
         "lines": [
-          "drafts the Project setup",
-          "from what the plan hands it"
+          "with Claude Projects: drafts",
+          "the setup from the plan"
         ],
         "skill": true
       },
@@ -192,7 +230,7 @@
   "useCases": [
     {
       "ask": "I'm handing this laptop back. Get my project off it safely.",
-      "get": "Unpushed work on rescue/ branches, docs by PR, decisions in Project memory, then a delete list you approve and the space freed."
+      "get": "Unpushed work on rescue/ branches, docs by PR, decisions in your workspace's memory, then a delete list you approve and the space freed."
     },
     {
       "ask": "Move this project off my laptop to cloud threads.",

@@ -556,7 +556,7 @@
     },
     "inventory/skills/local-to-cloud-migration": {
       "name": "local-to-cloud-migration",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,

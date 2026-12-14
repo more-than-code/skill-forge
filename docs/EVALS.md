@@ -1,6 +1,6 @@
 # Skill Forge evaluation — design
 
-Status: **approved by the owner (2026-11-27), not built.** Design only, part of the
+Status: **approved by the owner (2026-11-27); first suites authored ([`evals/`](../evals/README.md)), runner not built.** Part of the
 [platform](PLATFORM.md) design. It answers the Defect Drainer requirement "Eval: show whether
 a skill or rule change actually helps agents" and feeds the Console's Evaluation page
 ([CONSOLE.md](CONSOLE.md#evaluation-results)). The jobs run on the Defect Drainer worker, extended

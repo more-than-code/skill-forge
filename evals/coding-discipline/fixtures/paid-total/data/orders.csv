@@ -1,0 +1,6 @@
+id,customer,amount,status
+1001,Ada,40.00,paid
+1002,Grace,12.50,refunded
+1003,Linus,20.00,paid
+1004,Barbara,7.25,pending
+1005,Ken,12.50,paid

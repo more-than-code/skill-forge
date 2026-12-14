@@ -118,7 +118,7 @@ flowchart LR
   ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)).
 - **When:** every thread start, from the refresh hook, from local files only.
 - **On its own:** adds a short summary to the agent's context: skills in use, `Not updated`,
-  `Declared but not installed`, `Retired`, `Opt-in rules on`, a `Snapshot` rebuild hint and a
+  `Declared but not installed`, `Removed for this project`, `Retired`, `Opt-in rules on`, a `Snapshot` rebuild hint and a
   `Usage` failure. The
   agent tells the user in its first reply only what needs them, and says nothing about skills
   that are fine.

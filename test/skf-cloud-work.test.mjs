@@ -89,6 +89,10 @@ test('shellChange ignores text fed through a heredoc, unless a shell runs it (DD
   assert.equal(shellChange('git commit -F - <<EOF\nfix: thing\nEOF'), 'git commit', 'the command that takes the heredoc counts');
   assert.equal(shellChange('bash <<EOF\ngit push origin dev\nEOF'), 'git push', 'a heredoc a shell runs is commands');
   assert.equal(shellChange('ssh host sh -s <<EOF\ngit tag v1\nEOF'), 'git tag');
+  assert.equal(shellChange('ssh host <<EOF\ncd repo && git push\nEOF'), 'git push', 'ssh runs the text remotely');
+  assert.equal(shellChange('cat <<EOF | bash\ngit push origin dev\nEOF'), 'git push', 'piped to a shell after the delimiter');
+  assert.equal(shellChange("cat <<'EOF' | sh -s\ngit commit -m x\nEOF"), 'git commit');
+  assert.equal(shellChange("cat > notes.md <<'EOF'\nWe ssh in and git push.\nEOF"), null, 'a word inside the text does not count');
   assert.equal(shellChange('grep -c x <<< "git push"'), null, 'a here-string is not a heredoc and its quoted text is not a command');
   assert.equal(shellChange('cat <<EOF\nunterminated\n git push'), null, 'an unterminated heredoc runs to the end');
 });

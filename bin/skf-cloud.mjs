@@ -3713,10 +3713,12 @@ const GH_PR = new RegExp(String.raw`${CMD_START}gh\s+pr\s+(create|merge)\b`);
 const GH_API = new RegExp(String.raw`${CMD_START}gh\s+api\b([^;&|\n]*)`, 'g');
 const GH_REPO = new RegExp(String.raw`${CMD_START}gh\s+repo\s+(rename|delete|archive|unarchive|edit|transfer)\b`);
 const HEREDOC = /(?<!<)<<-?\s*(['"]?)([\w.-]+)\1/;
+// A heredoc whose line runs a shell or ssh (`bash <<EOF`, `cat <<EOF | sh`, `ssh host <<EOF`) feeds commands.
+const SHELL_WORD = /(?:^|[\s;&|(])(?:(?:ba|z|da)?sh|ssh)(?=$|[\s;&|)])/;
 
 /**
- * The command without the text it feeds through heredocs (a report or a commit message is not a command), unless that
- * text goes to a shell, where it runs.
+ * The command without the text it feeds through heredocs (a report or a commit message is not a command), unless the
+ * heredoc's line runs a shell or ssh, which runs that text.
  */
 function withoutHeredocs(command) {
   const lines = command.split('\n');
@@ -3724,7 +3726,7 @@ function withoutHeredocs(command) {
   for (let i = 0; i < lines.length; i++) {
     kept.push(lines[i]);
     const doc = HEREDOC.exec(lines[i]);
-    if (!doc || /(?:^|[\s;&|(])(?:ba|z|da)?sh\b[^<]*<</.test(lines[i])) continue;
+    if (!doc || SHELL_WORD.test(lines[i])) continue;
     const tabs = doc[0].startsWith('<<-');
     while (i + 1 < lines.length && (tabs ? lines[i + 1].replace(/^\t+/, '') : lines[i + 1]) !== doc[2]) i++;
   }

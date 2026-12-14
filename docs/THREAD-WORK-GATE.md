@@ -26,8 +26,8 @@ Changing actions:
 - an MCP tool named `..._create_pull_request` or `..._merge_pull_request`.
 
 Text a command feeds through a heredoc (`<<EOF` ... `EOF`) is not read as commands, so a report or commit message that
-names `git push` does not trigger the gate; a heredoc fed to `bash`, `sh`, `zsh`, `dash` or `ssh ... sh` still counts,
-because a shell runs it.
+names `git push` does not trigger the gate. A heredoc still counts when its line runs `bash`, `sh`, `zsh`, `dash` or
+`ssh` (`bash <<EOF`, `cat <<EOF | sh`, `ssh host <<EOF`), because a shell runs the text.
 
 Everything else is free: reads, searches, questions, research, DD calls, GitHub issues and comments, memory, project
 files and the scratchpad. A shell write that is not a commit is not caught; the commit and push are the choke point.

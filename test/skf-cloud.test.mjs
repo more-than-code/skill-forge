@@ -770,6 +770,9 @@ test('install --top-up adds a newly declared skill and leaves every other file u
   const before = await treeHashes(path.join(homeDir, '.claude'));
   const { stdout } = await topUp(['--repos-dir', reposDir]);
   assert.match(stdout, /added: beta/);
+  // Sink off (no SKF_CLOUD_URL): no install report and no line about one (spec #165).
+  assert.doesNotMatch(stdout, /SKF Cloud/);
+  assert.ok(!(await exists(path.join(homeDir, '.claude/skill-forge/usage.log'))), 'nothing tried, nothing logged');
   const after = await treeHashes(path.join(homeDir, '.claude'));
   for (const [rel, hash] of Object.entries(before)) {
     if (rel !== 'skill-forge/state.json') assert.equal(after[rel], hash, `${rel} unchanged`);

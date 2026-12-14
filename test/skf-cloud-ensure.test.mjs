@@ -4,6 +4,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -866,4 +867,58 @@ test('hookPinOf takes only the documented shape; with no home folder, top-up, do
       assert.doesNotMatch(result.stderr, /at .*skf-cloud\.mjs/, `${label}: no stack trace`);
     }
   }
+});
+
+/** A stand-in SKF Cloud ingest that records each request. */
+async function fakeIngest() {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      requests.push({ url: req.url, body: JSON.parse(body || 'null') });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"status":"applied"}');
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  after(() => {
+    server.close();
+    server.closeAllConnections?.();
+  });
+  return { url: `http://127.0.0.1:${server.address().port}`, requests };
+}
+
+test('--upgrade of the environment\'s ~/.claude copy sends the install report with trigger topup; a repo-level copy or the sink off sends none (spec #165)', async () => {
+  const base = await mirror();
+  const ingest = await fakeIngest();
+  const cloudEnv = { SKF_CLOUD_URL: ingest.url, SKF_CLOUD_TOKEN: `skfi_${'A'.repeat(43)}`, HTTPS_PROXY: undefined, https_proxy: undefined };
+  const fx = await checkout({ alpha: '^0.2.0' });
+  const user = path.join(fx.homeDir, '.claude');
+  await installedCopy(user, 'alpha', '0.1.9');
+  const statePath = path.join(user, 'skill-forge/state.json');
+  await fs.writeFile(statePath, JSON.stringify({ ...JSON.parse(await read(statePath)), ref: 'e'.repeat(40), skillSources: { alpha: 'env' }, skills: ['alpha'] }));
+  const upgraded = await ensure(fx, base, ['--upgrade', 'alpha', '--ref', REF], cloudEnv);
+  assert.equal(upgraded.code, 0, upgraded.stdout);
+  assert.equal(upgraded.stdout, 'skill-forge: upgraded alpha in ~/.claude/skills\n', 'the report adds nothing to the output');
+  assert.deepEqual(ingest.requests.map((entry) => [entry.url, entry.body.trigger]), [['/ingest/v1/installs', 'topup']]);
+  assert.deepEqual(ingest.requests[0].body.skills, [{ name: 'alpha', version: '0.2.1', origin: 'home', state: 'current' }]);
+  assert.ok(!JSON.stringify(ingest.requests[0].body).includes(fx.homeDir), 'no path in the report');
+
+  // A repo-level copy is not the environment's install: nothing is sent.
+  const repoLevel = await checkout({ alpha: '^0.2.0' });
+  await installedCopy(path.join(repoLevel.repo, '.claude'), 'alpha', '0.1.9');
+  const local = await ensure(repoLevel, base, ['--upgrade', 'alpha', '--ref', REF], cloudEnv);
+  assert.equal(local.code, 0, local.stdout);
+  assert.match(local.stdout, /upgraded alpha in .*app\/\.claude\/skills/);
+  assert.equal(ingest.requests.length, 1);
+
+  // Sink off: same output and exit code, nothing sent.
+  const off = await checkout({ alpha: '^0.2.0' });
+  await installedCopy(path.join(off.homeDir, '.claude'), 'alpha', '0.1.9');
+  const offPath = path.join(off.homeDir, '.claude/skill-forge/state.json');
+  await fs.writeFile(offPath, JSON.stringify({ ...JSON.parse(await read(offPath)), ref: 'e'.repeat(40) }));
+  const quiet = await ensure(off, base, ['--upgrade', 'alpha', '--ref', REF], { SKF_CLOUD_URL: undefined, SKF_CLOUD_TOKEN: undefined });
+  assert.deepEqual([quiet.code, quiet.stdout], [0, 'skill-forge: upgraded alpha in ~/.claude/skills\n']);
+  assert.equal(ingest.requests.length, 1);
 });

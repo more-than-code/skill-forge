@@ -38,6 +38,12 @@ So the hook tells the agent, and the agent tells the user in its first reply.
 1. In `install --refresh --hook`, after the refresh, whatever its result (`current`,
    `updated` or `failed`), build a short skills summary from local files only (`state.json`
    and the cloned repos' `skill-forge.json`; no network, no extra time budget):
+   - `WARNING: skill <name> not installed: no published version fits (<who wants which range;
+     versions available>).`, as the first lines after the heading, for each repo-declared skill
+     whose ranges no published version satisfies, and `WARNING: skill <name> not updated; the
+     copy loaded is <version>, outside the range (…)` when an older copy stays on disk. The
+     closing instruction then asks the agent to tell the user and offer the fix: a PR that moves
+     the range, or moving SKF_REF (spec #145, Joe 2026-12-14).
    - `Skills in use: <repo>: name version, …; <repo>: …; environment: name version, …`
      (`project: name version, …` for Project skills, [PROJECT-SKILLS.md](PROJECT-SKILLS.md))
    - `Not updated: <name> (<reason>)`: a declared skill that is installed but stayed at an
@@ -45,6 +51,9 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      or an edited copy the refresh keeps whole. A failed refresh gives one line instead: it
      could not refresh, and skills stay at the snapshot's commit. (Joe added this case on
      2026-11-30.)
+   - `Older than latest: <name> <version> (<repo> wants <range>; latest <version>)` for a skill
+     installed from the version index because a repo's range asks for an older one
+     (`state.json` `older`). Information only: it asks nothing of the agent (spec #145).
    - `Declared but not installed: <name> (<reason>)`, using the reasons doctor already
      records in `state.skipped` and `state.failed`. That includes a name from `SKF_SKILLS`
      (or a default skill) with no copy on disk, such as one the registry does not have.

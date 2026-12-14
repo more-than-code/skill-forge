@@ -204,7 +204,9 @@ function readState(root = claudeDir()) {
         reason: entry.reason,
         repos: strings(entry.repos),
         detail: typeof entry.detail === 'string' ? entry.detail : '',
-        version: typeof entry.version === 'string' ? entry.version : null
+        version: typeof entry.version === 'string' ? entry.version : null,
+        // The registry's versions for a range skip (spec #145): "0.1.0 to 0.7.0", or one version.
+        ...(typeof entry.available === 'string' ? { available: entry.available } : {})
       };
     }
   }
@@ -225,6 +227,9 @@ function readState(root = claudeDir()) {
     reposDir: typeof raw.reposDir === 'string' && path.isAbsolute(raw.reposDir) ? raw.reposDir : null,
     defaults: typeof raw.defaults === 'boolean' ? raw.defaults : null,
     retired: strings(raw.retired).filter(isSafeName),
+    // Skills installed from the version index at an older version (spec #145; empty in a state from before the field).
+    older: Object.fromEntries(Object.entries(object(raw.older)).filter(([name, entry]) => isSafeName(name)
+      && typeof entry?.version === 'string' && typeof entry.commit === 'string' && typeof entry.latest === 'string')),
     // The SKF_MCP_HIDE names whose deny entries install wrote (empty in a state from before the field).
     mcpHide: strings(raw.mcpHide).filter((name) => MCP_SERVER_NAME.test(name)),
     // The Project skills last read from SKF Cloud (null: never read, or the read is off).
@@ -483,6 +488,16 @@ function satisfiesRange(version, range) {
   return actual[0] === 0 && actual[1] === 0 && actual[2] === base[2];
 }
 
+/** Semver order of two "x.y.z" versions. */
+function compareSemver(a, b) {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  return (x[0] - y[0]) || (x[1] - y[1]) || (x[2] - y[2]);
+}
+
+/** The registry's version index (spec #145, written by `skf lock`). */
+const VERSION_INDEX_NAME = 'registry-versions.json';
+
 /** Whether a recorded skip still holds for the ranges the repos declare now (a range can be fixed by PR). */
 function stillSkipped(skip, wants) {
   if (skip.reason !== 'range' || !skip.version) return true;
@@ -665,11 +680,11 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   };
   const ownedUnder = (dir) => Object.keys(previous?.files || {}).filter((dest) => isUnder(dest, dir));
 
-  const verified = async (rel, expected, dest, label) => {
+  const verified = async (rel, expected, dest, label, ref = decl.ref) => {
     try {
       // In a refresh, a file already on disk with the locked hash needs no download (most files are these).
       const local = decl.reuseLocal && isFile(dest) ? fs.readFileSync(dest) : null;
-      const bytes = local !== null && hashBytes(local) === expected ? local : await get(rel);
+      const bytes = local !== null && hashBytes(local) === expected ? local : await fetchBytes(decl.base, ref, rel, deadline);
       if (hashBytes(bytes) !== expected) throw new Error('hash mismatch');
       planned.push({ dest, content: bytes, label });
     } catch (error) {
@@ -746,11 +761,33 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     if (isWorkstationOnly(skill)) return { skill, problem: 'workstation-only' };
     return { skill, locked };
   };
-  const planSkill = async ({ skill, locked }) => {
-    versions[`skill:${skill.name}`] = skill.version;
+  const planSkill = async ({ skill, locked }, ref = decl.ref, version = skill.version) => {
+    versions[`skill:${skill.name}`] = version;
     await inBatches(lockedFiles(skill.path, locked),
-      ([rel, expected]) => verified(`${skill.path}/${rel}`, expected, path.join(root, 'skills', skill.name, rel), `skill ${skill.name}`));
+      ([rel, expected]) => verified(`${skill.path}/${rel}`, expected, path.join(root, 'skills', skill.name, rel), `skill ${skill.name}`, ref));
   };
+
+  // The version index (spec #145): superseded versions with the last commit that carried each, read once and only on
+  // a range miss. Absent at older refs, which then skip as before.
+  let versionIndex;
+  const readVersionIndex = async () => {
+    if (versionIndex !== undefined) return versionIndex;
+    try {
+      const index = JSON.parse((await get(VERSION_INDEX_NAME)).toString('utf8'));
+      versionIndex = index?.schemaVersion === 1 && index.skills && typeof index.skills === 'object' ? index.skills : null;
+    } catch (error) {
+      versionIndex = null;
+      if (!/HTTP 404|ENOENT/.test(String(error.code || error.message))) log(`version index not read: ${error.name === 'TimeoutError' ? 'timed out' : error.message}`);
+    }
+    return versionIndex;
+  };
+  // Locks of older commits, fetched once each.
+  const oldLocks = new Map();
+  const lockAt = (commit) => {
+    if (!oldLocks.has(commit)) oldLocks.set(commit, fetchBytes(decl.base, commit, 'registry-lock.json', deadline).then((bytes) => JSON.parse(bytes.toString('utf8'))));
+    return oldLocks.get(commit);
+  };
+  const older = {};
 
   const skillSources = {};
   for (const name of decl.skills) {
@@ -793,17 +830,47 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     const outside = found.skill ? wants.filter((want) => !satisfiesRange(found.skill.version, want.range)) : [];
     let reason = null;
     let detail = '';
+    let range = null;
     if (found.problem === 'workstation-only') {
       reason = 'workstation-only';
     } else if (found.problem) {
       reason = 'not-in-registry';
       detail = 'not an installable registry skill at SKF_REF';
     } else if (outside.length > 0) {
+      // The highest published version that fits every declaring repo's range, from the version index.
+      const index = await readVersionIndex();
+      const entries = (Array.isArray(index?.[name]) ? index[name] : [])
+        .filter((entry) => SEMVER.test(entry?.version ?? '') && /^[0-9a-f]{40}$/.test(entry.commit ?? '') && typeof entry.integrity === 'string');
+      const fit = entries.filter((entry) => wants.every((want) => satisfiesRange(entry.version, want.range)))
+        .sort((a, b) => compareSemver(b.version, a.version))[0];
+      if (fit) {
+        let locked = null;
+        try {
+          locked = (await lockAt(fit.commit)).packages?.[found.skill.path];
+          // The old lock must carry the indexed version and integrity, and its file hashes must make that integrity.
+          const tree = Object.entries(locked?.files ?? {}).map(([file, hash]) => `${file}\0${hash}`).join('\n');
+          if (!locked || locked.version !== fit.version || locked.integrity !== fit.integrity || hashBytes(tree) !== fit.integrity) {
+            throw new Error('the lock at that commit does not match the version index');
+          }
+        } catch (error) {
+          // Like any other failure: the copy already on disk stays.
+          fail(`skill ${name}@${fit.version}`, error.name === 'TimeoutError' || error.name === 'AbortError' ? 'timed out' : error.message,
+            ownedUnder(path.join(root, 'skills', name)));
+          continue;
+        }
+        log(`skill ${name}: ${fit.version} from ${fit.commit.slice(0, 12)} (${outside.map((want) => `${want.repo} wants ${want.range}`).join(', ')}; SKF_REF has ${found.skill.version})`);
+        skillSources[name] = repos;
+        older[name] = { version: fit.version, commit: fit.commit, latest: found.skill.version };
+        await planSkill({ skill: found.skill, locked }, fit.commit, fit.version);
+        continue;
+      }
       reason = 'range';
-      detail = `SKF_REF has ${found.skill.version}; ${outside.map((want) => `${want.repo} wants ${want.range}`).join(', ')}`;
+      const available = [...entries.map((entry) => entry.version), found.skill.version].sort(compareSemver);
+      detail = `SKF_REF has ${found.skill.version}; ${outside.map((want) => `${want.repo} wants ${want.range}`).join(', ')}; versions available: ${available.join(', ')}`;
+      range = available.length > 1 ? `${available[0]} to ${available.at(-1)}` : available[0];
     }
     if (reason) {
-      skipped[name] = { reason, repos, detail, version: found.skill?.version ?? null };
+      skipped[name] = { reason, repos, detail, version: found.skill?.version ?? null, ...(range ? { available: range } : {}) };
       log(`skipped skill ${name} (${reason}${detail ? `: ${detail}` : ''})`);
       continue;
     }
@@ -866,7 +933,22 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
   const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => isSafeName(name)
     && (registry.skills || []).some((entry) => entry.name === name && Array.isArray(entry.tags) && entry.tags.includes('retired'))).sort();
-  return { planned, failed, failedDests, versions, skillSources, skipped, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
+  return { planned, failed, failedDests, versions, skillSources, skipped, older, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
+}
+
+/**
+ * state.json `older` (spec #145): skills installed from the version index, { name: { version, commit, latest } }, kept
+ * only while `versions` still records that version. Absent when there are none.
+ */
+function olderFields(versions, ...sources) {
+  const older = {};
+  for (const source of sources) {
+    for (const [name, entry] of Object.entries(source ?? {})) {
+      if (versions[`skill:${name}`] === entry?.version) older[name] = entry;
+      else delete older[name];
+    }
+  }
+  return Object.keys(older).length > 0 ? { older } : {};
 }
 
 /** Refuses a destination whose path below the target root runs through a symlink (we never write through links). */
@@ -1007,6 +1089,7 @@ async function runInstall() {
       reposDir: path.resolve(decl.reposDir),
       skillSources: plan.skillSources,
       skipped: plan.skipped,
+      ...olderFields(plan.versions, plan.older),
       retired: plan.retired,
       ...(plan.optIn ? { optIn: plan.optIn } : {}),
       ...ruleStateFields(plan),
@@ -1157,6 +1240,7 @@ async function runTopUp(args) {
           skipped,
           retired: [...new Set([...state.retired, ...plan.retired])].sort(),
           ...(optIn ? { optIn } : {}),
+          ...olderFields({ ...state.versions, ...plan.versions }, state.older, plan.older),
           versions: { ...state.versions, ...plan.versions },
           failed: [...new Set([...earlier, ...failed])],
           files: { ...state.files, ...applied.files }
@@ -1662,15 +1746,21 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   }
   const missing = new Map();
   const stale = new Map();
+  // A pin no published version fits (spec #145, section 7) leads the line as a WARNING, not among the other skips.
+  const warnings = [];
   for (const [name, skip] of Object.entries(state.skipped)) {
     if (skip.reason === 'workstation-only') continue;
     const why = clip(skip.detail || skip.reason);
-    if (installed(name)) stale.set(name, `kept at ${version(name)}: ${why}`);
+    if (skip.reason === 'range') {
+      warnings.push(installed(name)
+        ? `WARNING: skill ${name} not updated; the copy loaded is ${version(name)}, outside the range (${why}).`
+        : `WARNING: skill ${name} not installed: no published version fits (${why}).`);
+    } else if (installed(name)) stale.set(name, `kept at ${version(name)}: ${why}`);
     else missing.set(name, why);
   }
   for (const entry of state.failed) {
     const name = entry.replace(/\\/g, '/').match(/(?:^|\/)skills\/([^/]+)\//)?.[1];
-    if (!name || !isSafeName(name)) continue;
+    if (!name || !isSafeName(name) || Object.hasOwn(state.skipped, name)) continue;
     const target = installed(name) ? stale : missing;
     if (!target.has(name)) target.set(name, installed(name) ? `kept at ${version(name)}: ${clip(entry)}` : clip(entry));
   }
@@ -1701,7 +1791,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   // A declared name the registry no longer has may be a retired skill after its stub was deleted.
   const gone = Object.values(state.skipped).some((skip) => skip.reason === 'not-in-registry')
     || state.failed.some((entry) => /^skill \S+ \(unknown or not installable\)$/.test(entry));
-  const lines = ['Skill Forge, skills at thread start (from local files):'];
+  const lines = ['Skill Forge, skills at thread start (from local files):', ...warnings];
   lines.push(`Skills in use: ${[...inUse].map(([owner, names]) => `${owner}: ${names.join(', ')}`).join('; ') || 'none'}`);
   if (missing.size > 0) lines.push(`Declared but not installed: ${[...missing].map(([name, why]) => `${name} (${why})`).join('; ')}`);
   const failedRefresh = state.refresh?.result === 'failed';
@@ -1710,7 +1800,15 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   } else if (stale.size > 0) {
     lines.push(`Not updated: ${[...stale].map(([name, why]) => `${name} (${why})`).join('; ')}`);
   }
-  const problems = lines.length > 2;
+  const problems = lines.length > 2 + warnings.length;
+  // Skills installed at an older published version because a repo's range asks for it: information, not a problem.
+  const older = Object.entries(state.older).filter(([name]) => installed(name)).sort(([a], [b]) => a.localeCompare(b));
+  if (older.length > 0) {
+    lines.push(`Older than latest: ${older.map(([name, entry]) => {
+      const wants = needs.get(name)?.map((want) => `${want.repo} wants ${want.range}`).join(', ');
+      return `${name} ${entry.version} (${wants ? `${wants}; ` : ''}latest ${entry.latest})`;
+    }).join('; ')}`);
+  }
   // Opt-in rules on (docs/RULES.md): named so the agent knows the rule came from a switch; nothing when none is on.
   const rulesOn = rulesOnIn(state.optIn).filter(([name, entry]) => entry.version !== null && isFile(ruleDest(name, root)));
   if (rulesOn.length > 0) {
@@ -1735,6 +1833,9 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   const expiring = cloud?.ok && cloud.expiring ? expiringLine(cloud.expiring) : null;
   if (expiring) lines.push(expiring);
   const asks = [];
+  if (warnings.length > 0) {
+    asks.push('tell the user which skill pins cannot be met (the WARNING lines: the skill, the repository and its range, the versions available) and offer the fix: a PR in that repository that moves the range, or moving SKF_REF');
+  }
   if (problems) asks.push(`tell the user in one or two sentences which declared skills are missing or could not be updated, and why${failedRefresh || caughtUp ? ', and pass on the Snapshot request' : ''}`);
   else if (caughtUp) asks.push('pass on the Snapshot request to the user in one sentence');
   if (retired.length > 0) asks.push('tell the user which declared skills are retired and what replaces them');
@@ -1876,7 +1977,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, ...current } = readJsonFile(statePath()) ?? {};
+  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, ...current } = readJsonFile(statePath()) ?? {};
   if (project) current.project = project;
   if (plan.optIn) current.optIn = plan.optIn;
   Object.assign(current, ruleStateFields(plan));
@@ -1884,6 +1985,8 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     ...current, version: STATE_VERSION, ref: retry ? previous.ref : ref, base, skills: decl.skills, skillSources: plan.skillSources, skipped: plan.skipped,
     // Names no cloned repo declares right now keep their mark, like their skips above.
     retired: [...new Set([...plan.retired, ...previous.retired.filter((name) => !needs.has(name))])].sort(),
+    // A kept skill keeps its mark while it keeps its version.
+    ...olderFields(plan.versions, previous.older, plan.older),
     versions: plan.versions, failed, files: applied.files, refresh
   }, null, 2)}\n`);
   try {
@@ -2202,6 +2305,8 @@ async function installInto(root, names, ref, needs, log) {
     ? { ...raw, version: STATE_VERSION, versions, skillSources, files: { ...Object.fromEntries(Object.entries(previous.files).filter(([dest]) => !mine(dest))), ...applied.files } }
     : { version: STATE_VERSION, ref, base: decl.base, skillSources, skipped: plan.skipped, versions, failed, files: applied.files };
   if (previous) state.skipped = { ...keepOthers(previous.skipped), ...plan.skipped };
+  delete state.older;
+  Object.assign(state, olderFields(versions, previous?.older, plan.older));
   writeAtomic(statePath(root), `${JSON.stringify(state, null, 2)}\n`);
   return { added, failed, skipped: Object.keys(plan.skipped), kept: [...kept] };
 }
@@ -3466,6 +3571,13 @@ function checkRepos(findings, repos, state, localHooks = []) {
     findings.push(finding('D-skill-workstation-only', 'note', 'thread-pr', `${key} declare${plural ? 's' : ''} ${names.length} workstation-only skill(s), not installed in threads: ${names.sort().join(', ')}`,
       `Nothing to do: local sessions still use them. Drop one from ${MANIFEST_NAME} only if no local session needs it.`));
   }
+  // A skill installed at an older published version because a repo's range asks for it (spec #145): a note.
+  for (const [name, entry] of Object.entries(state.older).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!declaredByRepos.has(name) || !isFile(path.join(claudeDir(), 'skills', name, 'SKILL.md'))) continue;
+    const pins = (wants.get(name) ?? []).map((want) => `${want.repo}'s ${want.range}`).join(', ') || declaredByRepos.get(name).join(', ');
+    findings.push(finding('D-skill-older', 'note', 'thread-pr', `skill ${name} ${entry.version} installed for ${pins}; latest is ${entry.latest}`,
+      `PR in ${declaredByRepos.get(name).join(', ')}: read what changed in ${name} up to ${entry.latest}, then move the range in ${MANIFEST_NAME}.`));
+  }
   // A repo-sourced skill (installed at setup or by --top-up) whose repos all stopped declaring it.
   // Only when every recorded repo is cloned here: one that is not may still declare it.
   const cloned = new Set(repos.map((repo) => repo.name));
@@ -3668,7 +3780,10 @@ function runInstalled(args) {
     agents: state.agents ? { set: state.agents, version: state.versions[`agents:${state.agents}`] ?? null, names: agentFiles } : null,
     skills: Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))
       .filter(([name]) => isFile(path.join(root, 'skills', name, 'SKILL.md')))
-      .map(([name, source]) => ({ name, version: state.versions[`skill:${name}`] ?? null, source }))
+      .map(([name, source]) => ({
+        name, version: state.versions[`skill:${name}`] ?? null, source,
+        ...(state.older[name] ? { latest: state.older[name].latest, commit: state.older[name].commit } : {})
+      }))
   };
   if (args.includes('--json')) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -4939,7 +5054,9 @@ async function reportInstalls(trigger, log) {
   const state = readState();
   if (!config.url || !state?.ref) return null;
   const failed = state.failed ?? [];
-  const slugs = new Map(findRepos(state.reposDir ?? DEFAULT_REPOS_DIR).map((repo) => [repo.name, githubSlugOf(repo.dir)]));
+  const repoList = findRepos(state.reposDir ?? DEFAULT_REPOS_DIR);
+  const slugs = new Map(repoList.map((repo) => [repo.name, githubSlugOf(repo.dir)]));
+  const needs = state.fromRepos ? readRepoNeeds(repoList, () => {}) : new Map();
   const skills = Object.entries(state.skillSources).filter(([name]) => isSafeName(name)).map(([name, source]) => {
     const version = state.versions[`skill:${name}`];
     const installed = lstatOf(path.join(claudeDir(), 'skills', name, 'SKILL.md'))?.isFile() && !failed.some((entry) => failedFor(entry, name));
@@ -4949,12 +5066,25 @@ async function reportInstalls(trigger, log) {
       ...(typeof version === 'string' ? { version } : {}),
       origin: source === 'project' ? 'project' : source !== 'env' ? 'repo' : state.skills.includes(name) ? 'home' : 'default',
       ...(declaredBy ? { declared_by: declaredBy } : {}),
-      state: !installed ? 'missing' : changedFiles(claudeDir(), name, state.files).length > 0 ? 'edited' : 'current'
+      state: !installed ? 'missing' : changedFiles(claudeDir(), name, state.files).length > 0 ? 'edited' : 'current',
+      // An older published version a repo's range asks for (spec #145): the registry's latest.
+      ...(installed && state.older[name]?.version === version ? { latest: state.older[name].latest } : {})
     };
   });
-  for (const name of Object.keys(state.skipped)) {
-    // A skip with no repos is a Project skill the registry lacks.
-    if (!state.skillSources[name]) skills.push({ name, origin: state.skipped[name].repos.length === 0 ? 'project' : 'repo', state: 'missing' });
+  for (const [name, skip] of Object.entries(state.skipped)) {
+    if (state.skillSources[name]) continue;
+    // A skip with no repos is a Project skill the registry lacks. Why, and who pins what (spec #145, section 7):
+    // optional fields of the same v 1 report, which SKF Cloud shows on the project and repository pages.
+    const wanted = (needs.get(name) ?? []).map((want) => ({ repo: slugs.get(want.repo), range: want.range })).filter((want) => want.repo).slice(0, 20);
+    skills.push({
+      name,
+      origin: skip.repos.length === 0 ? 'project' : 'repo',
+      ...(wanted.length > 0 ? { declared_by: wanted[0].repo } : {}),
+      state: 'missing',
+      ...(['range', 'not-in-registry', 'workstation-only'].includes(skip.reason) ? { reason: skip.reason } : {}),
+      ...(wanted.length > 0 ? { wanted } : {}),
+      ...(skip.available ? { available: skip.available } : {})
+    });
   }
   // Every rule with its state and the registry's text (spec #157): how the Console lists rules, since SKF Cloud
   // holds no rule text. At most 100, as SKF Cloud accepts.
@@ -5165,7 +5295,7 @@ async function runCloudRead(args) {
 
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { applyDdCall, awaitInstallReport, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
+export { applyDdCall, awaitInstallReport, skillsContext, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {

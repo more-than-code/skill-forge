@@ -127,6 +127,16 @@ Regenerate `registry-lock.json` after changing inventory or `registry.json`:
 node bin/cli.js lock
 ```
 
+`lock` also writes `registry-versions.json`, the skill version index: every superseded
+version of each skill that reached the base branch, with the last commit that carried it
+and its package integrity. It reads the first-parent history of `--base <ref>` (default
+`origin/dev`, then `origin/main`) up to its merge-base with `HEAD`, so a shallow clone or a
+missing base fails with the fix (`git fetch --unshallow origin dev`) and writes nothing. A
+copy of the registry outside git has no index. `validate` checks the index (shape, order,
+each commit and integrity, nothing published left out) and refuses a skill whose files
+changed while its version stayed the one published on the base: bump it. Sync and
+`skf-cloud` use the index when the current version misses a repo's range (below).
+
 Diff canonical artifacts against runtime targets without writing:
 
 ```bash

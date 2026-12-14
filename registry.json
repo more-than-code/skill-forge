@@ -633,7 +633,7 @@
     {
       "type": "skill",
       "name": "local-to-cloud-migration",
-      "version": "0.5.4",
+      "version": "0.6.0",
       "scope": "custom",
       "path": "inventory/skills/local-to-cloud-migration",
       "installable": true,
@@ -1373,6 +1373,18 @@
     },
     {
       "type": "skill",
+      "name": "job-discovery",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/job-discovery",
+      "installable": true,
+      "tags": [
+        "jobs",
+        "productivity"
+      ],
+      "requires": "Briefed connector"
+    },
+    {
       "name": "go-engineering",
       "version": "0.1.0",
       "scope": "custom",

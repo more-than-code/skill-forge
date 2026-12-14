@@ -638,14 +638,14 @@
     },
     "inventory/skills/phone-usability": {
       "name": "phone-usability",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-8n3nVPha94HVUZtPRPOqujj1wK8mJyVSLGmNQat7WVQ=",
+      "integrity": "sha256-kJESGfUtGbmii0wqMKu3FbuiddOuEV7FeIs+/4osraw=",
       "files": {
         "RULES.md": "sha256-0KE3Zonk145SZc1aIExZq5faKAR7G1YJv7I37+thVIo=",
-        "scripts/phone-measure.mjs": "sha256-9WbKPSQE7PfXOaj3dScT8sFfOYIVnsMo8BcxNXZC71E=",
+        "scripts/phone-measure.mjs": "sha256-eoxdKNL4qSOx0N4shc6Wq0kXm6ATWv/1O+CJ1ok67aw=",
         "SKILL.md": "sha256-iMsUcX8zAXdJjuVKgJsB93Vt086T44czTAjbuBDLK/c="
       }
     },

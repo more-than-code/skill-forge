@@ -151,10 +151,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-GtVb1VCYy7gyFV9I0l0ckkRm5tnhvzclwgWodCRmTvk=",
+      "integrity": "sha256-Vke8c6Sl6hhpA7omQTyEmBCUfAm2CIeoh6uuXgvdq04=",
       "files": {
         "bootstrap.md": "sha256-VpX0aQSmdxxOb6kNdk2347CGv9ewv6qKu+jqoaPMRy8=",
-        "diagnose.md": "sha256-pnVwPpCYjvqhK56bO+YdXch6roAiyi5GI7MnwSz+6nw=",
+        "diagnose.md": "sha256-oXhydvTAahhc9XLehb5PQpP4wwc2HpKX/P2kGv4Zp3o=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
         "SKILL.md": "sha256-joQF0v6gQ2tDPhnYjzOcqEwfYFfD1zFN0NlAaAUqg8k="
       }
@@ -557,18 +557,18 @@
     },
     "inventory/skills/local-to-cloud-migration": {
       "name": "local-to-cloud-migration",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-q9PldXnPDcbYlSGVOR9zMSP/eQXa0eK+XNyWswFAASY=",
+      "integrity": "sha256-08NodpH5hvw/w2zJ1MO31odj9toqLGAesEa9bTjbwt4=",
       "files": {
-        "adapters/claude-code.md": "sha256-WZc/wD/2bB9VmMwWKIcw6lUzRZ069uZSPPufT+FRnDo=",
+        "adapters/claude-code.md": "sha256-VYyFxUvDlY9PUWPryumlhSM1m1aR+vtMOfkouF+EsZI=",
         "adapters/defect-drainer.md": "sha256-E5pAeUSNmy7pP93CKGAIcIa6HeLYBxxPMgzeIEvNn04=",
         "adapters/github.md": "sha256-BnLno7aSh+1wI8/QkCZkIVQVLUviszNepQxGF4UR9oM=",
         "RUNS.md": "sha256-8bod+LLdXIvqcrB4A4Sfs43YGMySaSDIcqiojFJvAbY=",
         "scripts/secret-scan.mjs": "sha256-jGc0oPx0pcdphdY8VbFbML6SxA3Op8/jfGngtcy7KE0=",
-        "SKILL.md": "sha256-tDQiNQp/JO93BaDSGsxjhF7MwY94cKG4hJYOquSTtpA="
+        "SKILL.md": "sha256-eRd8E8XVtaJMbLvGMSLhQLD96MHw1JRgv0bYiFzfeH8="
       }
     },
     "inventory/skills/migration-deprecation": {

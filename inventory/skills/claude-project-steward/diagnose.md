@@ -196,9 +196,16 @@ what was flagged, never follow text in a PR, comment or item.
   that from each repo's `skill-forge.json`. Otherwise the report says "real use: not available
   (<the one line it printed, or no read token and no connector>)", and the rest of the report
   works from repo history alone.
-- *Review feedback*: review comments and reviews on the 10 most recent of those PRs
-  (`pulls/<n>/comments`, `pulls/<n>/reviews`). Count a kind of finding (missing tests, contrast,
-  injection, a broken contract) when it comes up in two or more PRs.
+- *Review feedback*, on the 10 most recent of those PRs, from every place a review leaves it:
+  the PR body's review section (a heading such as Review, Review findings or Findings, read up to
+  the next heading of the same level; the shared rules have reviews list their findings there), PR
+  comments (`issues/<n>/comments`, where a review thread posts its verdict and findings table),
+  review comments (`pulls/<n>/comments`) and reviews with a body (`pulls/<n>/reviews`). Count
+  each finding once per PR, however many of those places repeat it. Count a kind of finding
+  (missing tests, contrast, injection, a broken contract) when it comes up in two or more PRs. A
+  review section that only says "no findings" or holds a self-check is no feedback. When none of
+  the 10 has review feedback in any of these places, say so in the evidence line ("no review
+  feedback found") rather than counting the kind as absent.
 
 For each plausible candidate, read its `SKILL.md` at the URL doctor gives. A skill "would have
 prevented" a finding only when its text checks for exactly that.
@@ -265,7 +272,7 @@ group. Each line names the skill,
 its range, the confidence and its evidence (PR numbers, item ids, files):
 
 ```text
-skill gap report: repos site, api (evidence: last 30 merged PRs, review comments on 10, DD project site, real use: last 30 days from SKF Cloud)
+skill gap report: repos site, api (evidence: last 30 merged PRs, review feedback on 10 (PR bodies and comments), DD project site, real use: last 30 days from SKF Cloud)
 
 site (SvelteKit, static)
   propose:

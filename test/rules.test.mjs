@@ -494,6 +494,7 @@ test('chosen on warns for a rule it turns off that a rule still on leans on', as
   const dir = await cloudProject(fx, { gates: true, agents: true });
   const { stdout } = await fx.cli(dir, ['project', 'rules', 'chosen', 'on']);
   assert.match(stdout, /gates leans on tiers/);
+  assert.doesNotMatch((await fx.cli(dir, ['project', 'rules', 'chosen', 'off'])).stdout, /leans on/, 'chosen off turns nothing off');
   const on = await cloudProject(fx, { tiers: false });
   assert.match((await fx.cli(on, ['project', 'rules', 'on', 'gates'])).stdout, /gates leans on tiers, which is not on here/);
 });

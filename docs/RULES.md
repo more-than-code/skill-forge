@@ -188,14 +188,17 @@ manifest has `rulesChosen: true`. There is no organization-wide setting.
   `ruleStates` reads as "not chosen, every core rule on", and its first thread
   start composes the file.
 - **Thread-start line** ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)):
-  `Rules off: gates (project)` when a core rule is off, `New rules to consider:
-  <names>` when the rules are chosen and a rule has no setting, beside
+  `Rules off: gates (project)` when a core rule is off, `New rules to consider
+  (off until set; rules chosen by <the Project or repos>): <names>` when the
+  rules are chosen and a rule has no setting, beside
   `Opt-in rules on:`. Nothing when none applies.
 - **`installed [--json]`** lists every rule with its state and what set it
   (`ruleStates` in the JSON: `chosen`, and per rule `name`, `version`, `kind`,
   `state`, `source`), beside the opt-in report.
-- **Doctor** (notes): `D-rules-unchosen` (the rules were never chosen; the
-  steward can suggest a fit), `D-rule-new` (rules with no setting),
+- **Doctor** (notes): `D-rules-unchosen` (the rules were never chosen and a
+  core rule is recorded; the steward can suggest a fit), `D-rule-new` (rules
+  with no setting, and who chose), `D-rule-kept` (a hand-edited rules file
+  kept while a core rule is off or new),
   `D-rule-off` (rules set off and who set each), `D-rule-needs` (a rule on that
   leans on one that is not). Also `D-rule-unknown` (issue: a manifest names a
   rule the registry lacks) and `D-rule-twice` (note: a repo also carries an
@@ -207,7 +210,15 @@ manifest has `rulesChosen: true`. There is no organization-wide setting.
   `coordinator`. That is how the Console and `list_rules` can list every rule:
   SKF Cloud holds no rule text.
 - **Work gate.** With `work-items-first` off, `work --hook` stays quiet and the
-  work hooks are removed ([THREAD-WORK-GATE.md](THREAD-WORK-GATE.md)).
+  work hooks are removed ([THREAD-WORK-GATE.md](THREAD-WORK-GATE.md)), even with
+  `SKF_WORK_GATE=block`. This is the one switch that removes a mechanical control,
+  and a single repo can flip it (`false`, or `rulesChosen: true` with no setting
+  for it): the gate enforces the rule, so it goes with the rule (spec #157,
+  decision 8). The refresh log names the cause, and `work --status` shows
+  `ruleOff`.
+- **Hand-edited rules file.** A `rules/skill-forge.md` edited by hand is kept,
+  not rewritten, so it can still hold rules the states call off or new; doctor
+  reports `D-rule-kept`. Change rules with the switches, not in the file.
 
 **Release together.** An `skf-cloud` from before this change reads a core rule
 set `true` in a manifest as an unknown opt-in rule (`D-rule-unknown`) and

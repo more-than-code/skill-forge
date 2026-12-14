@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Project rules (platform issue #50, docs/OPT-IN-RULES.md): the Project-skills read from SKF Cloud also names the
+// Project rules (platform issue #50, docs/RULES.md): the Project-skills read from SKF Cloud also names the
 // opt-in rules the Project's list switches on. A rule is on in a thread when that list has it or any cloned repo
 // switches it on; a repo's false does not switch a Project rule off.
 

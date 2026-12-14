@@ -54,8 +54,10 @@ only the exact `refs/heads/main` line counts, since `ls-remote` also matches bra
 `state.json`'s `base`. `--hook` prints the SessionStart JSON instead of
 the log.
 
-- **Already current:** if main's commit equals `state.ref`, the mode exits at once with no
-  fetch. This is the common case: a thread start costs two `ls-remote` calls (the hook's and
+- **Already current:** if main's commit equals `state.ref` and the settings it follows have not
+  changed (the Project skills and rules read from SKF Cloud, and the cloned repos' rule
+  switches: `ruleStates` and `rulesChosen` would come out the same, [RULES.md](RULES.md)), the
+  mode exits at once with no fetch. A changed setting refreshes at the same commit. This is the common case: a thread start costs two `ls-remote` calls (the hook's and
   the script's) and, the first time per commit, the script download.
 - **What gets updated:** a file Skill Forge installed and nobody changed (its sha256 still
   matches `state.files`) is replaced with main's version. A skill with any edited or

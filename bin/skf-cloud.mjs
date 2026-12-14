@@ -95,6 +95,8 @@ const DEFAULT_SKILLS = ['claude-project-steward'];
 const ALWAYS_USEFUL_SKILLS = [...PROCESS_SKILLS, ...DEFAULT_SKILLS];
 const REPO_BYTES_BUDGET = 8 * 1024;
 const REPO_READ_CAP = 256 * 1024;
+// The kept copy of this script is read whole to check its modes: it is past REPO_READ_CAP, and the hook takes up to 4 MiB.
+const SCRIPT_READ_CAP = 4 * 1024 * 1024;
 const PROJECT_INSTRUCTIONS_LIMIT = 16000;
 const OWNED_KINDS = ['rules', 'agents', 'skills'];
 const BLOCK_BEGIN = /^<!-- >>> skill-forge instructions [A-Za-z0-9._-]+@\d+\.\d+\.\d+ >>> -->\r?$/m;
@@ -377,6 +379,8 @@ const ruleStateFields = (plan) => (plan.ruleStates ? { ruleStates: plan.ruleStat
 
 /** Who set a rule's state, for lines and reports: 'project', the repo names, or 'variant'. */
 const ruleSetBy = (entry) => (Array.isArray(entry.source) ? entry.source.join(', ') : entry.source);
+/** Who chose the rules, for people: `the Project` or the repos' names. */
+const chosenBy = (chosen) => (Array.isArray(chosen) ? chosen.join(', ') : 'the Project');
 
 // A copy of lib/rule-sections.js composeRuleSections (this script is fetched as one file); test/skf-cloud-rules.test.mjs
 // keeps the two the same.
@@ -683,7 +687,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // nothing): null when not resolved.
   const resolved = decl.ruleInputs ? resolveRules(registryRuleList(registry, decl.rules), decl.ruleInputs) : null;
   const ruleOn = (name) => {
-    const entry = resolved?.ruleStates[name];
+    const entry = resolved && Object.hasOwn(resolved.ruleStates, name) ? resolved.ruleStates[name] : null;
     // A marked rule the registry does not list stays as the variant has it (on), unless the rules were chosen.
     return entry ? entry.state === 'on' : !resolved?.rulesChosen;
   };
@@ -831,8 +835,8 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     for (const rule of known) optIn[rule.name] = entryOf(rule.version, rule.name);
     for (const name of [...on].sort()) {
       // A core rule's setting is not an opt-in rule; an opt-in rule the Project sets off stays off whatever a repo says.
-      if (resolved?.ruleStates[name] && (resolved.ruleStates[name].kind === 'core' || resolved.ruleStates[name].state !== 'on')) {
-        if (optIn[name] && resolved.ruleStates[name].kind !== 'core') optIn[name] = entryOf(optIn[name].version, name);
+      if (resolved && Object.hasOwn(resolved.ruleStates, name) && (resolved.ruleStates[name].kind === 'core' || resolved.ruleStates[name].state !== 'on')) {
+        if (Object.hasOwn(optIn, name) && resolved.ruleStates[name].kind !== 'core') optIn[name] = entryOf(optIn[name].version, name);
         else delete optIn[name];
         continue;
       }
@@ -1524,10 +1528,13 @@ async function runRefresh(args) {
 
 /**
  * Whether the cloned repos switch on the opt-in rules the state records as on, so a thread whose snapshot predates a
- * switch (on or off) refreshes even when main has not moved. No repo found (not cloned yet) counts as the same.
+ * switch (on or off) refreshes even when main has not moved; only for a state from before rule switches (a state with
+ * `ruleStates` is compared by sameRuleStates). No repo found (not cloned yet) counts as the same.
  */
 function sameRulesOn(state) {
-  if (!state.fromRepos) return true;
+  // With rule states recorded, sameRuleStates compares every rule, core and opt-in; the optIn record holds no core
+  // names, so comparing a repo's core switches with it here would refresh every thread start.
+  if (!state.fromRepos || state.ruleStates) return true;
   const repos = findRepos(reposDirOf(state));
   if (repos.length === 0) return true;
   const key = (entries) => entries.map(([name, repos]) => `${name}:${[...repos].sort().join(',')}`).sort().join(';');
@@ -1684,7 +1691,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   const coreOff = ruleEntries.filter(([, entry]) => entry.kind === 'core' && entry.state === 'off');
   if (coreOff.length > 0) lines.push(`Rules off: ${coreOff.map(([name, entry]) => `${name} (${ruleSetBy(entry)})`).join('; ')}`);
   const fresh = ruleEntries.filter(([, entry]) => entry.state === 'new').map(([name]) => name);
-  if (state.rulesChosen && fresh.length > 0) lines.push(`New rules to consider: ${fresh.join(', ')}`);
+  if (state.rulesChosen && fresh.length > 0) lines.push(`New rules to consider (off until set; rules chosen by ${chosenBy(state.rulesChosen)}): ${fresh.join(', ')}`);
   // Every thread starts from the same snapshot, so a failed or long catch-up repeats in each one; a rebuild ends it.
   const days = snapshotAgeDays();
   const caughtUp = state.refresh?.result === 'updated' && days !== null && days > SNAPSHOT_STALE_DAYS;
@@ -2590,13 +2597,13 @@ function findRepos(reposDir) {
 }
 
 /** A file's text, capped so a hostile repo cannot make doctor slow; null when absent. */
-function readText(file) {
+function readText(file, cap = REPO_READ_CAP) {
   try {
     const fd = fs.openSync(file, 'r');
     try {
       const stat = fs.fstatSync(fd);
       if (!stat.isFile()) return null;
-      const buffer = Buffer.alloc(Math.min(stat.size, REPO_READ_CAP));
+      const buffer = Buffer.alloc(Math.min(stat.size, cap));
       const length = fs.readSync(fd, buffer, 0, buffer.length, 0);
       return buffer.subarray(0, length).toString('utf8');
     } finally {
@@ -3655,13 +3662,13 @@ function checkRuleStates(findings, state) {
   if (!state?.ruleStates) return;
   const entries = Object.entries(state.ruleStates);
   if (entries.length === 0) return;
-  if (!state.rulesChosen) {
+  if (!state.rulesChosen && entries.some(([, entry]) => entry.kind === 'core')) {
     findings.push(finding('D-rules-unchosen', 'note', 'owner-account', 'this Project\'s rules were never chosen, so threads get every core rule the setup declares',
       'Ask the claude-project-steward skill to suggest the rules (and skills) that fit this project; nothing is saved before the owner confirms.'));
   }
   const fresh = entries.filter(([, entry]) => entry.state === 'new').map(([name]) => name);
   if (fresh.length > 0) {
-    findings.push(finding('D-rule-new', 'note', 'owner-account', `rules with no setting, off until someone decides: ${fresh.join(', ')}`,
+    findings.push(finding('D-rule-new', 'note', 'owner-account', `rules with no setting, off until someone decides (rules chosen by ${chosenBy(state.rulesChosen)}): ${fresh.join(', ')}`,
       'The steward can suggest each one with a reason; the owner sets it on or off on the Console Project page or with update_project_rules.'));
   }
   const off = entries.filter(([, entry]) => entry.state === 'off' && entry.source !== 'variant');
@@ -3669,9 +3676,15 @@ function checkRuleStates(findings, state) {
     findings.push(finding('D-rule-off', 'note', 'owner-account', `rules set off: ${off.map(([name, entry]) => `${name} (${ruleSetBy(entry)})`).join('; ')}`,
       'Nothing to do unless one should be on: a Project setting is changed in the Console or with update_project_rules, a repo setting in its skill-forge.json.'));
   }
-  const on = (name) => state.ruleStates[name]?.state === 'on';
+  // The rules file was edited by hand, so the refresh kept it: it may still hold a rule these states say is off.
+  const notOn = entries.filter(([, entry]) => entry.kind === 'core' && entry.state !== 'on').map(([name]) => name);
+  if (notOn.length > 0 && Array.isArray(state.refresh?.kept) && state.refresh.kept.includes(path.join('rules', 'skill-forge.md'))) {
+    findings.push(finding('D-rule-kept', 'note', 'thread', `rules/skill-forge.md was edited by hand and kept, so it may still hold rules set off or new: ${notOn.join(', ')}`,
+      'Put rule changes in the switches (Console Project rules, update_project_rules or a repo\'s skill-forge.json), not in the file. Undo the hand edit and leave out the sections of those rules; the next refresh that follows main or a changed setting writes the file from the rule states again.'));
+  }
+  const on = (name) => Object.hasOwn(state.ruleStates, name) && state.ruleStates[name].state === 'on';
   const leaning = entries.filter(([, entry]) => entry.state === 'on')
-    .flatMap(([name, entry]) => entry.needs.filter((need) => state.ruleStates[need] && !on(need)).map((need) => `${name} needs ${need}`));
+    .flatMap(([name, entry]) => entry.needs.filter((need) => Object.hasOwn(state.ruleStates, need) && !on(need)).map((need) => `${name} needs ${need}`));
   if (leaning.length > 0) {
     findings.push(finding('D-rule-needs', 'note', 'owner-account', `rules on that lean on a rule that is not: ${leaning.join('; ')}`,
       'Set the needed rule on, or the leaning rule off, so threads do not follow a rule whose groundwork is missing.'));
@@ -3683,7 +3696,7 @@ function checkOptIn(findings, repos, state) {
   if (!state?.optIn) return;
   const on = readRepoRules(repos, () => {});
   for (const [name, repoNames] of on) {
-    if (state.optIn[name]?.version || state.ruleStates?.[name]) continue;
+    if ((Object.hasOwn(state.optIn, name) && state.optIn[name]?.version) || (state.ruleStates && Object.hasOwn(state.ruleStates, name))) continue;
     findings.push(finding('D-rule-unknown', 'issue', 'thread-pr', `${repoNames.join(', ')} switch${repoNames.length === 1 ? 'es' : ''} on opt-in rule ${name} in ${MANIFEST_NAME}, but the registry at ${state.ref.slice(0, 12)} has no such rule`,
       `Fix the name in "instructions.rules" of ${repoNames.join(', ')} (node ~/.claude/skill-forge/skf-cloud.mjs installed lists the rules available), or remove it; then install --top-up.`));
   }
@@ -3979,11 +3992,13 @@ function workConfig(state) {
  * this script has the work mode: an older copy would answer `work --hook` with exit 2, which blocks the call.
  */
 function syncWorkHooks(state, log) {
-  const copy = readText(path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs')) ?? '';
+  const copy = readText(path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs'), SCRIPT_READ_CAP) ?? '';
   const ready = copy.includes('async function runWorkHook(');
-  const { on } = workConfig(state);
+  const { on, ruleOff } = workConfig(state);
   if (on && !ready) log('work hooks not written: ~/.claude/skill-forge/skf-cloud.mjs has no work mode yet');
-  const why = ready ? 'SKF_WORK_GATE is off or SKF_DD_PROJECT is not set' : 'the kept script has no work mode';
+  const why = !ready ? 'the kept script has no work mode'
+    : ruleOff ? `the rule work-items-first is ${state.ruleStates['work-items-first'].state} (${ruleSetBy(state.ruleStates['work-items-first'])})`
+      : 'SKF_WORK_GATE is off or SKF_DD_PROJECT is not set';
   for (const [event, matcher] of [['PreToolUse', WORK_GATE_MATCHER], ['PostToolUse', WORK_STATE_MATCHER]]) {
     const entry = { matcher, hooks: [{ type: 'command', command: WORK_HOOK_COMMAND, timeout: WORK_HOOK_TIMEOUT_S }] };
     syncHook(event, isWorkHook, on && ready ? entry : null, `work hook (${event})`, why, log);
@@ -4309,7 +4324,7 @@ function cloudConfig(env = process.env) {
 
 /** Adds or removes the Stop and SessionEnd push hooks to match cloudConfig. */
 function syncCloudHooks(log) {
-  const copy = readText(path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs')) ?? '';
+  const copy = readText(path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs'), SCRIPT_READ_CAP) ?? '';
   const ready = copy.includes('async function runCloudPush(');
   const on = Boolean(cloudConfig().url);
   if (on && !ready) log('cloud push hooks not written: ~/.claude/skill-forge/skf-cloud.mjs has no push mode yet');
@@ -4857,7 +4872,7 @@ async function reportInstalls(trigger, log) {
   // Every rule with its state and the registry's text (spec #157): how the Console lists rules, since SKF Cloud
   // holds no rule text. At most 100, as SKF Cloud accepts.
   const rules = Object.entries(state.ruleStates ?? {}).slice(0, 100).map(([name, entry]) => ({
-    name, ...(entry.version ? { version: entry.version } : {}), kind: entry.kind, state: entry.state, source: ruleSetBy(entry),
+    name, ...(entry.version ? { version: entry.version } : {}), kind: entry.kind, state: entry.state, source: oneLine(ruleSetBy(entry)),
     description: entry.description, fits: entry.fits, skip: entry.skip, needs: entry.needs.slice(0, 20), coordinator: entry.coordinator
   }));
   const sent = await postCloud(config, '/ingest/v1/installs', {

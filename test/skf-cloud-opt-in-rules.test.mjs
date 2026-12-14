@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Opt-in rules in cloud threads (docs/OPT-IN-RULES.md, spec #142): skf-cloud reads `instructions.rules` from every
+// Opt-in rules in cloud threads (docs/RULES.md, spec #142): skf-cloud reads `instructions.rules` from every
 // cloned repo's skill-forge.json and writes each rule that is on to ~/.claude/rules/skill-forge-<name>.md.
 
 const run = promisify(execFile);

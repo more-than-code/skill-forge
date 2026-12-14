@@ -3911,13 +3911,15 @@ async function runRulesChosen(projectRoot, value) {
   console.log(chalk.green(value === 'on'
     ? 'Rules chosen: only the rules set on here are on; a rule with no setting is new and off.'
     : 'Rules not chosen: core rules are on and opt-in rules off unless set here.'));
-  // A rule the mark turns off (new) that rules still on lean on gets the same warning as `off`.
+  // A rule the mark turns from on to new (off) that rules still on lean on gets the same warning as `off`.
+  if (value !== 'on') return;
   const registry = await readRegistry();
   const switches = next.instructions?.rules ?? {};
   const chosen = readRulesChosen(next);
   const stateOf = (entry) => ruleState(entry, switches[entry.name], chosen);
+  const before = readRulesChosen(manifest);
   for (const rule of registryRules(registry)) {
-    if (stateOf(rule) === 'on') continue;
+    if (stateOf(rule) === 'on' || ruleState(rule, switches[rule.name], before) !== 'on') continue;
     const warning = needsWarning(rule.name, rulesNeeding(registry, rule.name, stateOf));
     if (warning) console.log(chalk.yellow(`  ${warning}`));
   }

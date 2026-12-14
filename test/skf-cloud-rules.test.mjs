@@ -67,10 +67,10 @@ const exists = (file) => fs.lstat(file).then(() => true, () => false);
 const rule = (name, extra) => ({ name, version: '0.1.0', description: `${name} does it.`, fits: `has ${name}`, skip: `no ${name}`, ...extra });
 
 /** A locked registry with a marked cloud variant, three core rules and an opt-in rule, mirrored at <base>/<REF>. */
-async function registryMirror() {
+async function registryMirror({ core = CORE, alphaExtra = {} } = {}) {
   const root = await tempDir('skf-rs-reg-');
   await writeFiles(root, {
-    'inventory/agents/variants/cloud/core.md': CORE,
+    'inventory/agents/variants/cloud/core.md': core,
     'inventory/agents/opt-in/ask-first.md': 'Ask first.\n',
     'bin/skf-cloud.mjs': await read(CLOUD)
   });
@@ -79,7 +79,7 @@ async function registryMirror() {
     name: 'skill-forge-test', version: '0.0.0', schemaVersion: 1, skills: [], managedAgents: [], managedSubagents: [], managedHooks: [],
     instructionVariants: [{ name: 'cloud', version: '0.1.0', description: 'Cloud.', core: 'inventory/agents/variants/cloud/core.md' }],
     optInRules: [askFirst],
-    rules: [rule('alpha', { in: ['cloud'] }), rule('beta', { in: ['cloud'], needs: ['alpha'] }), rule('work-items-first', { in: ['cloud'], coordinator: true }), askFirst]
+    rules: [rule('alpha', { in: ['cloud'], ...alphaExtra }), rule('beta', { in: ['cloud'], needs: ['alpha'] }), rule('work-items-first', { in: ['cloud'], coordinator: true }), askFirst]
   }, null, 2)}\n`);
   await run('node', [CLI, 'lock'], { cwd: root, env: { ...process.env, SKILL_FORGE_ROOT: root } });
   const base = await tempDir('skf-rs-base-');
@@ -100,6 +100,7 @@ async function reposWith(instructionsByRepo) {
 /** A stand-in SKF Cloud: `answer()` gives { status, body } for the Project-skills read; install reports are kept. */
 async function fakeCloud(answer) {
   const reports = [];
+  const reads = [];
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
@@ -109,14 +110,15 @@ async function fakeCloud(answer) {
         res.writeHead(200, { 'content-type': 'application/json' });
         return res.end('{"status":"applied"}');
       }
+      reads.push(req.headers);
       const out = answer(req);
-      res.writeHead(out.status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(out.body ?? { error: 'nope' }));
+      res.writeHead(out.status, { 'content-type': 'application/json', ...(out.etag ? { etag: out.etag } : {}) });
+      res.end(out.status === 304 ? undefined : JSON.stringify(out.body ?? { error: 'nope' }));
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   servers.push(server);
-  return { url: `http://127.0.0.1:${server.address().port}`, reports };
+  return { url: `http://127.0.0.1:${server.address().port}`, reports, reads };
 }
 const settings = (states, chosen = false) => ({ status: 200, body: {
   v: 1, project: { id: 'p1', name: 'Web App' }, skills: [],
@@ -204,9 +206,11 @@ test('chosen by the Project: exactly the rules set on, the rest new and named; c
     assert.equal(states['ask-first'], 'new variant', how);
     assert.deepEqual((await stateOf(homeDir)).rulesChosen, how === 'project' ? 'project' : ['one']);
     const line = await context(env);
-    assert.match(line, /\nNew rules to consider: beta, work-items-first, ask-first\n/, how);
+    assert.match(line, new RegExp(`\\nNew rules to consider \\(off until set; rules chosen by ${how === 'project' ? 'the Project' : 'one'}\\): beta, work-items-first, ask-first\\n`), how);
     const ids = JSON.parse((await cloud(env, ['doctor', '--json', '--offline'])).stdout).findings.map((entry) => entry.id);
     assert.ok(ids.includes('D-rule-new') && !ids.includes('D-rules-unchosen'), `${how}: ${ids.join(',')}`);
+    const doctor = JSON.parse((await cloud(env, ['doctor', '--json', '--offline'])).stdout);
+    assert.match(doctor.findings.find((entry) => entry.id === 'D-rule-new').evidence, how === 'project' ? /chosen by the Project/ : /chosen by one/);
     // work-items-first is not on, so the work gate is quiet.
     const work = JSON.parse((await cloud({ ...env, SKF_DD_PROJECT: 'prj_0123456789abcdef', SKF_WORK_GATE: 'block' }, ['work', '--status', '--json'])).stdout);
     assert.equal(work.ruleOff, 'work-items-first', how);
@@ -279,7 +283,176 @@ test('skf-cloud.mjs carries the same composeRuleSections as lib/rule-sections.js
   const body = (text, name) => text.slice(text.indexOf(`function ${name}(`)).split('\n}\n')[0];
   const lib = body(await read(path.join(REPO, 'lib/rule-sections.js')), 'composeRuleSections');
   const copy = body(await read(CLOUD), 'composeRuleSections').replaceAll('RULE_OPEN', 'OPEN').replaceAll('RULE_CLOSE', 'CLOSE');
+  assert.ok(lib.length > 1000 && lib.includes('isOn('), 'the extracted body is the whole function');
   assert.equal(copy, lib);
   const constants = (text, prefix) => [...text.matchAll(new RegExp(`^const ${prefix}(OPEN|CLOSE) = (.*);$`, 'gm'))].map((match) => `${match[1]}=${match[2]}`).sort();
-  assert.deepEqual(constants(await read(CLOUD), 'RULE_'), constants(await read(path.join(REPO, 'lib/rule-sections.js')), ''));
+  const ours = constants(await read(CLOUD), 'RULE_');
+  assert.equal(ours.length, 2);
+  assert.deepEqual(ours, constants(await read(path.join(REPO, 'lib/rule-sections.js')), ''));
+});
+
+test('a repo that sets a core rule on stays current at the next thread start (no full refresh, no snapshot nag)', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-rs-home-');
+  const env = envFor(mirror, homeDir, await reposWith({ one: { rules: { alpha: true, 'ask-first': true } } }));
+  await cloud(env, ['install']);
+  for (let i = 0; i < 2; i++) {
+    const line = await context(env);
+    assert.equal((await stateOf(homeDir)).refresh.result, 'current', `start ${i + 1}`);
+    assert.doesNotMatch(line, /Snapshot:/);
+  }
+});
+
+test('the cached settings: no ETag from a cache without rule states, a 304 keeps them, an older answer records on', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-rs-home-');
+  let answer = { ...settings({ beta: 'off' }, true), etag: '"e1"' };
+  const sf = await fakeCloud((req) => (req.headers['if-none-match'] === '"e1"' ? { status: 304 } : answer));
+  const env = envFor(mirror, homeDir, await reposWith({ one: undefined }), { SKF_CLOUD_URL: sf.url });
+  await cloud(env, ['install']);
+  const statePath = path.join(homeDir, '.claude/skill-forge/state.json');
+
+  // (a) A cache written before rule switches has rules and an ETag but no ruleStates: the ETag is not sent.
+  const old = await stateOf(homeDir);
+  delete old.project.ruleStates;
+  await fs.writeFile(statePath, JSON.stringify(old));
+  await context(env);
+  assert.equal(sf.reads.at(-1)['if-none-match'], undefined);
+  assert.equal((await stateOf(homeDir)).project.etag, '"e1"');
+
+  // (b) With the whole cache, the ETag goes and a 304 keeps the settings and the chosen mark.
+  await context(env);
+  assert.equal(sf.reads.at(-1)['if-none-match'], '"e1"');
+  const kept = await stateOf(homeDir);
+  assert.deepEqual(kept.project.ruleStates, { beta: 'off' });
+  assert.equal(kept.project.rulesChosen, true);
+  assert.equal(kept.ruleStates.beta.state, 'off');
+  assert.equal(kept.rulesChosen, 'project');
+
+  // (c) An SKF Cloud from before rule switches sends only `rules`: each is on, set by the Project.
+  answer = { status: 200, body: { v: 1, project: { id: 'p1', name: 'Web App' }, skills: [], rules: [{ name: 'ask-first' }] } };
+  const fresh = await stateOf(homeDir);
+  fresh.project.etag = '"other"';
+  await fs.writeFile(statePath, JSON.stringify(fresh));
+  await context(env);
+  const states = await statesOf(homeDir);
+  assert.equal(states['ask-first'], 'on project');
+  assert.equal(states.beta, 'on variant');
+});
+
+test('work-items-first off removes the work hooks and quiets a block gate; on again adds them back', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-rs-home-');
+  let answer = settings({});
+  const sf = await fakeCloud(() => answer);
+  const env = envFor(mirror, homeDir, await reposWith({ one: undefined }), { SKF_CLOUD_URL: sf.url, SKF_WORK_GATE: 'block', SKF_DD_PROJECT: 'prj_0123456789abcdef' });
+  await cloud(env, ['install']);
+  const workHooks = async () => {
+    const hooks = JSON.parse(await read(path.join(homeDir, '.claude/settings.json'))).hooks ?? {};
+    return ['PreToolUse', 'PostToolUse'].filter((event) => (hooks[event] ?? []).some((group) => group.hooks.some((hook) => /work --hook/.test(hook.command))));
+  };
+  assert.deepEqual(await workHooks(), ['PreToolUse', 'PostToolUse']);
+
+  answer = settings({ 'work-items-first': 'off' });
+  await context(env);
+  assert.deepEqual(await workHooks(), []);
+  const log = await read(path.join(homeDir, 'skf-setup.log')).catch(() => '');
+  assert.match(log, /work-items-first is off \(project\)/);
+  // A block gate whose rule is off lets a push through without a word.
+  const push = await new Promise((resolve) => {
+    const child = execFile('node', [CLOUD, 'work', '--hook'], { env: { ...env, CLAUDE_CODE_ENTRYPOINT: 'remote_projects' } }, (error, stdout) => resolve({ code: error?.code ?? 0, stdout }));
+    child.stdin.end(JSON.stringify({ session_id: 'sess-1', permission_mode: 'auto', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git push' } }));
+  });
+  assert.deepEqual(push, { code: 0, stdout: '' });
+
+  answer = settings({ 'work-items-first': 'on' });
+  await context(env);
+  assert.deepEqual(await workHooks(), ['PreToolUse', 'PostToolUse']);
+});
+
+test('a repo flips a setting at the same ref; a repo not cloned keeps its recorded settings', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-rs-home-');
+  const reposDir = await reposWith({ one: undefined });
+  const env = envFor(mirror, homeDir, reposDir);
+  await cloud(env, ['install']);
+  await writeFiles(reposDir, { 'one/skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: {} }, instructions: { rules: { beta: false } } }) });
+  assert.match(await context(env), /\nRules off: beta \(one\)\n/);
+  assert.equal((await stateOf(homeDir)).refresh.result, 'updated');
+  await fs.rm(path.join(reposDir, 'one'), { recursive: true });
+  await context(env);
+  assert.equal((await stateOf(homeDir)).refresh.result, 'current');
+  assert.equal((await statesOf(homeDir)).beta, 'off one');
+  assert.equal(await read(rulesFile(homeDir)), ALL.replace('Beta text.\n\n', ''));
+});
+
+test('boundaries: bad Project answers and entries, the 50 cap, long or multi-line text, a malformed state.json, a bad rulesChosen', async () => {
+  const mirror = await registryMirror({ alphaExtra: { description: `first\nsecond\r\n${'x'.repeat(400)}` } });
+  const homeDir = await tempDir('skf-rs-home-');
+  let answer = settings({ beta: 'off' });
+  const sf = await fakeCloud(() => answer);
+  const reposDir = await reposWith({ one: { rules: { beta: true }, rulesChosen: 'yes' } });
+  const env = envFor(mirror, homeDir, reposDir, { SKF_CLOUD_URL: sf.url });
+  await cloud(env, ['install']);
+  const first = await stateOf(homeDir);
+  assert.equal(first.rulesChosen, undefined, 'a rulesChosen that is not true chooses nothing');
+  assert.equal(first.ruleStates.alpha.description.length, 300);
+  assert.doesNotMatch(first.ruleStates.alpha.description, /[\r\n]/);
+  assert.equal(first.ruleStates.beta.state, 'off', 'the Project wins');
+
+  const cases = [
+    ['rule_states not a list keeps the cache', { v: 1, project: { id: 'p1', name: 'Web App' }, skills: [], rules: [], rule_states: 'x' }, { beta: 'off project' }],
+    ['bad names and states are skipped', { v: 1, project: { id: 'p1', name: 'Web App' }, skills: [], rules: [], rule_states: [{ name: '../x', state: 'off' }, { name: 'beta', state: 'maybe' }, { name: 'alpha', state: 'off' }] }, { alpha: 'off project', beta: 'on one' }],
+    ['entries past 50 are dropped', { v: 1, project: { id: 'p1', name: 'Web App' }, skills: [], rules: [], rule_states: [...Array.from({ length: 50 }, (_, i) => ({ name: `r${i}`, state: 'on' })), { name: 'alpha', state: 'off' }] }, { alpha: 'on variant', beta: 'on one' }]
+  ];
+  for (const [label, body, want] of cases) {
+    answer = { status: 200, body };
+    await context(env);
+    const states = await statesOf(homeDir);
+    for (const [name, value] of Object.entries(want)) assert.equal(states[name], value, `${label}: ${name}`);
+  }
+
+  // A hand-broken state.json: bad entries are dropped when read, so installed, doctor and the next start still work.
+  const statePath = path.join(homeDir, '.claude/skill-forge/state.json');
+  const broken = await stateOf(homeDir);
+  broken.ruleStates = { alpha: { state: 'bogus' }, '../x': { state: 'on' }, beta: 'str', 'work-items-first': { state: 'on', source: 42 } };
+  broken.rulesChosen = 7;
+  await fs.writeFile(statePath, JSON.stringify(broken));
+  const installed = JSON.parse((await cloud(env, ['installed', '--json'])).stdout);
+  assert.deepEqual(installed.ruleStates.rules.map((entry) => `${entry.name} ${entry.source}`), ['work-items-first variant']);
+  assert.equal(installed.ruleStates.chosen, null);
+  JSON.parse((await cloud(env, ['doctor', '--json', '--offline'])).stdout);
+  assert.ok(typeof (await context(env)) === 'string');
+});
+
+test('code fences keep their blank lines while blank runs outside close up, in the install as in lib', async () => {
+  const core = '# Cloud rules\n\n<!-- rule alpha -->\nA.\n<!-- /rule -->\n\n\n<!-- rule beta -->\nB.\n<!-- /rule -->\n\n```text\none\n\n\ntwo\n```\n\n<!-- rule work-items-first -->\nW.\n<!-- /rule -->\n';
+  const want = '# Cloud rules\n\nA.\n\n```text\none\n\n\ntwo\n```\n\nW.\n';
+  const { composeRuleSections } = await import(path.join(REPO, 'lib/rule-sections.js'));
+  assert.equal(composeRuleSections(core, (name) => name !== 'beta'), want.trimEnd());
+  const mirror = await registryMirror({ core });
+  const homeDir = await tempDir('skf-rs-home-');
+  const env = envFor(mirror, homeDir, await reposWith({ one: { rules: { beta: false } } }));
+  await cloud(env, ['install']);
+  assert.equal(await read(rulesFile(homeDir)), want);
+});
+
+test('the shipped cloud variant composes with its Claude overlay: overlay off, core off, both off', async () => {
+  const base = await tempDir('skf-rs-real-');
+  await fs.symlink(REPO, path.join(base, REF));
+  const registry = JSON.parse(await read(path.join(REPO, 'registry.json')));
+  const overlay = registry.rules.filter((entry) => entry.in?.includes('cloud') && entry.name === 'claude-code-agents').map((entry) => entry.name);
+  const core = registry.rules.filter((entry) => entry.in?.includes('cloud') && !overlay.includes(entry.name)).map((entry) => entry.name);
+  const off = (names) => Object.fromEntries(names.map((name) => [name, false]));
+  for (const [label, rules, check] of [
+    ['overlay off', off(overlay), (text) => assert.ok(text.includes('## 1) Priorities') && !text.includes('## Claude Code in this repository'))],
+    ['core off', off(core), (text) => assert.ok(/(^|\n)## Claude Code in this repository/.test(text) && !text.includes('## 1) Priorities'))],
+    ['both off', off([...core, ...overlay]), (text) => assert.equal(text, null)]
+  ]) {
+    const homeDir = await tempDir('skf-rs-home-');
+    const env = envFor({ base }, homeDir, await reposWith({ one: { rules } }), { SKF_DEFAULT_SKILLS: '0' });
+    await cloud(env, ['install']);
+    check(await read(rulesFile(homeDir)).catch(() => null), label);
+    assert.doesNotMatch(await read(rulesFile(homeDir)).catch(() => ''), /<!-- \/?rule/, label);
+  }
 });

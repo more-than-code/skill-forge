@@ -24,8 +24,11 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
 - **The read:** `GET <SKF_CLOUD_URL>/ingest/v1/project-skills` with the ingest token, through
   `HTTPS_PROXY` / `NO_PROXY` like the usage push, with `If-None-Match` from the cached list, and a
   3 s limit. In a refresh it shares the refresh's 10 s deadline.
-  Answer: `{ "v": 1, "project": { "id", "name" } | null, "skills": [{ "name" }] }`. Each name must
-  be a safe skill name; at most 50 are read; anything else in the body is ignored.
+  Answer: `{ "v": 1, "project": { "id", "name" } | null, "skills": [{ "name" }], "rules": [{ "name" }] }`.
+  Each name must be a safe skill name; at most 50 are read; anything else in the body is ignored.
+  `rules` (platform issue #50) are the Project rules, opt-in rules the Project's list switches on:
+  at most 20, written as rule files ([OPT-IN-RULES.md](OPT-IN-RULES.md), "Project rules"); an
+  answer without the field means none.
 - **Install:** each name joins the plan as source `project` and is installed from the registry at
   the script's ref. A name `SKF_SKILLS` (or a default) gives stays the environment's; a name a
   cloned repository declares is installed as that repository's, with its range. A name the registry
@@ -44,8 +47,8 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
 
 ## What it records and reports
 
-- `state.json` gains an optional `project`: `{ "skills": [name], "etag", "fetchedAt", "id", "name",
-  "error" }`. A state without it reads as none. `skillSources` gains the value `"project"`; a
+- `state.json` gains an optional `project`: `{ "skills": [name], "rules": [name], "etag", "fetchedAt",
+  "id", "name", "error" }` (`rules` optional, from platform issue #50). A state without it reads as none. `skillSources` gains the value `"project"`; a
   script from before this change keeps only `"env"` and lists of repo names, so it drops the entry
   and its fallback keeps working. Project skills never go into `skills` (the `SKF_SKILLS` list).
 - The thread-start skills line names them under `project:` beside `environment:` and the repo
@@ -54,8 +57,9 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   one's version and state per environment.
 - Doctor: `D-project-skills-stale` (note: the last read failed; the list is from `fetchedAt`),
   `D-project-skill-unknown` (issue: a listed name the registry lacks at the recorded ref),
+  `D-project-rule-unknown` (issue: a Project rule the registry lacks),
   `D-project-unplaced` (note: the token's environment is in no project). Doctor JSON gains a
-  `project` block (`id`, `name`, `skills`, `fetchedAt`, `error`, or `null` when the read is off);
+  `project` block (`id`, `name`, `skills`, `rules`, `fetchedAt`, `error`, or `null` when the read is off);
   additive, so `version` stays 1.
 
 ## Other harnesses

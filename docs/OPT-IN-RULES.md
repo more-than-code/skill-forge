@@ -94,6 +94,31 @@ declaration variable.
   `AGENTS.md`, so threads load it twice). The doctor JSON gains `optIn` (`on`,
   `available`, `unknown`; null when none was recorded); `version` stays 1.
 
+## Project rules (SKF Cloud)
+
+Spec: skill-forge-platform issue #50, approved by Joe on 2026-12-14. With SKF
+Cloud, a Project holds its own list of opt-in rules, **Project rules**: an
+owner or admin switches one on or off on the Console Project page or with the
+`update_project_rules` MCP tool. SKF Cloud holds names only, never rule text.
+
+- The thread-start read of Project skills ([PROJECT-SKILLS.md](PROJECT-SKILLS.md))
+  carries the list as `rules: [{ "name" }]` beside `skills`, at most 20 names.
+  `SKF_PROJECT_SKILLS=0` turns the whole read off, rules included; no new
+  variable.
+- A rule is on in a thread when the Project's list has it or any cloned repo
+  switches it on. A repo's `false` does not switch a Project rule off, since a
+  rule file is thread-wide. Project rules apply with `SKF_FROM_REPOS=0` too.
+- `state.json` `project` gains optional `rules` (the cached list, used when the
+  read fails; a `404` or an answer without the field reads as none), and an
+  `optIn` entry gains `project: true` when the Project's list has the rule.
+  Both are additive: an older script ignores them.
+- The thread-start line and `installed` name each rule's source: `project`,
+  then the repo names (`Opt-in rules on: mcp-first 0.1.0 (project)`).
+  `installed --json` marks such an entry `project: true` beside `repos`.
+- Doctor: `D-project-rule-unknown` (issue: the Project's list names a rule the
+  registry lacks at the recorded ref). The doctor JSON `project` block gains
+  `rules`.
+
 ## Rollback
 
 Set the switch to `false` or remove it: the next `sync` removes the block, and
@@ -102,3 +127,5 @@ the next thread start removes the rule file. An older `skf` ignores
 after a revert, remove the block by hand, or with `skf project rules off <name>`
 on a current `skf`. An older `skf-cloud` ignores the field and `optIn`, and
 removes the rule files as no longer declared at its next refresh to a new ref.
+For Project rules, empty the Project's list: the next thread start removes the
+files.

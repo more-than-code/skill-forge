@@ -510,11 +510,21 @@ their MCP tools, CLI or API; when a tool is missing, file the gap instead of usi
 
 - **"Which rules are on", "what is installed here".** Run
   `node "$DOCTOR" installed` (`--json` for the fields) and report it: the rules variant, the
-  opt-in rules on with the repos that switched them on, those available, the subagents, and the
+  opt-in rules on with what switched each on (`project` for the Project's list in SKF Cloud, or
+  the repos), those available, the subagents, and the
   skills with their source. It reads local files only, so it works without SKF Cloud. On a
   machine with the `skf` CLI and no thread, `skf project rules` lists the same for one repo.
-- **"Opt this Project into `<rule>`", "out of `<rule>`".** The owner's ask is the approval for
-  that one change. Open a PR, on your own branch into the base the Project instructions name, on
+- **"Opt this Project into `<rule>`", "out of `<rule>`", with SKF Cloud.** When doctor's JSON has
+  a `project` block (section 8, step 2), the Project's own list in SKF Cloud is the home: Project
+  rules. The owner's ask is the approval. With the Skill Forge connector's `update_project_rules`
+  tool (it needs write access), call it with the project id and `add` or `remove` holding the
+  name, and report the list it returns; without it, give the owner the Console link (the project
+  page, Project rules). No repo changes. A Project rule is on in every new thread whatever the
+  repos say, so opting out of a rule a repo also switches on needs that repo's PR too (below);
+  `installed` names each rule's source (`project` or the repos). In this thread,
+  `node "$DOCTOR" install --top-up` adds a rule switched on now.
+- **"Opt this Project into `<rule>`", "out of `<rule>`", without SKF Cloud.** The owner's ask is
+  the approval for that one change. Open a PR, on your own branch into the base the Project instructions name, on
   the repo the owner names, by default the Project's main product repo, that sets
   `instructions.rules.<rule>` to `true` (in) or removes it (out) in `skill-forge.json`. A rule is
   thread-wide: any one cloned repo switching it on is enough, so opting out means every repo that

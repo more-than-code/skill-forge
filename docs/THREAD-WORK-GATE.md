@@ -17,7 +17,8 @@ that one the active item.
 Changing actions:
 
 - `Edit`, `Write`, `MultiEdit` and `NotebookEdit` on a file inside a git checkout (a folder on the way up holds `.git`);
-- `Bash` that runs `git commit`, `git push`, `git merge` or `git tag` (not `git tag` alone or `-l`/`--list`);
+- `Bash` that runs `git commit`, `git push`, `git merge` or `git tag` (not `git tag` alone or `-l`/`--list`, and not
+  `git merge-base`, `git merge-tree` or `git merge-file`, which read or work outside the branch);
 - `Bash` that runs `gh pr create`, `gh pr merge`, or `gh api` that creates a PR (`.../pulls` with `-f`/`-F`/`--input`
   or `-X POST`) or merges one (`.../pulls/<n>/merge`, `.../pulls/<n>/ccr/auto_merge`);
 - an MCP tool named `..._create_pull_request` or `..._merge_pull_request`.

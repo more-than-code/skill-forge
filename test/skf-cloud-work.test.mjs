@@ -52,7 +52,7 @@ test('shellChange catches commits, pushes, merges, tags and PR create or merge, 
   };
   for (const [command, expected] of Object.entries(changes)) assert.equal(shellChange(command), expected, command);
   const free = [
-    'git status', 'git log --oneline -5', 'git diff origin/dev', 'git fetch origin dev', 'git tag', 'git tag -l "v*"', 'git tag --list',
+    'git status', 'git merge-base --is-ancestor HEAD origin/dev', 'git merge-base HEAD HEAD', 'git merge-tree --write-tree a b', 'git merge-file a base b', 'git log --oneline -5', 'git diff origin/dev', 'git fetch origin dev', 'git tag', 'git tag -l "v*"', 'git tag --list',
     'npm test', 'grep -rn "git commit" docs', 'gh api repos/o/r/pulls', 'gh api repos/o/r/pulls/12/comments -f body=x',
     'gh api repos/o/r/issues -f title=x', 'gh api repos/o/r/pulls/12/requested_reviewers -X POST -f reviewers[]=x', 'cat .git/HEAD', ''
   ];

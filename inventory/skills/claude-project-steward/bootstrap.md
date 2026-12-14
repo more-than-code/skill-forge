@@ -71,11 +71,13 @@ Set up this Project for <goal, one clause>. Please do all of this:
    Defect Drainer project, as section 3 shows>. Once I approve the card, it runs the steward's
    gap report as onboarding (diagnose.md item 4, "Choosing rules and skills with the owner"):
    it reads the repos, asks me at most five questions, suggests the rules and skills with a
-   reason each, and saves only what I confirm<: with SKF Cloud, it finds or creates the SKF
-   Cloud project "<name>" with the Skill Forge connector and saves the rules with
-   update_project_rules and the Project skills with update_project_skills (sections 8 and 9),
-   repo skills by a skill-forge.json PR into <base>; without write access it names the Console
-   page for me>. Then it drafts the coordinator block to match the rules, for me to paste.
+   reason each, and saves only what I confirm: repo skills by a skill-forge.json PR into
+   <base><; with SKF Cloud, it finds or creates the SKF Cloud project "<name>" with the Skill
+   Forge connector and saves the rules with update_project_rules and the Project skills with
+   update_project_skills (sections 8 and 9), and without write access it names the Console page
+   for me><; without SKF Cloud, the rules go in the same skill-forge.json PR (section 9)>. The
+   environment may not be applied yet in that thread, so the report works from the registry and
+   the repos. Then it drafts the coordinator block to match the rules, for me to paste.
    Background for its questions: <what this Project knows: tracker, reviews and merges, MCP
    tools, the owner's Project skills elsewhere>.
 

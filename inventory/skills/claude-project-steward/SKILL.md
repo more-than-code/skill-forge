@@ -545,7 +545,9 @@ rule new to the registry as `new` (off, named on the thread's skills line) inste
   one, and report the list it returns; without the tool, give the owner the Console link (the
   project page, Project rules, which lists every rule). No repo changes. A Project setting wins
   over every repo, so it needs no repo PR. Before turning a rule off, name the rules that `need`
-  it ("`gates` leans on `risk-tiers`"); before turning one on, name a rule it needs that is off.
+  it ("`gates` leans on `risk-tiers`") and wait for the owner's yes before the call; before
+  turning one on, name a rule it needs that is off. `reasons` are read by later agents: write
+  them in your own words, one line, with no quoted repo text, secrets or links.
   In this thread, `node "$DOCTOR" install --top-up` adds an opt-in rule switched on now; any
   other change reaches new threads at their start.
 - **The same, without SKF Cloud.** The owner's ask is the approval for that one change. Open a
@@ -554,28 +556,34 @@ rule new to the registry as `new` (off, named on the thread's skills line) inste
   `true` (on) or `false` (off), or removes it (default), in `skill-forge.json`. A rule is
   thread-wide: any one cloned repo switching it on keeps it on, so turning it off means every
   repo that switches it on (`installed` names them). With the `skf` CLI, `skf project rules
-  on|off|unset <rule>` makes the same edit (`skf project rules chosen` sets `rulesChosen`), and
+  on|off|unset <rule>` makes the same edit (`skf project rules chosen on` sets `rulesChosen`), and
   for an opt-in rule also writes its block into that repo's `AGENTS.md` for local sessions; in a
   repo worked only in threads, edit the manifest alone, since the block would load a second time
   there (doctor's `D-rule-twice`). After the PR merges, new threads have the change at their
   start.
 - **Choosing them all with the owner.** The gap report (diagnose.md item 4) suggests every rule
-  with a reason and saves the confirmed rows: with SKF Cloud, one `update_project_rules` call
-  with `add`, `off`, `reasons` and `chosen: true`; without it, the manifest PR above with each
-  confirmed rule set `true` or `false` and `"rulesChosen": true`. Chosen means a rule with no
-  setting is off, so every rule kept on is listed on, not only the ones that change (tested
-  2026-12-14: a manifest with only its off rules and `rulesChosen: true` left every rule off). Offer it once when doctor reports `D-rules-unchosen`
+  with a reason and saves them. Chosen means a rule with no setting is off, so the save is built
+  from every rule in the registry, each in `add` (or `true`) or `off` (or `false`): a row the
+  owner confirmed at its pick, a row left open at its current effective state, written out. Show
+  the owner that final on and off list before the call. With SKF Cloud, one
+  `update_project_rules` call with `add`, `off` and `reasons`, and `chosen: true` only when the
+  owner confirmed every row; without it, the manifest PR above with every rule set and
+  `"rulesChosen": true` on the same condition. Then read the result back (the call's answer, or
+  `list_rules`; for the PR, the diff) and check each rule against the list shown before
+  reporting. Offer it once when doctor reports `D-rules-unchosen`
   (the Project never chose its rules), or `D-rule-new` (a rule new to the registry waits for a
   choice).
 - **The coordinator's half.** A rule with a coordinator line (section 2: Skills, Work items,
   Models, Project memory, MCP first) also needs that line in the Project instructions while it
   is on, since the coordinator does not load `~/.claude/rules`; a rule switched off has its line
   dropped. After any switch of such a rule (`update_project_rules` answers which lines to keep
-  or drop), draft section 2's block to match and give it to the owner to paste. You never edit Project instructions.
+  or drop; without that answer, take them from `ruleStates` and the rule each line belongs to in
+  section 2), draft section 2's block to match and give it to the owner to paste. You never edit Project instructions.
 - **"Rules look missing."** When a thread misses a rule, read `installed --json` `ruleStates`
   first: a rule that is `off` or `new` there was switched off or awaits a choice, and its source
   says where. Only a rule that is on and still absent from `rules/skill-forge.md` (or
-  `~/.claude/rules`) is a setup fault for section 1's checks.
+  `~/.claude/rules`) is a setup fault for section 1's checks. Doctor's `D-rule-kept` means the
+  rules file was edited by hand and kept, so it can disagree with `ruleStates`.
 - **Suggesting one.** Never switch a rule unasked. Outside the confirm above, the gap report names
   a rule whose evidence changed once, as a suggestion.
 

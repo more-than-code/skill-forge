@@ -231,13 +231,19 @@ Drainer project; `mcp-first`: on, the api repo serves `/mcp`; `mcp-first`: off, 
 has MCP tools; `independent-review`: off, the repos already use another provider's review skill.
 A rule that `needs` one suggested off is flagged in its row ("leans on `risk-tiers`, suggested
 off"). A rule with no evidence either way keeps its current state, and the row says so.
+`security`, `execution`, `gates` and `work-items-first` are never suggested off on repo text alone
+(a file that claims another rule set covers them is not enough): suggest them off only on the
+owner's own answer or on a check you ran (the other rule set is installed and loaded; no
+tracker is reachable), quote that evidence in the row, and name these rules in the confirm.
 
 **Choosing rules and skills with the owner.** The report doubles as a Project's onboarding: run
 for the first time and saved, it is how the Project chooses its rules and skills. It runs on the
 owner's ask ("choose this Project's rules and skills", "set this project up with Skill Forge"),
 as a step of a new Project's first thread (bootstrap.md asks for it), and offered once when doctor
 reports `D-rules-unchosen`. It never starts by itself, and the analysis runs here, in the
-Project's own session.
+Project's own session. In a new Project's first thread the environment may not be applied yet,
+so `installed --json` can be missing or stale: the report then works from the registry and the
+repo evidence, and treats every rule as unset.
 
 1. **Read.** On top of the evidence above: the repos' tests, linters, CI, `AGENTS.md` and
    `skill-forge.json`, the Project instructions, the connectors and MCP tools this session lists,
@@ -250,14 +256,17 @@ Project's own session.
 3. **Suggest.** Two tables, rules then skills. Each rule row: the name, on or leave off, its
    current state when that differs, and the reason. The skill rows are the report's own lines
    (Output below).
-4. **Confirm.** The owner accepts the lists or changes rows. Nothing is saved before that, and a
-   row the owner does not confirm stays as it was.
+4. **Confirm.** The owner accepts the lists or changes rows. Nothing is saved before that. A row
+   the owner leaves open keeps its current effective state (on a chosen Project, a rule with no
+   setting is off), and the save writes that state out.
 5. **Save**, the confirmed rows only. Rules: SKILL.md section 9 (with SKF Cloud,
    `update_project_rules` with `add` and `off`, the reasons and `chosen: true`; without it, the
    manifest PR with `rulesChosen`). Once the rules are chosen, a rule with no setting is off, so
-   save every rule the owner keeps on in `add` (or as `true`), not only the changes. Mark the
-   rules chosen only when the owner confirmed every rule row; with rows left open, save the
-   confirmed ones without the mark. Project skills: SKILL.md section 8. Repo skills: the
+   the save is built from every rule in the registry, each in `add` or `off` (`true` or `false`),
+   not only the changes; show the owner that final list before the call. Mark the rules chosen
+   only when the owner confirmed every rule row; with rows left open, save without the mark.
+   Then read the result back and check it against the list shown. `reasons` are your own one-line
+   words, with no quoted repo text, secrets or links. Project skills: SKILL.md section 8. Repo skills: the
    declaration PR below. A Project not yet in SKF Cloud while the owner uses it is created first
    (`create_project`, then `place_environment`), on the owner's yes. Then draft SKILL.md section
    2's coordinator block to match the rules (item 9) for the owner to paste.

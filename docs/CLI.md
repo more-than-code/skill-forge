@@ -489,7 +489,8 @@ skf skill delete <name> --yes [--json]
 `write` reads the full `SKILL.md` body (including its `name`/`description`
 frontmatter) from stdin and upserts it; `--set-version` is required when
 creating a new skill. `--requires` names the product or connector the
-skill needs to work (e.g. `"Briefed connector"`, at most 60 characters); the
+skill needs to work (e.g. `"Briefed connector"`: at most 60 characters of
+letters, digits, spaces and `. & + ' ( ) -`, the Site catalog's rule); the
 Site shows it as "Requires" so people can tell a product-tied skill from a
 general one, and an empty value removes it. General skills leave it out, and
 an agent tool (Claude Code, Codex) or a subject such as Vercel is not a

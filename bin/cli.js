@@ -134,9 +134,13 @@ async function readStdin() {
 }
 
 const REQUIRES_MAX = 60;
+// Same rule as the Site catalog (skill-forge-site scripts/catalog-lib.mjs PATTERNS.REQUIRES): plain words, at most 60
+// characters, so a value validate passes never fails the next catalog refresh.
+const REQUIRES_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9 .&+'()-]{0,58}[A-Za-z0-9.)])?$/;
+const REQUIRES_RULE = `1 to ${REQUIRES_MAX} characters of letters, digits, spaces and . & + ' ( ) -, starting with a letter or digit`;
 
 function isValidRequires(value) {
-  return typeof value === 'string' && value === value.trim() && value.length > 0 && value.length <= REQUIRES_MAX && !/[\r\n]/.test(value);
+  return typeof value === 'string' && REQUIRES_PATTERN.test(value);
 }
 
 function splitTags(value) {
@@ -539,7 +543,7 @@ async function validateRegistry() {
 
     // A product or connector the skill needs to work (docs/DESIGN.md, 2026-12-14); general skills leave it out.
     if (skill.requires !== undefined && !isValidRequires(skill.requires)) {
-      reportValidationError(errors, `${key} requires must be one line of 1 to ${REQUIRES_MAX} characters, such as "Briefed connector"`);
+      reportValidationError(errors, `${key} requires must be ${REQUIRES_RULE}, such as "Briefed connector"`);
     }
 
     // Third-party skills (docs/DESIGN.md, 2026-11-30): provenance and licence travel with the copy.
@@ -2340,7 +2344,7 @@ skillCommand
         throw new Error('--installable must be "true" or "false".');
       }
       if (options.requires !== undefined && options.requires.trim() && !isValidRequires(options.requires.trim())) {
-        throw new Error(`--requires must be one line of at most ${REQUIRES_MAX} characters, e.g. "Briefed connector".`);
+        throw new Error(`--requires must be ${REQUIRES_RULE}, e.g. "Briefed connector".`);
       }
 
       const fileAssignments = options.file.map(parseFileAssignment);

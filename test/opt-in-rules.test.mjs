@@ -87,7 +87,7 @@ const read = (dir, rel) => fs.readFile(path.join(dir, rel), 'utf8');
 const readJson = async (dir, rel) => JSON.parse(await read(dir, rel));
 const exists = (p) => fs.lstat(p).then(() => true, () => false);
 
-test('rules lists every rule as off; on writes the block, manifest and lock; off records false; default restores both byte for byte', async () => {
+test('rules lists every rule as off; on writes the block, manifest and lock; off records false; unset restores both byte for byte', async () => {
   const fx = await registryFixture();
   const agents = '# Mine\n\nKeep this.\n';
   const dir = await projectAt(await tempDir('skf-rules-'), { 'AGENTS.md': agents });
@@ -96,7 +96,7 @@ test('rules lists every rule as off; on writes the block, manifest and lock; off
   const listed = JSON.parse((await fx.cli(dir, ['project', 'rules', '--json'])).stdout);
   assert.equal(listed.instructions, null);
   assert.deepEqual(listed.rules.map(({ name, version, on }) => [name, version, on]), [['ask-first', '0.1.0', false], ['be-brief', '0.2.0', false]]);
-  assert.match((await fx.cli(dir, ['project', 'rules'])).stdout, /ask-first@0\.1\.0 off \(default off\): Ask before any step\./);
+  assert.match((await fx.cli(dir, ['project', 'rules'])).stdout, /ask-first@0\.1\.0 off \(no setting\): Ask before any step\./);
 
   await fx.cli(dir, ['project', 'rules', 'on', 'ask-first']);
   assert.equal(await read(dir, 'AGENTS.md'), `${agents}\n${RULE_BLOCK}`);
@@ -112,12 +112,12 @@ test('rules lists every rule as off; on writes the block, manifest and lock; off
   assert.deepEqual(status.instructions, { variant: null, rules: [{ name: 'ask-first', version: '0.1.0' }] });
   assert.match((await fx.cli(dir, ['project', 'status'])).stdout, /opt-in rules on: ask-first@0\.1\.0/);
 
-  // off records the repo declining the rule; default removes the setting.
+  // off records the repo declining the rule; unset removes the setting.
   await fx.cli(dir, ['project', 'rules', 'off', 'ask-first']);
   assert.equal(await read(dir, 'AGENTS.md'), agents);
   assert.equal((await readJson(dir, 'skill-forge.lock.json')).instructions, undefined);
   assert.deepEqual((await readJson(dir, 'skill-forge.json')).instructions, { rules: { 'ask-first': false } });
-  await fx.cli(dir, ['project', 'rules', 'default', 'ask-first']);
+  await fx.cli(dir, ['project', 'rules', 'unset', 'ask-first']);
   assert.equal(await read(dir, 'AGENTS.md'), agents);
   assert.equal(await read(dir, 'skill-forge.json'), manifestBefore);
   await fx.cli(dir, ['sync', '--check']);
@@ -213,9 +213,9 @@ test('refusals write nothing: unknown rule, non-boolean switch, $HOME, malformed
   assert.equal(await read(unknown, 'AGENTS.md'), '# Mine\n');
   assert.equal(await exists(path.join(unknown, 'skill-forge.lock.json')), false);
   assert.deepEqual(JSON.parse((await fx.cli(unknown, ['project', 'rules', '--json'])).stdout).unknown, ['nope']);
-  // default may clear a name the registry no longer has; on and off may not.
+  // unset may clear a name the registry no longer has; on and off may not.
   await assert.rejects(fx.cli(unknown, ['project', 'rules', 'off', 'nope']), /Unknown rule "nope"/);
-  await fx.cli(unknown, ['project', 'rules', 'default', 'nope']);
+  await fx.cli(unknown, ['project', 'rules', 'unset', 'nope']);
   assert.equal((await readJson(unknown, 'skill-forge.json')).instructions, undefined);
 
   const notBool = await projectAt(await tempDir('skf-rules-'), {}, { rules: { 'ask-first': 'yes' } });

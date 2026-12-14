@@ -1470,9 +1470,8 @@
       "name": "priorities",
       "version": "0.1.0",
       "description": "The order of priorities (security first, simplicity last) and stating assumptions before building.",
-      "default": "on",
-      "why": "Gives every other rule its order when two pull apart.",
-      "turnOff": "You have your own statement of priorities.",
+      "fits": "has no stated order of priorities of its own",
+      "skip": "another rule set states one",
       "in": [
         "cloud"
       ]
@@ -1481,9 +1480,8 @@
       "name": "risk-tiers",
       "version": "0.1.0",
       "description": "Classify each change into risk tier 1, 2 or 3 and explore, spec and get approval as its tier asks.",
-      "default": "on",
-      "why": "Scales process to risk, so small changes stay light and contract changes get a spec and your approval.",
-      "turnOff": "Another planning or spec workflow already does this.",
+      "fits": "has changes of mixed risk, some touching contracts others rely on",
+      "skip": "another planning or spec workflow is in use",
       "in": [
         "cloud"
       ]
@@ -1492,9 +1490,8 @@
       "name": "execution",
       "version": "0.1.0",
       "description": "Change only what the spec calls for, match conventions, clean up orphans, no destructive step without the owner.",
-      "default": "on",
-      "why": "Keeps changes scoped and stops destructive steps without your word.",
-      "turnOff": "Rarely; keep it unless another rule set covers scope and destructive steps.",
+      "fits": "lets agents change code",
+      "skip": "another rule set covers scope and destructive steps",
       "in": [
         "cloud"
       ]
@@ -1503,9 +1500,8 @@
       "name": "kit-first",
       "version": "0.1.0",
       "description": "In a repo that names a shared kit, never write the kinds of code the kit holds; adopt or file it there.",
-      "default": "on",
-      "why": "Stops shared code being rebuilt in each product. It does nothing in a repo that names no kit.",
-      "turnOff": "The project has no shared kit and you want the text gone.",
+      "fits": "has a repo that names a shared kit it consumes",
+      "skip": "no repo names a kit",
       "in": [
         "cloud"
       ]
@@ -1514,9 +1510,8 @@
       "name": "gates",
       "version": "0.1.0",
       "description": "Run the format, lint, build and test gates for the tier, report skips, and never call a change done without them.",
-      "default": "on",
-      "why": "\"Done\" means the checks ran, and a skipped test is not a pass.",
-      "turnOff": "Another provider's verification rules are in use.",
+      "fits": "has tests, a linter or a build an agent can run",
+      "skip": "there is nothing to run, or another provider's verification rules apply",
       "needs": [
         "risk-tiers"
       ],
@@ -1528,9 +1523,8 @@
       "name": "bug-fix",
       "version": "0.1.0",
       "description": "Fix a bug from its root cause, with a test that fails before the fix and passes after.",
-      "default": "on",
-      "why": "A failing test first proves the fix.",
-      "turnOff": "You use another debugging workflow.",
+      "fits": "has a test suite a failing test can join",
+      "skip": "another debugging workflow is in use",
       "needs": [
         "risk-tiers"
       ],
@@ -1542,9 +1536,8 @@
       "name": "independent-review",
       "version": "0.1.0",
       "description": "Review each change by tier in a separate reviewer, never the author's own pass alone.",
-      "default": "on",
-      "why": "The author's own pass misses what a second reader finds.",
-      "turnOff": "Another review skill or process is in use.",
+      "fits": "merges agent-written changes",
+      "skip": "another review skill or process is in use",
       "needs": [
         "risk-tiers"
       ],
@@ -1556,9 +1549,8 @@
       "name": "git-prs",
       "version": "0.1.0",
       "description": "Work on the session's own branch, push at green checkpoints, one intent per PR, the owner merges.",
-      "default": "on",
-      "why": "Cloud sandboxes reset, so work must be pushed; shared branches stay safe.",
-      "turnOff": "The project has its own branch and PR rules. Keep the push-your-branch habit somewhere.",
+      "fits": "works in git with pull requests, in cloud sessions or threads",
+      "skip": "the project has its own branch and PR rules",
       "in": [
         "cloud"
       ]
@@ -1567,9 +1559,8 @@
       "name": "work-items-first",
       "version": "0.1.0",
       "description": "Every fix or feature starts from a Defect Drainer item where the project names one.",
-      "default": "on",
-      "why": "Work that starts from an item can be found, costed and resolved.",
-      "turnOff": "The project tracks work elsewhere, or not at all.",
+      "fits": "tracks work in a tracker the agent can reach (a Defect Drainer project)",
+      "skip": "work is tracked elsewhere or not at all",
       "coordinator": true,
       "in": [
         "cloud"
@@ -1579,9 +1570,8 @@
       "name": "project-memory",
       "version": "0.1.0",
       "description": "One project-memory file per subject, a pointer in the index, no status of work and no copy of a rule.",
-      "default": "on",
-      "why": "Keeps memory small and free of stale status.",
-      "turnOff": "You manage project memory yourself.",
+      "fits": "runs in a harness with project memory",
+      "skip": "there is no project memory",
       "coordinator": true,
       "in": [
         "cloud"
@@ -1591,9 +1581,8 @@
       "name": "task-state",
       "version": "0.1.0",
       "description": "Keep task state in the work item and the PR description: tier, spec, approval, gates, findings, open items.",
-      "default": "on",
-      "why": "The PR tells the owner and other sessions where the work stands.",
-      "turnOff": "Another tracker holds that state.",
+      "fits": "uses pull requests as the record of work",
+      "skip": "another tracker holds that state",
       "in": [
         "cloud"
       ]
@@ -1602,9 +1591,8 @@
       "name": "closing-threads",
       "version": "0.1.0",
       "description": "Close a thread, session or subagent only when its work is done and nothing waits on the owner.",
-      "default": "on",
-      "why": "A thread that waits on you is never closed under you.",
-      "turnOff": "You prefer to close threads yourself.",
+      "fits": "runs threads, sessions or subagents that can be closed",
+      "skip": "the owner closes them personally",
       "in": [
         "cloud"
       ]
@@ -1613,9 +1601,8 @@
       "name": "security",
       "version": "0.1.0",
       "description": "No secrets in code or logs, validate input, parameterized queries, least privilege, established crypto.",
-      "default": "on",
-      "why": "Secrets, injection and access mistakes are the costly ones.",
-      "turnOff": "Only when another security rule set is loaded. This is the one to keep.",
+      "fits": "lets agents write code or handle data",
+      "skip": "only when another security rule set is loaded",
       "in": [
         "cloud"
       ]
@@ -1624,9 +1611,8 @@
       "name": "docs-with-code",
       "version": "0.1.0",
       "description": "A change to a contract, CLI, API, user-visible flow or architecture updates its docs in the same PR.",
-      "default": "on",
-      "why": "Docs that change with the code stay true.",
-      "turnOff": "Docs live outside the repo.",
+      "fits": "keeps its docs in the repo",
+      "skip": "docs live elsewhere",
       "in": [
         "cloud"
       ]
@@ -1635,9 +1621,8 @@
       "name": "cloud-environment",
       "version": "0.1.0",
       "description": "Facts about cloud threads: subagents only in the session, no repo hooks, setup in the setup script, the steward.",
-      "default": "on",
-      "why": "Facts about threads that prevent wrong assumptions.",
-      "turnOff": "Rarely.",
+      "fits": "runs in cloud sessions or Claude Project threads",
+      "skip": "it runs only on a workstation",
       "in": [
         "cloud"
       ]
@@ -1646,9 +1631,8 @@
       "name": "no-match-skill",
       "version": "0.1.0",
       "description": "When no installed skill fits a task, ask once whether to check the Skill Forge catalog for a session install.",
-      "default": "on",
-      "why": "Offers a fitting skill once instead of working without one.",
-      "turnOff": "You do not want the question.",
+      "fits": "uses the Skill Forge catalog",
+      "skip": "the owner does not want the question",
       "coordinator": true,
       "in": [
         "cloud"
@@ -1658,9 +1642,8 @@
       "name": "model-choice",
       "version": "0.1.0",
       "description": "Builds run on the default model; Fable may plan, design and review but never builds.",
-      "default": "on",
-      "why": "Keeps builds on the default model and reviews where you chose.",
-      "turnOff": "You pick models yourself.",
+      "fits": "has more than one model to choose from",
+      "skip": "the owner picks models personally",
       "coordinator": true,
       "in": [
         "cloud"
@@ -1670,9 +1653,8 @@
       "name": "one-task-per-session",
       "version": "0.1.0",
       "description": "One task per session; suggest a new thread when the work changes.",
-      "default": "on",
-      "why": "Loaded skills stay in context, so mixed tasks cost tokens.",
-      "turnOff": "You run long mixed threads on purpose.",
+      "fits": "loads skills in long sessions",
+      "skip": "long mixed threads are intended",
       "in": [
         "cloud"
       ]
@@ -1681,9 +1663,8 @@
       "name": "reporting",
       "version": "0.1.0",
       "description": "Every completion message says what changed, why, the gate evidence and what is open.",
-      "default": "on",
-      "why": "Every finish says what changed, why, the evidence and what is open.",
-      "turnOff": "You have your own report shape.",
+      "fits": "wants every finish reported in one shape",
+      "skip": "it has its own report shape",
       "in": [
         "cloud"
       ]
@@ -1692,9 +1673,8 @@
       "name": "claude-code-agents",
       "version": "0.1.0",
       "description": "The Explore, Plan, validator and reviewer subagents and where skills load, for Claude Code.",
-      "default": "on",
-      "why": "Names the subagents and where skills load.",
-      "turnOff": "The environment installs no Skill Forge subagents.",
+      "fits": "installs Skill Forge's subagents in Claude Code",
+      "skip": "no Skill Forge subagents are installed",
       "in": [
         "cloud"
       ]
@@ -1703,9 +1683,8 @@
       "name": "mcp-first",
       "version": "0.1.0",
       "description": "Operate products only through their MCP tools, CLI or API; when a tool is missing, file the gap instead of using a browser.",
-      "default": "off",
-      "why": "Most projects reach their products through a console as well; this rule is for projects that want every operation to go through tools.",
-      "turnOff": "Turn it on when every product the project operates has MCP tools, a CLI or an API for its operations.",
+      "fits": "operates products that have MCP tools, a CLI or an API",
+      "skip": "the products have none",
       "coordinator": true,
       "file": "inventory/agents/opt-in/mcp-first.md"
     }

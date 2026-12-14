@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { composeRuleSections, parseRuleSections } from '../lib/rule-sections.js';
 
-// Every rule has a default and a switch (docs/RULES.md, issue #157): core rules are marked
+// Every rule has a per-project switch (docs/RULES.md, issue #157 revision 2): core rules are marked
 // sections of the cloud variant, and instructions.rules turns any of them off for a repo.
 
 const run = promisify(execFile);
@@ -102,14 +102,14 @@ test('the shipped cloud variant marks every core rule, and with no setting compo
   const core = await fs.readFile(path.join(REPO, cloud.core), 'utf8');
   const claude = await fs.readFile(path.join(REPO, cloud.claude), 'utf8');
   const marked = [...parseRuleSections(core), ...parseRuleSections(claude)].map(({ name }) => name);
-  const coreRules = registry.rules.filter((rule) => rule.default === 'on');
+  const coreRules = registry.rules.filter((rule) => rule.in);
   assert.equal(coreRules.length, 20);
   assert.deepEqual(marked, coreRules.map((rule) => rule.name));
   assert.ok(coreRules.every((rule) => rule.in.includes('cloud') && !rule.file));
   assert.equal(composeRuleSections(core.trimEnd(), () => true), stripMarkers(core.trimEnd()));
   assert.doesNotMatch(core, /§\d/, 'cross-references name the rule, not a section number');
 
-  const optIn = registry.rules.filter((rule) => rule.default === 'off');
+  const optIn = registry.rules.filter((rule) => rule.file);
   assert.deepEqual(optIn.map((rule) => rule.name), ['mcp-first']);
   assert.deepEqual(registry.optInRules.map((rule) => rule.name), ['mcp-first']);
   for (const name of ['gates', 'bug-fix', 'independent-review']) {
@@ -144,7 +144,7 @@ const BEGIN = '<!-- >>> skill-forge instructions cloud@0.1.0 >>> -->';
 const END = '<!-- <<< skill-forge instructions <<< -->';
 
 const coreRule = (name, extra = {}) => ({
-  name, version: '0.1.0', description: `${name} rule.`, default: 'on', why: `Why ${name}.`, turnOff: `When ${name} is covered.`, ...extra, in: ['cloud']
+  name, version: '0.1.0', description: `${name} rule.`, fits: `needs ${name}`, skip: `${name} is covered`, ...extra, in: ['cloud']
 });
 
 async function registryFixture() {
@@ -173,7 +173,7 @@ async function registryFixture() {
       coreRule('tiers'),
       coreRule('gates', { needs: ['tiers'] }),
       coreRule('agents'),
-      { ...optIn, default: 'off', why: 'Few want it.', turnOff: 'You want it.' }
+      { ...optIn, fits: 'wants questions', skip: 'it does not' }
     ]
   };
   const env = { ...process.env, ...GIT_ENV, SKILL_FORGE_ROOT: root };
@@ -199,6 +199,7 @@ async function cloudProject(fx, rules) {
   return dir;
 }
 
+const registryHasNoDefaults = (listed) => listed.rules.every((rule) => !('default' in rule));
 const read = (dir, rel) => fs.readFile(path.join(dir, rel), 'utf8');
 const readJson = async (dir, rel) => JSON.parse(await read(dir, rel));
 const failsWith = async (promise, pattern) => {
@@ -216,7 +217,7 @@ test('lock records a core rule by its marked text per variant, and the variant b
   await fx.cli(fx.root, ['validate']);
 });
 
-test('with no setting the block holds every rule without markers; listing shows defaults and help lines', async () => {
+test('with no setting the block holds every rule without markers; listing shows states and the fits and skip lines', async () => {
   const fx = await registryFixture();
   const dir = await cloudProject(fx);
   assert.equal(await read(dir, 'AGENTS.md'), `# Mine\n\n${BEGIN}\n${stripMarkers(CORE).trimEnd()}\n${END}\n`);
@@ -224,16 +225,18 @@ test('with no setting the block holds every rule without markers; listing shows 
 
   const listed = JSON.parse((await fx.cli(dir, ['project', 'rules', '--json'])).stdout);
   const gates = listed.rules.find((rule) => rule.name === 'gates');
-  assert.deepEqual({ kind: gates.kind, default: gates.default, setting: gates.setting, state: gates.state, applies: gates.applies, needs: gates.needs },
-    { kind: 'core', default: 'on', setting: null, state: 'on', applies: true, needs: ['tiers'] });
-  assert.equal(gates.why, 'Why gates.');
+  assert.equal(listed.rulesChosen, false);
+  assert.deepEqual({ kind: gates.kind, setting: gates.setting, state: gates.state, applies: gates.applies, needs: gates.needs },
+    { kind: 'core', setting: null, state: 'on', applies: true, needs: ['tiers'] });
+  assert.equal(gates.fits, 'needs gates');
+  assert.ok(registryHasNoDefaults(listed));
   assert.equal(listed.rules.find((rule) => rule.name === 'ask-first').state, 'off');
   const text = (await fx.cli(dir, ['project', 'rules'])).stdout;
-  assert.match(text, /gates@0\.1\.0 on \(default on\)/);
-  assert.match(text, /turn it off when: When gates is covered\./);
+  assert.match(text, /gates@0\.1\.0 on \(no setting\)/);
+  assert.match(text, /leave it off when gates is covered/);
 });
 
-test('off cuts a core rule from the block and records it; default restores AGENTS.md and the manifest byte for byte', async () => {
+test('off cuts a core rule from the block and records it; unset restores AGENTS.md and the manifest byte for byte', async () => {
   const fx = await registryFixture();
   const dir = await cloudProject(fx);
   const agentsBefore = await read(dir, 'AGENTS.md');
@@ -249,7 +252,7 @@ test('off cuts a core rule from the block and records it; default restores AGENT
   assert.deepEqual(lock.instructions.rules, { gates: { version: '0.1.0', state: 'off' } });
   await fx.cli(dir, ['sync', '--check']);
 
-  await fx.cli(dir, ['project', 'rules', 'default', 'gates']);
+  await fx.cli(dir, ['project', 'rules', 'unset', 'gates']);
   assert.equal(await read(dir, 'AGENTS.md'), agentsBefore);
   assert.equal(await read(dir, 'skill-forge.json'), manifestBefore);
   assert.equal(await read(dir, 'skill-forge.lock.json'), lockBefore);
@@ -310,20 +313,79 @@ test('validate checks rule entries against the markers, needs, help lines and op
   await variants(next, /rule gates needs "nope", which is not another rule/);
 
   next = structuredClone(fx.registry);
-  next.rules[0].why = 'x'.repeat(201);
-  await variants(next, /rule tiers why is 201 characters; at most 200/);
+  next.rules[0].skip = 'x'.repeat(201);
+  await variants(next, /rule tiers skip is 201 characters; at most 200/);
 
   next = structuredClone(fx.registry);
   next.optInRules = [];
-  await variants(next, /optInRules must list exactly the rules whose default is "off"/);
+  await variants(next, /optInRules must list exactly the rules that have a file/);
 
   next = structuredClone(fx.registry);
-  next.rules[3].default = 'on';
-  await variants(next, /rule ask-first has its own file, so its default is "off"/);
+  next.rules[3].in = ['cloud'];
+  await variants(next, /rule ask-first needs exactly one of file/);
+
+  next = structuredClone(fx.registry);
+  delete next.rules[0].fits;
+  await variants(next, /rule tiers needs name, version, description, fits and skip/);
 
   // Lock refuses an unclosed marker outright, and validate names it.
   await fx.writeRegistry(fx.registry);
   await fs.writeFile(path.join(fx.root, 'inventory/agents/variants/cloud/core.md'), `${CORE}<!-- rule open -->\n`);
   await failsWith(fx.cli(fx.root, ['lock']), /rule open is not closed/);
   await failsWith(fx.cli(fx.root, ['validate']), /rule open is not closed/);
+});
+
+test('chosen on: exactly the rules set on stay, a rule with no setting is new and off; chosen off restores', async () => {
+  const fx = await registryFixture();
+  const dir = await cloudProject(fx, { tiers: true, agents: true });
+  const agentsBefore = await read(dir, 'AGENTS.md');
+  const manifestBefore = await read(dir, 'skill-forge.json');
+
+  const { stdout } = await fx.cli(dir, ['project', 'rules', 'chosen', 'on']);
+  assert.match(stdout, /Rules chosen/);
+  assert.equal((await readJson(dir, 'skill-forge.json')).instructions.rulesChosen, true);
+  const agents = await read(dir, 'AGENTS.md');
+  assert.match(agents, /## 1\) Tiers/);
+  assert.doesNotMatch(agents, /Gates/);
+  assert.match(await read(dir, 'CLAUDE.md'), /Subagents\./);
+  const listed = JSON.parse((await fx.cli(dir, ['project', 'rules', '--json'])).stdout);
+  assert.equal(listed.rulesChosen, true);
+  assert.deepEqual(listed.rules.map(({ name, state }) => [name, state]),
+    [['tiers', 'on'], ['gates', 'new'], ['agents', 'on'], ['ask-first', 'new']]);
+  assert.equal((await readJson(dir, 'skill-forge.lock.json')).instructions.rulesChosen, true);
+  await fx.cli(dir, ['sync', '--check']);
+
+  await fx.cli(dir, ['project', 'rules', 'chosen', 'off']);
+  assert.equal(await read(dir, 'AGENTS.md'), agentsBefore);
+  assert.equal(await read(dir, 'skill-forge.json'), manifestBefore);
+  await failsWith(fx.cli(dir, ['project', 'rules', 'chosen', 'maybe']), /chosen on/);
+});
+
+test('a rule added to the registry later is new and off in a repo whose rules are chosen, and on in one that is not', async () => {
+  const fx = await registryFixture();
+  const chosen = await cloudProject(fx, { tiers: true });
+  await fx.cli(chosen, ['project', 'rules', 'chosen', 'on']);
+  const unchosen = await cloudProject(fx);
+
+  const next = structuredClone(fx.registry);
+  next.rules.push(coreRule('later'));
+  await fs.writeFile(path.join(fx.root, 'inventory/agents/variants/cloud/core.md'), `${CORE}\n<!-- rule later -->\n## 3) Later\n\nAdded later.\n<!-- /rule -->\n`);
+  await fx.writeRegistry(next);
+  await fx.cli(chosen, ['sync']);
+  await fx.cli(unchosen, ['sync']);
+  assert.doesNotMatch(await read(chosen, 'AGENTS.md'), /Added later/);
+  assert.match(await read(unchosen, 'AGENTS.md'), /Added later/);
+  const state = JSON.parse((await fx.cli(chosen, ['project', 'rules', '--json'])).stdout).rules.find((rule) => rule.name === 'later').state;
+  assert.equal(state, 'new');
+});
+
+test('a non-boolean rulesChosen is refused before anything is written', async () => {
+  const fx = await registryFixture();
+  const dir = await cloudProject(fx);
+  const manifest = await readJson(dir, 'skill-forge.json');
+  manifest.instructions.rulesChosen = 'yes';
+  await fs.writeFile(path.join(dir, 'skill-forge.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  const before = await read(dir, 'AGENTS.md');
+  await failsWith(fx.cli(dir, ['sync']), /"instructions\.rulesChosen" must be true or false/);
+  assert.equal(await read(dir, 'AGENTS.md'), before);
 });

@@ -1,7 +1,9 @@
 # Project skills
 
 Spec: issue #124 (installer and steward), with skill-forge-platform issue #46 (the Project record,
-its API, Console and MCP tool). Approved by Joe on 2026-12-07.
+its API, Console and MCP tool). Approved by Joe on 2026-12-07. Project exclusions (removing a skill
+a repository or the environment declares, for one project): issue #178, approved by Joe on
+2026-12-14.
 
 A **Project skill** is a skill about the Project or its owner rather than one repository (English
 study, a product harness such as Tutored's, study notes). A **repo skill** is one a repository's
@@ -25,7 +27,7 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   `HTTPS_PROXY` / `NO_PROXY` like the usage push, with `If-None-Match` from the cached list, and a
   3 s limit. In a refresh it shares the refresh's 10 s deadline.
   Answer: `{ "v": 1, "project": { "id", "name" } | null, "skills": [{ "name" }], "rules": [{ "name" }],
-  "rule_states": [{ "name", "state" }], "rules_chosen": false }`.
+  "rule_states": [{ "name", "state" }], "rules_chosen": false, "excluded": [{ "name" }] }`.
   Each name must be a safe skill name; at most 50 are read; anything else in the body is ignored.
   `rules` (platform issue #50) are the Project rules, opt-in rules the Project's list switches on:
   at most 20, written as rule files ([RULES.md](RULES.md), "Project rules"); an
@@ -33,12 +35,23 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   every rule the Project sets, core rules included, on or off (at most 50), and the mark that its
   owner chose its rules; the Project's setting wins over the cloned repos'. An answer without
   `rule_states` reads `rules` as on. The cache in `state.json` `project` keeps both, and an older
-  cache without them never sends its ETag.
+  cache without them never sends its ETag. `excluded` (issue #178) is optional too: absent means
+  none, and a cache without it never sends its ETag either.
 - **Install:** each name joins the plan as source `project` and is installed from the registry at
   the script's ref. A name `SKF_SKILLS` (or a default) gives stays the environment's; a name a
   cloned repository declares is installed as that repository's, with its range. A name the registry
   lacks is recorded in `skipped` with no repos and reason `not-in-registry`, and reported as
   `missing`; a workstation-only name is skipped the same way.
+- **Exclusions:** a name in `excluded` is left out of the plan in `install`, `install --refresh`
+  and `install --top-up`, whatever declares it (a cloned repository, `SKF_SKILLS`, a default, the
+  Project list), except `claude-project-steward`, which is how the Project is repaired. A declared
+  name it leaves out is recorded in `skipped` with reason `project-excluded` and the repos that
+  declare it (none for an environment or Project name); a name nothing declares is only kept in
+  `project.excluded`. An `SKF_SKILLS` name stays in `state.json` `skills`, so undoing the removal
+  installs it again at the next refresh. A copy already on disk goes at the next setup or refresh
+  by the "no longer declared" path below (an edited copy is kept); top-up adds nothing excluded
+  and removes nothing. The repository's `skill-forge.json` is not changed: other projects, `ensure`
+  and `skf sync` still use it.
 - **Removal:** a name gone from a list read successfully is removed at the next setup or refresh by
   the usual "no longer declared" path, unless another source still declares it or its copy was
   edited. Top-up only adds. With `SKF_PROJECT_SKILLS=0` (or SKF Cloud no longer configured) the
@@ -52,19 +65,25 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
 
 ## What it records and reports
 
-- `state.json` gains an optional `project`: `{ "skills": [name], "rules": [name], "etag", "fetchedAt",
-  "id", "name", "error" }` (`rules` optional, from platform issue #50). A state without it reads as none. `skillSources` gains the value `"project"`; a
+- `state.json` gains an optional `project`: `{ "skills": [name], "rules": [name], "excluded": [name],
+  "etag", "fetchedAt", "id", "name", "error" }` (`rules` optional, from platform issue #50;
+  `excluded` optional, issue #178). A state without it reads as none. `skillSources` gains the value `"project"`; a
   script from before this change keeps only `"env"` and lists of repo names, so it drops the entry
   and its fallback keeps working. Project skills never go into `skills` (the `SKF_SKILLS` list).
 - The thread-start skills line names them under `project:` beside `environment:` and the repo
-  groups; a missing one is listed under "Declared but not installed".
+  groups; a missing one is listed under "Declared but not installed", and an excluded one under
+  "Removed for this project", with who declares it.
 - The install report sends them with `origin: "project"`; the Console Project page shows each
-  one's version and state per environment.
+  one's version and state per environment. An excluded declared name is sent with
+  `state: "excluded"` (origin `repo` with `declared_by`, `home` or `project`), so the Console shows
+  which environments applied the removal; an older installer keeps installing it.
 - Doctor: `D-project-skills-stale` (note: the last read failed; the list is from `fetchedAt`),
   `D-project-skill-unknown` (issue: a listed name the registry lacks at the recorded ref),
   `D-project-rule-unknown` (issue: a Project rule the registry lacks),
-  `D-project-unplaced` (note: the token's environment is in no project). Doctor JSON gains a
-  `project` block (`id`, `name`, `skills`, `rules`, `fetchedAt`, `error`, or `null` when the read is off);
+  `D-project-unplaced` (note: the token's environment is in no project),
+  `D-project-skill-excluded` (note: a skill a cloned repository declares is removed for this
+  project, so an agent in that repository knows why it is absent). Doctor JSON gains a
+  `project` block (`id`, `name`, `skills`, `rules`, `excluded`, `fetchedAt`, `error`, or `null` when the read is off);
   additive, so `version` stays 1.
 
 ## Other harnesses

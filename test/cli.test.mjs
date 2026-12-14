@@ -541,19 +541,24 @@ test('skill write --requires sets and clears a skill\'s required product, and va
 
   const tooLong = await fx.runWithStdin(['skill', 'write', name, '--requires', 'x'.repeat(61), '--json'], md).catch((error) => error);
   assert.equal(tooLong.code, 1);
-  assert.match(JSON.parse(tooLong.stdout).error, /--requires must be one line/);
+  assert.match(JSON.parse(tooLong.stdout).error, /--requires must be 1 to 60 characters of letters/);
   assert.equal((await entry()).requires, 'Briefed connector', 'a refused write changes nothing');
 
   await fx.runWithStdin(['skill', 'write', name, '--requires', '', '--json'], md);
   assert.equal(Object.hasOwn(await entry(), 'requires'), false);
 
-  for (const bad of ['', 'two\nlines', 42, 'x'.repeat(61)]) {
+  const comma = await fx.runWithStdin(['skill', 'write', name, '--requires', 'Gmail, Google Calendar', '--json'], md).catch((error) => error);
+  assert.equal(comma.code, 1, 'the CLI refuses what the Site catalog would refuse');
+
+  // The Site catalog's rule (skill-forge-site scripts/catalog-lib.mjs PATTERNS.REQUIRES), so a value that passes
+  // here never fails the next catalog refresh.
+  for (const bad of ['', 'two\nlines', 42, 'x'.repeat(61), 'Gmail, Google Calendar', 'Word/PowerPoint', '<b>Briefed</b>', 'Briefed-', '(Briefed)']) {
     const registry = JSON.parse(await fs.readFile(registryPath, 'utf8'));
     registry.skills.find((s) => s.name === name).requires = bad;
     await fs.writeFile(registryPath, JSON.stringify(registry, null, 2));
     const failed = await fx.run(['validate']).catch((error) => error);
     assert.equal(failed.code, 1, `requires ${JSON.stringify(bad)} must fail validate`);
-    assert.match(`${failed.stdout}${failed.stderr}`, /requires must be one line of 1 to 60 characters/);
+    assert.match(`${failed.stdout}${failed.stderr}`, /requires must be 1 to 60 characters of letters, digits/);
   }
 });
 

@@ -36,7 +36,7 @@ only whether it is present and well formed. It can only add records to its own e
   (`~/.claude/skill-forge/usage-cursor.json`, lines read per file), and posts `POST /ingest/v1/usage` in batches of at
   most 2,000 records and about 200 KB, 5 s per request. The cursor moves only when every batch was accepted; a failed
   push is retried whole by the next `Stop`, which is safe because the server keeps each record once. One push runs at a
-  time (`usage-push.lock`). Records older than 7 days are not sent.
+  time (`usage-push.lock`). Records older than a year are not sent (SKF Cloud keeps 400 days), so usage held back by a lapsed token goes once a new one is in place.
 - **Install state:** after `install` (`trigger: setup`), each `install --refresh` (`trigger: refresh`) and a change in a running thread (`trigger: topup`, below), one
   `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `project` from the SKF Cloud Project record
   ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)), `repo`

@@ -523,6 +523,40 @@ test('validate checks a third-party skill\'s upstream block and LICENSE file', a
   assert.match((await fx.run(['validate'])).stdout, /Registry validation passed/);
 });
 
+test('skill write --requires sets and clears a skill\'s required product, and validate checks it', async () => {
+  const fx = await skillForgeFixture();
+  const name = 'test-requires-skill';
+  const md = `---\nname: ${name}\ndescription: Fixture.\n---\n\nBody.\n`;
+  const registryPath = path.join(fx.root, 'registry.json');
+  const entry = async () => JSON.parse(await fs.readFile(registryPath, 'utf8')).skills.find((s) => s.name === name);
+
+  const created = await fx.runWithStdin(['skill', 'write', name, '--set-version', '0.1.0', '--requires', ' Briefed connector ', '--json'], md);
+  assert.equal(JSON.parse(created.stdout).skill.requires, 'Briefed connector');
+  assert.equal((await entry()).requires, 'Briefed connector');
+  const listed = JSON.parse((await fx.run(['skill', 'list', '--all', '--json'])).stdout).find((s) => s.name === name);
+  assert.equal(listed.requires, 'Briefed connector');
+
+  await fx.runWithStdin(['skill', 'write', name, '--json'], md);
+  assert.equal((await entry()).requires, 'Briefed connector', 'a write without --requires keeps it');
+
+  const tooLong = await fx.runWithStdin(['skill', 'write', name, '--requires', 'x'.repeat(61), '--json'], md).catch((error) => error);
+  assert.equal(tooLong.code, 1);
+  assert.match(JSON.parse(tooLong.stdout).error, /--requires must be one line/);
+  assert.equal((await entry()).requires, 'Briefed connector', 'a refused write changes nothing');
+
+  await fx.runWithStdin(['skill', 'write', name, '--requires', '', '--json'], md);
+  assert.equal(Object.hasOwn(await entry(), 'requires'), false);
+
+  for (const bad of ['', 'two\nlines', 42, 'x'.repeat(61)]) {
+    const registry = JSON.parse(await fs.readFile(registryPath, 'utf8'));
+    registry.skills.find((s) => s.name === name).requires = bad;
+    await fs.writeFile(registryPath, JSON.stringify(registry, null, 2));
+    const failed = await fx.run(['validate']).catch((error) => error);
+    assert.equal(failed.code, 1, `requires ${JSON.stringify(bad)} must fail validate`);
+    assert.match(`${failed.stdout}${failed.stderr}`, /requires must be one line of 1 to 60 characters/);
+  }
+});
+
 test('validate checks trustedSources, and skill writes keep it', async () => {
   const fx = await skillForgeFixture();
   const registryPath = path.join(fx.root, 'registry.json');

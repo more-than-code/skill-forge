@@ -355,12 +355,12 @@ test('proxyFor: HTTPS_PROXY for https hosts unless NO_PROXY names them', () => {
 
 const hasOpenssl = await run('openssl', ['version']).then(() => true, () => false);
 
-/** A self-signed certificate for 127.0.0.1, trusted by child processes through NODE_EXTRA_CA_CERTS. */
+/** A self-signed certificate for 127.0.0.1 and ingest.skf.invalid, trusted by child processes through NODE_EXTRA_CA_CERTS. */
 async function testCert() {
   const dir = await tempDir('skf-push-tls-');
   const key = path.join(dir, 'key.pem');
   const cert = path.join(dir, 'cert.pem');
-  await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1']);
+  await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:ingest.skf.invalid']);
   return { key: await fs.readFile(key), cert: await fs.readFile(cert), certFile: cert };
 }
 
@@ -397,7 +397,8 @@ async function fakeProxy(allow = () => true) {
       return;
     }
     const [host, port] = req.url.split(':');
-    const upstream = net.connect(Number(port), host, () => {
+    // The proxy does the DNS: a `.invalid` host (no DNS anywhere) is the fake API on 127.0.0.1.
+    const upstream = net.connect(Number(port), host.endsWith('.invalid') ? '127.0.0.1' : host, () => {
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       upstream.write(head);
       upstream.pipe(client);
@@ -435,6 +436,21 @@ test('usage --push goes through HTTPS_PROXY with the CA from NODE_EXTRA_CA_CERTS
   await push(homeDir, api.url, transcript, { HTTPS_PROXY: proxy.url, NO_PROXY: '127.0.0.0/8', NODE_EXTRA_CA_CERTS: cert.certFile });
   assert.equal(proxy.connects.length, 1);
   assert.equal(api.requests.length, 2);
+});
+
+test('usage --push reaches a host only the proxy can resolve (DD 40su)', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
+  const cert = await testCert();
+  const { homeDir, transcript } = await fixture();
+  const api = await fakeHttpsApi(cert);
+  const proxy = await fakeProxy();
+  // No DNS answers for `.invalid`: a request that looks the host up itself fails ENOTFOUND, as in a cloud sandbox.
+  const url = api.url.replace('127.0.0.1', 'ingest.skf.invalid');
+  await push(homeDir, url, transcript, { HTTPS_PROXY: proxy.url, NODE_EXTRA_CA_CERTS: cert.certFile });
+  assert.deepEqual(await readLog(homeDir), [], 'nothing logged: the push went through');
+  assert.equal(proxy.connects.length, 1);
+  assert.equal(proxy.connects[0].authority, new URL(url).host);
+  assert.equal(api.requests.length, 1);
+  assert.equal(api.requests[0].url, '/ingest/v1/usage');
 });
 
 test('a proxy that refuses the host is logged as blocked, and doctor says to allow it', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {

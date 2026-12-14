@@ -3366,7 +3366,7 @@ function checkOptIn(findings, repos, state) {
       .some((line) => line.replace(/\r$/, '').startsWith(`<!-- >>> skill-forge rule ${name}@`)));
     if (twice.length === 0) continue;
     findings.push(finding('D-rule-twice', 'note', 'thread-pr', `opt-in rule ${name} loads twice in threads: from ${ruleDest(name)} and from the block in ${twice.map((repo) => `${repo.name}/AGENTS.md`).join(', ')}`,
-      `Remove one: a repo worked only in threads does not need the block (run skf project rules off ${name} there and switch it on in another cloned repo's ${MANIFEST_NAME}), or keep both, since the text is the same.`));
+      `Remove one: if ${twice.length === 1 ? 'that repo is' : 'those repos are'} worked only in threads, run skf project rules off ${name} there and switch the rule on in another cloned repo's ${MANIFEST_NAME}, so threads keep only the rule file.`));
   }
 }
 

@@ -440,6 +440,75 @@ test('a refresh removes a newly excluded repo skill and names it under "Removed 
   assert.match(out.hookSpecificOutput.additionalContext, /Removed for this project: alpha \(declared by one; edited copy kept\)/);
 });
 
+test('a failed read keeps a cached exclusion and removes nothing more; with no cache it excludes nothing', async () => {
+  const mirror = await registryMirror();
+  for (const [why, answer, expected] of [['5xx', { status: 500 }, /HTTP 500/], ['timeout', 'hang', /timed out/]]) {
+    const homeDir = await tempDir('skf-ps-home-');
+    const reposDir = await tempDir('skf-ps-repos-');
+    await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0', beta: '^0.1.0' } } }) });
+    let fail = false;
+    const cloud = await fakeCloud(() => (fail ? answer : { status: 200, etag: '"x"', body: withExcluded([], ['alpha']) }));
+    await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir });
+    fail = true;
+    await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir });
+    const state = await readState(homeDir);
+    assert.deepEqual(state.project.excluded, ['alpha'], why);
+    assert.match(state.project.error, expected, why);
+    assert.equal(state.skipped.alpha?.reason, 'project-excluded', why);
+    assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha')), false, `${why}: still excluded`);
+    assert.equal(await exists(path.join(homeDir, '.claude/skills/beta/SKILL.md')), true, `${why}: nothing more removed`);
+  }
+  // No cache: a failed first read excludes nothing.
+  const homeDir = await tempDir('skf-ps-home-');
+  const reposDir = await tempDir('skf-ps-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0' } } }) });
+  const down = await fakeCloud(() => ({ status: 500 }));
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: down.url, SKF_REPOS_DIR: reposDir });
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), true);
+  const state = await readState(homeDir);
+  assert.equal(state.project.excluded, null, 'no cache: none, and no ETag reused later');
+  assert.equal(state.skipped.alpha, undefined);
+});
+
+test('unsafe excluded names are ignored, excluded null means none, and a non-array excluded keeps the cache', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-ps-home-');
+  const reposDir = await tempDir('skf-ps-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0' } } }) });
+  let body = { ...list([]), excluded: [{ name: '../x' }, { name: 'a/b' }, { name: 'alpha' }, { name: 7 }] };
+  const cloud = await fakeCloud(() => ({ status: 200, body }));
+  const extra = { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir };
+  const out = await setup(mirror, homeDir, extra);
+  assert.match(out, /Project exclusions: 3 unsafe name\(s\) ignored/);
+  assert.deepEqual((await readState(homeDir)).project.excluded, ['alpha']);
+
+  body = { ...list([]), excluded: 'alpha' };
+  await setup(mirror, homeDir, extra);
+  let state = await readState(homeDir);
+  assert.match(state.project.error, /not a Project skills list/);
+  assert.deepEqual(state.project.excluded, ['alpha'], 'the cache is kept');
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha')), false);
+
+  body = { ...list([]), excluded: null };
+  await setup(mirror, homeDir, extra);
+  state = await readState(homeDir);
+  assert.equal(state.project.error, null, 'a Go nil slice (null) is a valid answer');
+  assert.deepEqual(state.project.excluded, []);
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), true);
+});
+
+test('top-up drops a stale project-excluded skip even when it adds nothing', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-ps-home-');
+  let excluded = ['alpha'];
+  const cloud = await fakeCloud(() => ({ status: 200, body: withExcluded([], excluded) }));
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_SKILLS: 'alpha' });
+  assert.equal((await readState(homeDir)).skipped.alpha.reason, 'project-excluded');
+  excluded = [];
+  await run('node', [CLOUD, 'install', '--top-up', '--repos-dir', path.join(homeDir, 'none')], { env: envFor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url }) });
+  assert.equal((await readState(homeDir)).skipped.alpha, undefined);
+});
+
 const hasOpenssl = await run('openssl', ['version']).then(() => true, () => false);
 
 test('the read goes through HTTPS_PROXY like the usage push', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {

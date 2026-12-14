@@ -1195,6 +1195,9 @@ async function runTopUp(args) {
       // Top-up removes nothing: a name dropped from the list goes at the next refresh or setup, which read the list again.
       if (project) next.project = project;
       else delete next.project;
+      // A project-excluded skip for a name no longer removed is dropped even when nothing was added.
+      const staleSkips = Object.keys(next.skipped ?? {}).filter((name) => next.skipped[name]?.reason === 'project-excluded' && !excluded.has(name));
+      for (const name of staleSkips) delete next.skipped[name];
       if (missing.length > 0 || projectMissing.length > 0 || rulesMissing.length > 0 || JSON.stringify(project) !== JSON.stringify(state.project)) {
         writeAtomic(statePath(), `${JSON.stringify(next, null, 2)}\n`);
         skillsAdded = addedSkills.length > 0;
@@ -4597,7 +4600,7 @@ async function readProjectSkills(cached, log, deadline = null) {
   const at = new Date().toISOString();
   const keep = (why) => {
     log(`FAILED reading Project skills from SKF Cloud (kept ${cached?.skills.length ?? 0} cached): ${why}`);
-    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, excluded: cached?.excluded ?? [], etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
+    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, excluded: cached?.excluded ?? null, etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
   };
   let response;
   try {
@@ -4626,7 +4629,7 @@ async function readProjectSkills(cached, log, deadline = null) {
   if (response.status !== 200) return keep(classifyCloud(null, response.status, body).reason);
   const project = body?.project;
   if (body?.v !== 1 || !Array.isArray(body.skills) || (body.rules !== undefined && !Array.isArray(body.rules))
-    || (body.rule_states !== undefined && !Array.isArray(body.rule_states)) || (body.excluded !== undefined && !Array.isArray(body.excluded)) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
+    || (body.rule_states !== undefined && !Array.isArray(body.rule_states)) || (body.excluded !== undefined && body.excluded !== null && !Array.isArray(body.excluded)) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
     return keep('the answer is not a Project skills list');
   }
   const names = body.skills.map((entry) => entry?.name).filter((name) => typeof name === 'string' && isSafeName(name));
@@ -4646,7 +4649,8 @@ async function readProjectSkills(cached, log, deadline = null) {
     for (const name of rules) ruleStates[name] = 'on';
   }
   const rulesChosen = body.rules_chosen === true;
-  // excluded (spec #178): names the project removed, whatever declares them; an SKF Cloud from before it sends none.
+  // excluded (spec #178): names the project removed, whatever declares them; an SKF Cloud from before it sends none, and
+  // null (a Go nil slice) means none too.
   const excludedNames = (body.excluded ?? []).map((entry) => entry?.name).filter((name) => typeof name === 'string' && isSafeName(name));
   if (excludedNames.length < (body.excluded ?? []).length) log(`Project exclusions: ${body.excluded.length - excludedNames.length} unsafe name(s) ignored`);
   const excluded = [...new Set(excludedNames)].slice(0, PROJECT_SKILLS_MAX);

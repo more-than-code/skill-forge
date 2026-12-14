@@ -48,7 +48,7 @@
     {
       "type": "skill",
       "name": "code-quality",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/code-quality",
       "installable": true,
@@ -60,7 +60,7 @@
     {
       "type": "skill",
       "name": "coding-discipline",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "scope": "custom",
       "path": "inventory/skills/coding-discipline",
       "installable": true,
@@ -183,7 +183,7 @@
     {
       "type": "skill",
       "name": "security-baseline",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/security-baseline",
       "installable": true,

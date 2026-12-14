@@ -37,6 +37,8 @@ action produces (a "Duplicate" status that nothing sets is dead UI).
 List what the API, MCP and CLI can do to each object. The UI can do the same, or the difference
 is chosen and written down. Agent-first products grow their MCP faster than their UI, so this is
 where gaps collect. Check the reverse too: what only the UI can do, an agent can't.
+Whether an agent can finish each operation through MCP (read-back, human steps, gaps) is
+`mcp-first-operations`: run its review mode here.
 
 ## 5. Defaults
 

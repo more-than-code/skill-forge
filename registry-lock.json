@@ -570,6 +570,17 @@
         "SKILL.md": "sha256-KUywAkH6Iq5Dwp/WVXAciqsGQ/WE/fi8LbKVbgb0VoY="
       }
     },
+    "inventory/skills/mcp-first-operations": {
+      "name": "mcp-first-operations",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-BLYPPQWNVhefcCJXgy3/1wM76LpfZej3pt7HQUuyJL4=",
+      "files": {
+        "SKILL.md": "sha256-6jIClv846MpAsyu10lPo+fCPlmLHYmxTAJP+Ni5wKmA="
+      }
+    },
     "inventory/skills/migration-deprecation": {
       "name": "migration-deprecation",
       "version": "0.1.1",
@@ -681,25 +692,25 @@
     },
     "inventory/skills/product-completeness": {
       "name": "product-completeness",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-afN1sX78WBWuigN7pNSGCnUmaWjDagx2mibiYMwFKW8=",
+      "integrity": "sha256-H2CwQkDpkhXjJoDpCQ7qlFi7BsBIEoibKunTejWFDWU=",
       "files": {
-        "CHECKLIST.md": "sha256-pwQZwmWUinackmOBQ3gz6pEB6PSDL5mw/QjGZS0DpnU=",
+        "CHECKLIST.md": "sha256-qjj8JFD8kUa45OlfUFk3aUmckgihGWikfQQNPhiUYdQ=",
         "SKILL.md": "sha256-DHi/zYnX/32N780M+vYbepLENNhNWESanrnnRXbghIA="
       }
     },
     "inventory/skills/product-family-stack": {
       "name": "product-family-stack",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-yQBDrHlgHFnq5T9gPUkZeHhiqKdZSLrVGnIj1MsY3+c=",
+      "integrity": "sha256-2ZzE8Nh+/cqMfTZiaOh9sMGuDhHgkIMqQAp4EI3sfIs=",
       "files": {
-        "SKILL.md": "sha256-cwpAJLBwKYLEsuVDUmgdG1+waUFtxWQibyY1isvsBUI="
+        "SKILL.md": "sha256-YJvMyddTJHFnNEc9B6yIdU4Wc+fvRa97uHdLZGoKG3U="
       }
     },
     "inventory/skills/product-parity": {
@@ -768,13 +779,13 @@
     },
     "inventory/skills/review-checklist": {
       "name": "review-checklist",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-vTSnFSR5dk/lzateRe24c7qBmlaerzjeR5NwX5NUO8A=",
+      "integrity": "sha256-OTWWVxFuhweULwp/UgDFasNQaUB/9aEPtkHX1a9Xzus=",
       "files": {
-        "SKILL.md": "sha256-+VqAkyC6am88n3SQNRTZhtcNvucL2Dk1N3E6czFltuM="
+        "SKILL.md": "sha256-HgsGtSk4emiKlZLU/pPT0kbi6q3VxuE7enf0mx4YHyw="
       }
     },
     "inventory/skills/role-end-user": {

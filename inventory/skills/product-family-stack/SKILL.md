@@ -1,6 +1,6 @@
 ---
 name: product-family-stack
-description: Load before building or reviewing auth, members and roles, a new API route or error, a token type, the console shell or theme, a dialog, sheet, confirm, nav, table, filter or search bar or other reusable component, a dependency upgrade, or a new product in that family, even if the task does not mention the kit or the other products. The conventions that must match across the owner's family of SaaS products (SKF Cloud, Deploybot, Defect Drainer; Go back ends with SvelteKit consoles), so people, code and agents move between them without relearning anything, and the kit-first rule - shared shell, UI and auth code is built in the shared product-kit and adopted by tag, never written inside a product. Pinned stack versions, the organization → project → repo model and roles, sign-in and sessions, machine and MCP tokens, API shape, the console's build, the per-brand theme contract, and how to file, reuse and adopt kit code. Not for public landing pages (landing-page), token values and contrast (ui-design-tokens), or general Svelte and SvelteKit practice (frontend-engineering).
+description: Load before adding a feature, or building or reviewing auth, members and roles, a new API route or error, a token type, the console shell or theme, a dialog, sheet, confirm, nav, table, filter or search bar or other reusable component, a dependency upgrade, or a new product in that family, even if the task does not mention the kit or the other products. The conventions that must match across the owner's family of SaaS products (SKF Cloud, Deploybot, Defect Drainer; Go back ends with SvelteKit consoles), so people, code and agents move between them without relearning anything, and the kit-first rule - shared shell, UI and auth code is built in the shared product-kit and adopted by tag, never written inside a product. Pinned stack versions, the organization → project → repo model and roles, sign-in and sessions, machine and MCP tokens, API shape, the console's build, the per-brand theme contract, the shared-or-product split test, the sibling survey before new code, and how to file, adopt and evaluate kit code. Not for public landing pages (landing-page), token values and contrast (ui-design-tokens), or general Svelte and SvelteKit practice (frontend-engineering).
 ---
 
 # Product family stack
@@ -207,6 +207,35 @@ tracked in the **Product Kit** Defect Drainer project, not in the products' own 
 schema, its copy, and its styling (token values, brand theme, how it composes kit pieces). The
 kit ships behaviour and structure; each product owns how it looks.
 
+**The split test.** The lists above are examples; one question decides every other piece: **is
+it used, or likely to be used, by more than one product?** Yes: it belongs in the kit. It stays
+local only when it belongs to this product alone: its business logic and business-specific
+code, and project-only code that is not business logic, such as a non-functional helper or a
+call to a service only this product uses. "Likely" means another product has the same feature
+or the same-shaped need today, or the code is about the platform rather than the product's
+domain (sign-in, HTTP and error plumbing, paging, logging, UI pieces). When unsure, treat it as
+shared: file it (step 2 below) and let the kit decide. Product threads and the kit apply this
+same test, so they decide the same way.
+
+**Survey before new code.** Before writing new code for a feature (a bug fix inside existing
+product code needs no survey):
+
+1. List the pieces the feature needs beyond its business logic.
+2. Check the kit's latest release for each.
+3. Search the sibling products for each: the products that consume the kit (its README names
+   them), with the code host's search across the owner's organization, such as
+   `gh api -X GET search/code -f q='<terms> org:<owner>'`, plus any sibling repo you can read.
+4. Put the answer in the PR, one line per piece: `piece → kit has it (tag) | sibling has it
+   (repo and path) | none → shared or local, and why`.
+
+Then use the kit, file the piece (step 2 below), or write it locally when the split test says
+it is this product's own.
+
+**Local copies.** When you work in a product, check it for local copies of kit pieces: run the
+kit's guard where the product has one (`checkKitGuard`), and otherwise compare its UI
+components and helpers with the kit's exports by name and purpose. Each copy found is drift
+(see "Drift"): list it and file a Product Kit item to adopt the kit piece.
+
 When a task needs a shared piece:
 
 1. **Use the kit.** Check its README and latest release. If it has the piece, adopt that tag (a
@@ -228,9 +257,21 @@ edit it there, even a one-line fix. A bug or a missing prop is a Product Kit ite
 arrives in a new tag. Each product's `AGENTS.md` lists what it has adopted, so a session knows
 what is frozen without reading the kit.
 
+**When you are the kit: evaluating a proposal.** A Product Kit session that picks up a filed
+piece decides it in the item's notes, before building:
+
+1. Apply the split test: name the products that use or will likely use the piece, and how.
+2. Check the kit for an overlapping piece: extending one beats adding a second.
+3. Where a sibling already has it, lift that code and make it general: no product names, brand
+   or copy inside; product differences become props or options.
+4. Decide: **accept** (build it, tag it, and name the products that should adopt the tag) or
+   **product code** (the split test says one product only: say why, and the product writes it
+   locally). A product PR waiting on the item learns the answer from the item.
+
 **Reviewing.** A product PR that adds a component, helper or handler from the shared list is
 CHANGES NEEDED, whatever its quality, unless the PR quotes the owner's word for that stand-in
-and names the kit item: point to the kit item to file. Product code that only
+and names the kit item: point to the kit item to file. A PR that adds new feature code
+without the survey lines is CHANGES NEEDED for the survey only. Product code that only
 composes kit pieces is fine.
 
 ## Drift

@@ -726,13 +726,13 @@
     },
     "inventory/skills/product-family-stack": {
       "name": "product-family-stack",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-0kl6O9saFicPKh9KKFWA3FBKEPWy9kJx1yPdPm+sjKA=",
+      "integrity": "sha256-MXcpeeou15a/ePldDo8ZJBy87iZgTWb1WgkSEG0bSCM=",
       "files": {
-        "SKILL.md": "sha256-qUgXvLcEu6XOpb/kUN1lrd9RZK56yeFx0S8Gh/U7k9c="
+        "SKILL.md": "sha256-1JXaGVxdIUQhFdH5a7Hcqsj1cl9rxG3CbRxNvHUvqXc="
       }
     },
     "inventory/skills/product-parity": {

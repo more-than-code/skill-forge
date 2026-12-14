@@ -166,12 +166,32 @@ test('a conflict with a Skill Forge edit, a missing NOTICE entry and a frontmatt
   assert.match(notes, /frontmatter now has a `version` line/);
 });
 
+function section9Snippets() {
+  const text = fs.readFileSync(path.join(ROOT, 'inventory', 'skills', 'skill-forge-import', 'SKILL.md'), 'utf8');
+  const section = text.slice(text.indexOf('## 9.'));
+  return [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].replace(/^ {3}/gm, ''));
+}
+
+// Section 9 step 1's near-match search (DD 14d6): a misnamed skill finds the catalog skill whose name or
+// description carries the words, and only from the frontmatter, not the body.
+test('session install near-match search lists skills whose name or description carries the words', () => {
+  const snippet = section9Snippets().find((s) => s.includes('sparse-checkout set --no-cone'));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skf-reg-'));
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'uploadpack.allowFilter', 'true');
+  write(repo, 'inventory/skills/local-to-cloud-migration/SKILL.md', '---\nname: local-to-cloud-migration\ndescription: Move work off a laptop.\n---\n\nBody.\n');
+  write(repo, 'inventory/skills/other/SKILL.md', '---\nname: other\ndescription: Something else.\n---\n\nThe body says cloud.\n');
+  commit(repo, 'skills');
+  const script = snippet.replace('https://github.com/more-than-code/skill-forge', `file://${repo}`);
+  assert.notEqual(script, snippet);
+  const out = execFileSync('bash', ['-c', script], { encoding: 'utf8' });
+  assert.deepEqual(out.trim().split('\n'), ['local-to-cloud-migration']);
+});
+
 // Section 9's install snippet, run against a local stand-in for the registry repo (spec issue #105): it copies the
 // skill and writes the session-install marker the usage hook reads.
 test('session install snippet copies the skill and writes the marker with the registry version', () => {
-  const text = fs.readFileSync(path.join(ROOT, 'inventory', 'skills', 'skill-forge-import', 'SKILL.md'), 'utf8');
-  const section = text.slice(text.indexOf('## 9.'));
-  const snippet = /```bash\n([\s\S]*?)```/.exec(section)[1].replace(/^ {3}/gm, '');
+  const snippet = section9Snippets().find((s) => s.includes('name=<skill>'));
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skf-reg-'));
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'config', 'uploadpack.allowFilter', 'true');

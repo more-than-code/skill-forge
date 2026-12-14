@@ -3708,7 +3708,7 @@ function inCheckout(file) {
 
 // A command starts at the line's start or after a separator; `git` may carry -C/-c and long options first.
 const CMD_START = String.raw`(?:^|[\s;&|(\x60])`;
-const GIT_CHANGE = new RegExp(String.raw`${CMD_START}git(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(commit|push|merge|tag)\b([^;&|\n]*)`, 'g');
+const GIT_CHANGE = new RegExp(String.raw`${CMD_START}git(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(commit|push|merge|tag)(?![\w-])([^;&|\n]*)`, 'g');
 const GH_PR = new RegExp(String.raw`${CMD_START}gh\s+pr\s+(create|merge)\b`);
 const GH_API = new RegExp(String.raw`${CMD_START}gh\s+api\b([^;&|\n]*)`, 'g');
 const GH_REPO = new RegExp(String.raw`${CMD_START}gh\s+repo\s+(rename|delete|archive|unarchive|edit|transfer)\b`);

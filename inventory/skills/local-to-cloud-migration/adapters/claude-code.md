@@ -23,8 +23,8 @@ message in the thread (which the Remote Control session receives as given direct
 1. **Fetch the fallback at a pinned commit.** The thread shows the exact command and the
    file's SHA-256 from its own copy (`shasum -a 256`, on Linux `sha256sum`). The commit is the
    one its copy came from: `ref` in the `.skf-session-install` file in the skill's folder (where
-   the thread loaded it) for a session install, otherwise the registry's `main` commit when the
-   thread installed it.
+   the thread loaded it) for a session install, otherwise `ref` in
+   `~/.claude/skill-forge/state.json` (the registry commit the thread installed from).
 
    ```bash
    d=$(mktemp -d) && curl -fsSL -o "$d/secret-scan.mjs" \

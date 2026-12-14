@@ -16,7 +16,7 @@ delete process.env.CLAUDE_CODE_REMOTE;
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');
 process.env.SKF_CLOUD_NO_MAIN = '1';
-const { awaitInstallReport, cloudBatches, cloudConfig, proxyFor } = await import(pathToFileURL(CLOUD).href);
+const { awaitInstallReport, cloudBatches, cloudConfig, proxyFor, tokenExpiring, cloudRecords } = await import(pathToFileURL(CLOUD).href);
 delete process.env.SKF_CLOUD_NO_MAIN;
 
 const TOKEN = `skfi_${'A'.repeat(43)}`;
@@ -41,7 +41,7 @@ after(async () => {
 });
 
 /** A stand-in API: records each request; `answer` decides the status per call. */
-async function fakeApi(answer = () => 200) {
+async function fakeApi(answer = () => 200, more = {}) {
   const requests = [];
   const server = http.createServer((req, res) => {
     let body = '';
@@ -51,7 +51,7 @@ async function fakeApi(answer = () => 200) {
       requests.push(entry);
       const status = answer(entry, requests.length);
       res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(status === 200 ? { accepted: 1, duplicates: 0, rejected: [], status: 'applied' } : { error: 'nope' }));
+      res.end(JSON.stringify(status === 200 ? { accepted: 1, duplicates: 0, rejected: [], status: 'applied', ...more } : { error: 'nope' }));
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -320,6 +320,41 @@ test('thread start tells the agent when usage is not reaching SKF Cloud, and sta
     assert.doesNotMatch(quiet, ask);
   }
   assert.equal(ok.requests.length, 1, 'SKF_CLOUD=0 sends nothing');
+});
+
+test('thread start warns when the ingest token expires soon, and only then (DD chkb)', async () => {
+  const { homeDir } = await fixture();
+  const context = async (url) => {
+    const { stdout } = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: envFor(homeDir, { SKF_REFRESH_FAILED: 'offline test', SKF_CLOUD_URL: url }) });
+    return JSON.parse(stdout).hookSpecificOutput.additionalContext;
+  };
+  const soon = await fakeApi(() => 200, { token: { expires_at: '2027-05-30T09:00:00Z', state: 'expiring', days_left: 12 } });
+  const warned = await context(soon.url);
+  assert.match(warned, /\nUsage: this environment's SKF Cloud ingest token expires on 2027-05-30 \(in 12 days\); after that its usage stops reaching SKF Cloud and is lost\. The user makes a replacement in the Console \(Tokens, Replace\)/);
+  assert.match(warned, /tell the user in one sentence that this environment's SKF Cloud token expires on 2027-05-30, and the fix the Usage line names/);
+  assert.ok(!warned.includes(TOKEN));
+
+  const far = await fakeApi(() => 200, { token: { expires_at: '2027-05-30T09:00:00Z', state: 'active', days_left: 120 } });
+  assert.ok(!(await context(far.url)).includes('Usage:'), 'an active token says nothing');
+});
+
+test('records up to a year old are sent, older ones are not (DD chkb)', async () => {
+  const dir = await tempDir('skf-push-age-');
+  const transcript = path.join(dir, 'aged.jsonl');
+  const day = 24 * 3600 * 1000;
+  const turn = (id, ago) => ({ type: 'assistant', uuid: id, timestamp: new Date(now - ago * day).toISOString(), message: { id, model: 'claude-opus-5-5', usage: usage(1), content: [text('x')] } });
+  await fs.writeFile(transcript, [turn('msg_month', 30), turn('msg_old', 400)].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const { records } = cloudRecords({ transcript, now });
+  assert.deepEqual(records.turns.map((entry) => entry.id), ['msg_month']);
+});
+
+test('tokenExpiring reads only a well-formed expiring answer', () => {
+  assert.deepEqual(tokenExpiring({ expires_at: '2027-05-30T09:00:00Z', state: 'expiring', days_left: 0 }), { on: '2027-05-30', days: 0 });
+  for (const bad of [undefined, null, {}, { state: 'active', expires_at: '2027-05-30T09:00:00Z', days_left: 3 },
+    { state: 'expiring', expires_at: 'soon', days_left: 3 }, { state: 'expiring', expires_at: '2027-05-30T09:00:00Z', days_left: '3' },
+    { state: 'expiring', expires_at: '2027-05-30T09:00:00Z', days_left: -1 }]) {
+    assert.equal(tokenExpiring(bad), null, JSON.stringify(bad));
+  }
 });
 
 test('usage --push without --transcript says it sent nothing', async () => {

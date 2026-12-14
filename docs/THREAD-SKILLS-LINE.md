@@ -81,6 +81,12 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      least 10 s of the hook's 30 s budget are left; otherwise it runs detached and no line is
      added. The closing instruction then also asks the agent to tell the user in one sentence,
      with the fix. Nothing is stored in `state.json`.
+   - `Usage: this environment's SKF Cloud ingest token expires on <date> (in <n> days); …` when
+     that awaited install report's answer says the token expires within 30 days (`token.state`
+     `expiring`, DD chkb). The closing instruction asks the agent to tell the user in one
+     sentence, with the fix: a replacement token from the Console's Tokens page, pasted into the
+     environment's settings. An expired token is refused (`401`), so it gets the `not reaching`
+     line above. Nothing is stored in `state.json`.
    - A closing instruction to the agent: "If a Declared but not installed or Not updated line
      is present, tell the user in your first reply which skills are missing or could not be
      updated, and why. Otherwise do

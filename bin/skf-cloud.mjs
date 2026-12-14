@@ -1574,6 +1574,23 @@ function sameRuleStates(state, project) {
 
 const SNAPSHOT_STALE_DAYS = 7;
 
+/**
+ * The ingest token's expiry from an install answer (`token`, DD chkb): { on: 'YYYY-MM-DD', days } when SKF Cloud says
+ * it expires within its warning window, else null. An older SKF Cloud sends no `token`.
+ */
+function tokenExpiring(token) {
+  if (token?.state !== 'expiring' || !Number.isInteger(token.days_left) || token.days_left < 0 || token.days_left > 366) return null;
+  const at = new Date(token.expires_at);
+  if (Number.isNaN(at.getTime())) return null;
+  return { on: at.toISOString().slice(0, 10), days: token.days_left };
+}
+
+/** The thread-start `Usage:` line for an ingest token about to expire (DD chkb). */
+function expiringLine({ on, days }) {
+  const left = days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`;
+  return `Usage: this environment's SKF Cloud ingest token expires on ${on} (${left}); after that its usage stops reaching SKF Cloud and is lost. The user makes a replacement in the Console (Tokens, Replace) and pastes it into the environment's settings as SKF_CLOUD_TOKEN, never into a chat.`;
+}
+
 /** The thread-start `Usage:` line for a failed install report or half-set settings (spec #107). */
 function usageLine({ kind, reason }) {
   const why = String(reason ?? 'unknown').replace(/\s+/g, ' ').slice(0, 200);
@@ -1715,11 +1732,14 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   if (retired.length > 0) lines.push(`Retired: ${retired.join('; ')}`);
   const usage = cloud && cloud.ok === false ? usageLine(cloud) : null;
   if (usage) lines.push(usage);
+  const expiring = cloud?.ok && cloud.expiring ? expiringLine(cloud.expiring) : null;
+  if (expiring) lines.push(expiring);
   const asks = [];
   if (problems) asks.push(`tell the user in one or two sentences which declared skills are missing or could not be updated, and why${failedRefresh || caughtUp ? ', and pass on the Snapshot request' : ''}`);
   else if (caughtUp) asks.push('pass on the Snapshot request to the user in one sentence');
   if (retired.length > 0) asks.push('tell the user which declared skills are retired and what replaces them');
   if (usage) asks.push('tell the user in one sentence that this thread\'s skill usage is not reaching SKF Cloud, and the fix the Usage line names');
+  if (expiring) asks.push(`tell the user in one sentence that this environment's SKF Cloud token expires on ${cloud.expiring.on}, and the fix the Usage line names`);
   if (asks.length === 0) {
     lines.push('Every declared skill is installed: do not list or report installed skills.');
   } else {
@@ -4313,7 +4333,9 @@ const CLOUD_TIMEOUT_MS = 5000;
 const CLOUD_HOOK_TIMEOUT_S = 5;
 const CLOUD_MAX_RECORDS = 2000;
 const CLOUD_MAX_BATCH_BYTES = 200 * 1024;
-const CLOUD_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+// Records up to a year old go, inside SKF Cloud's 400-day window, so usage held back by a lapsed token is sent once a
+// new one is in place (DD chkb; before, only the last 7 days).
+const CLOUD_MAX_AGE_MS = 365 * 24 * 3600 * 1000;
 const CLOUD_LOG_MAX_BYTES = 256 * 1024;
 const CLOUD_PUSH_COMMAND = 'node "$HOME/.claude/skill-forge/skf-cloud.mjs" usage --push --hook';
 const CLOUD_PUSH_EVENTS = ['Stop', 'SessionEnd'];
@@ -4946,7 +4968,9 @@ async function reportInstalls(trigger, log) {
   });
   if (sent.ok) {
     log(`install state -> SKF Cloud (${skills.length} skill(s)${state.ruleStates ? `, ${rules.length} rule(s)` : ''})`);
-    return { ok: true };
+    const expiring = tokenExpiring(sent.body?.token);
+    if (expiring) log(`the SKF Cloud ingest token expires on ${expiring.on}`);
+    return { ok: true, ...(expiring ? { expiring } : {}) };
   }
   log(`FAILED sending the install state to SKF Cloud: ${sent.reason}`);
   logCloud(sent.kind, sent.reason, sent.status);
@@ -5141,7 +5165,7 @@ async function runCloudRead(args) {
 
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { applyDdCall, awaitInstallReport, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
+export { applyDdCall, awaitInstallReport, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {

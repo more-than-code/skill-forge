@@ -114,7 +114,8 @@ the owner to paste.
 Project instructions with SKILL.md section 2's coordinator block: the block missing, an older
 block number in its heading, a line missing, or a line whose wording differs from the template
 (the DD project's name and id aside; the work-items line is left out on purpose when the Project
-does not use Defect Drainer, item 7). Fix: the current block, filled in, in place of the old one
+does not use Defect Drainer, item 7, and the MCP-first line when the Project has `mcp-first` off,
+item 9). Fix: the current block, filled in, in place of the old one
 (quote it). Report the block once: when this finding covers the work-items line, item 7b
 (`SD-dd-coordinator`) is not reported again.
 
@@ -141,7 +142,7 @@ note except through the trim plan below.
 Report these as counts with up to five examples each, then the trim plan (memory.md section 5),
 which carries every row. Apply it only on the owner's yes in their own words.
 
-### 4. Skill gap report (`SD-skill-fit`, `SD-skill-unused`)
+### 4. Skill gap report (`SD-skill-fit`, `SD-skill-unused`, `SD-rule-fit`)
 
 The report proposes and changes nothing. A skill is declared or dropped only after the owner
 says yes to it; new skills reach a repo from this prompt, never from a hook.
@@ -203,6 +204,12 @@ prevented" a finding only when its text checks for exactly that.
 - *low*: indirect (only its tags or description are near, or a single PR).
 
 Offer high and medium for declaring; list low in one line as considered.
+
+**Opt-in rules that fit** (`SD-rule-fit`, `note`, owner `thread-pr`). From `node "$DOCTOR"
+installed --json` `optIn.available`: suggest `mcp-first` when a repo of this Project serves an MCP
+server (an `/mcp` route, an MCP SDK dependency, or an MCP tools doc) and no cloned repo switches it
+on. Once per report, as a suggestion with the rule's one-line description; switch nothing on
+(SKILL.md section 9 does that on the owner's ask).
 
 **Unused declared skills** (`SD-skill-unused`). For each skill a repo declares, look for the
 same evidence: the stack it targets, PRs of its kind, feedback in its area. A baseline skill
@@ -403,13 +410,23 @@ If doctor reported `D-context-unchecked`, you ran it without `--context`: run it
 Inputs. Any other finding whose fix is a prompt for the agent is part of this checklist too:
 follow its fix and report the result under its doctor id.
 
+### 9. Opt-in rules: the coordinator's half (`SD-rule-coordinator`)
+
+From `node "$DOCTOR" installed --json` (`optIn.on`) and the Project instructions: `issue`, owner
+`owner-paste`, when `mcp-first` is on and the coordinator block lacks its MCP-first line, or the
+line is there and no cloned repo switches the rule on. Fix: SKILL.md section 2's block with the
+line kept or dropped (quote it). Report the block once: when `SD-coordinator-block` already
+covers it, this is not reported again. A doctor `D-rule-unknown` or `D-rule-twice` is reported
+under item 8 with its fix. Without `optIn` (a script or install from before opt-in rules), say
+"opt-in rules: not checked (install too old)".
+
 ## Output
 
 Use doctor's finding shape, one per problem:
 
 | Field | Value |
 |---|---|
-| id | `SD-personal-pref`, `SD-override`, `SD-context-clash`, `SD-thread-limit`, `SD-project-rule`, `SD-coordinator-block`, `SD-memory-rule`, `SD-memory-size`, `SD-memory-index`, `SD-memory-log`, `SD-memory-dup`, `SD-memory-home`, `SD-skill-fit`, `SD-skill-unused`, `SD-branch`, `SD-kit-unnamed`, `SD-kit-frozen`, `SD-kit-local-copy`, `SD-kit-stack`, `SD-dd-unnamed`, `SD-dd-coordinator`, `SD-dd-gate`, `SD-base-direction` (the steward's direction check), or a doctor id from item 8 |
+| id | `SD-personal-pref`, `SD-override`, `SD-context-clash`, `SD-thread-limit`, `SD-project-rule`, `SD-coordinator-block`, `SD-memory-rule`, `SD-memory-size`, `SD-memory-index`, `SD-memory-log`, `SD-memory-dup`, `SD-memory-home`, `SD-skill-fit`, `SD-skill-unused`, `SD-branch`, `SD-kit-unnamed`, `SD-kit-frozen`, `SD-kit-local-copy`, `SD-kit-stack`, `SD-dd-unnamed`, `SD-dd-coordinator`, `SD-dd-gate`, `SD-rule-fit`, `SD-rule-coordinator`, `SD-base-direction` (the steward's direction check), or a doctor id from item 8 |
 | severity | `issue` (a thread or collaborator gets wrong behaviour) or `note` |
 | owner | one of doctor's: `owner-paste`, `owner-account`, `thread-pr`, `thread`, `skill-forge` |
 | evidence | `<repo>/<file>:<line>` (or the memory path) and the quoted text, cleaned as doctor cleans it: one line, control and invisible characters, backticks and double quotes removed, at most 100 characters. Never quote a line that looks like a credential; describe it instead |

@@ -1,6 +1,6 @@
 ---
 name: claude-project-steward
-description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; also when a thread notices its workflow rules, skills or subagents missing or duplicated, when the owner asks which skills a Project's repos are missing or no longer use, or when a local session finds a repo's declared skills missing; also when the owner asks which skills fit a task, or asks for a skill check before work starts; also when the owner wants to start a new Claude Project (a bootstrap prompt to paste into it); also when the owner asks to opt the Project into a skill or out of one, or which skills the Project itself has (Project skills, such as study notes).
+description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; when a thread notices its workflow rules, skills or subagents missing or duplicated; when the owner asks which skills a Project's repos are missing or no longer use, or a local session finds a repo's declared skills missing; when the owner asks which skills fit a task, or for a skill check before work starts; when the owner wants to start a new Claude Project (a bootstrap prompt); to opt the Project into a skill or out of one, or list its Project skills (such as study notes); and for opt-in rules (such as mcp-first): which are on, what Skill Forge installed here, or opting the Project in or out.
 ---
 
 # Claude Project steward
@@ -12,6 +12,7 @@ A Claude Project thread loads, at start and only at start:
 | Topic line (Project settings > General) | What the Project is, 1–2 sentences | Owner pastes |
 | Project instructions (Project settings > Memory, ≤16,000 chars) | How this Project works across repos: repo ownership, one item per thread, PR base branch, contract numbering, who approves and merges | Owner pastes |
 | `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), this steward (installed by default) and any `SKF_SKILLS` extras | Steward proposes it with `update_environment` (owner approves the card); repos declare skills by PR |
+| Opt-in rules: each repo's `skill-forge.json` `instructions.rules` (off unless switched on) | A few lines no install carries by default, such as `mcp-first`; one written to `~/.claude/rules/skill-forge-<name>.md` applies to the whole thread (§9) | Repos switch them by PR (§9) |
 | Project skills: the SKF Cloud project's list (Console Project page), read at every thread start; without SKF Cloud, `SKF_SKILLS` | Skills about the Project or its owner, whatever repo the task is in (§8) | Owner in the Console, or the steward on the owner's ask (§8) |
 | Each repo's `CLAUDE.md` (= `@AGENTS.md`) on its **default branch** | That repo's facts and its own gates | Threads, by PR |
 | Account connectors, plugins, claude.ai skills | Tools; a connector one Project never uses is hidden there with `SKF_MCP_HIDE` | Owner, in claude.ai; `SKF_MCP_HIDE` by the steward's `update_environment` card |
@@ -261,16 +262,18 @@ name this Project's repos, branches, people, products or tools.
 (checked 2026-12-01), so the rules it must follow reach it only from the Project instructions.
 Skill Forge owns their wording: copy this block word for word at the end of the Project
 instructions, with the Defect Drainer project's name and id filled in. Drop the work-items line
-when the Project does not use Defect Drainer; change nothing else. The block number in the
+when the Project does not use Defect Drainer, and the MCP-first line unless the Project has the
+`mcp-first` opt-in rule on (§9); change nothing else. The block number in the
 heading changes only when a line's wording here changes, so a steward run can tell an old copy
 from an edited one.
 
 ```markdown
-## Coordinator (from Skill Forge claude-project-steward, block 2; do not edit here)
+## Coordinator (from Skill Forge claude-project-steward, block 3; do not edit here)
 - Skills for a task: before starting a thread for a task outside its repos' usual work, ask the user once whether to check the Skill Forge catalog for a skill. If they name one, put `session install: <skill>` in the spawn note; if they say yes without naming one, put `skill check first`. The thread then handles it and does not ask again.
 - Work items: before starting a thread for a fix or feature, find or file its item in the Defect Drainer project "<name>" (`<prj_... id>`); file a feature or anything with open questions as a requirement. Put the item id in the thread's brief. The thread claims it; never claim it yourself, because only the claiming session can work on it. Keep an item's original request as filed; put validation and decisions in notes.
 - Models: threads run on the default model (Opus) for builds, fixes, routine reviews, merges and releases. Planning, design and evaluation or review questions may go to a Fable thread; Fable never builds.
 - Project memory: put a note in its subject's file and only a pointer in the index; no status of work (the work item and PR hold it); no copy of a rule.
+- MCP first: operate products only through their MCP tools. When a tool is missing, do not use a browser: file the gap in that product's Defect Drainer project and tell the user.
 ```
 
 Why each line: the skills line is the coordinator's half of the workflow rules' no-match
@@ -278,7 +281,9 @@ question; the work-items line is its half of "work items first" (the coordinator
 the item and the thread claims it, because Defect Drainer lets only the claiming session work on
 it); the models line is its half of the workflow rules' model rule, since the coordinator picks the
 model a thread starts on; the memory line is its half of the workflow rules' project-memory rule
-(memory.md), since the coordinator writes most of the memory. When one of those rules changes, change its line here and bump the
+(memory.md), since the coordinator writes most of the memory; the MCP-first line is its half of
+the `mcp-first` opt-in rule (§9), which threads load from `~/.claude/rules` and the coordinator
+never sees. When one of those rules changes, change its line here and bump the
 block number in the same PR.
 
 ## 3. Fix repositories by PR
@@ -495,3 +500,33 @@ in Skill Forge.
    a skill in, draft that line from the skill's own text, filled in for this Project, and give it
    to the owner to paste (the steward never edits Project instructions). Opting out: name the
    line to delete. If the skill has a setup step of its own (the Tutored chat feed), offer it once.
+
+## 9. Opt-in rules: what is on, and opting the Project in or out
+
+An opt-in rule is a few lines of instructions no install carries until a repo switches it on in
+its `skill-forge.json` (`"instructions": {"rules": {"mcp-first": true}}`). Format and rules:
+`docs/OPT-IN-RULES.md` in Skill Forge. Today's rule: `mcp-first` (operate products only through
+their MCP tools, CLI or API; when a tool is missing, file the gap instead of using a browser).
+
+- **"Which rules are on", "what is installed here".** Run
+  `node "$DOCTOR" installed` (`--json` for the fields) and report it: the rules variant, the
+  opt-in rules on with the repos that switched them on, those available, the subagents, and the
+  skills with their source. It reads local files only, so it works without SKF Cloud. On a
+  machine with the `skf` CLI and no thread, `skf project rules` lists the same for one repo.
+- **"Opt this Project into `<rule>`", "out of `<rule>`".** The owner's ask is the approval for
+  that one change. Open a PR, on your own branch into the base the Project instructions name, on
+  the repo the owner names, by default the Project's main product repo, that sets
+  `instructions.rules.<rule>` to `true` (in) or removes it (out) in `skill-forge.json`. A rule is
+  thread-wide: any one cloned repo switching it on is enough, so opting out means every repo that
+  switches it on (`installed` names them). With the `skf` CLI, `skf project rules on|off <rule>`
+  makes the same edit and also writes the rule's block into that repo's `AGENTS.md` for local
+  sessions; in a repo worked only in threads, edit the manifest alone, since the block would load
+  a second time there (doctor's `D-rule-twice`). After the PR merges, new threads have the rule
+  (or lose it) at their start; in this thread, `node "$DOCTOR" install --top-up` adds a rule
+  switched on now (a rule switched off stays until the thread ends).
+- **The coordinator's half.** A rule with a coordinator line (`mcp-first`: section 2's MCP-first
+  line) also needs that line in the Project instructions, since the coordinator does not load
+  `~/.claude/rules`. After opting in, draft section 2's block with the line kept and give it to the
+  owner to paste; after opting out, the block without it. You never edit Project instructions.
+- **Suggesting one.** Never switch a rule on unasked. The gap report (diagnose.md item 4) names an
+  opt-in rule that fits the Project once, as a suggestion.

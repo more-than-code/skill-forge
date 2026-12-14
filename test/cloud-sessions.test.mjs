@@ -198,3 +198,17 @@ test('claude-project-steward uses only frontmatter a claude.ai account skill acc
   assert.deepEqual(keys.filter((key) => !allowed.includes(key)), []);
   assert.match(text, /skf-cloud\.mjs/);
 });
+
+test('claude-project-steward carries the opt-in rules section, coordinator block 3 with the MCP-first line, and a description claude.ai accepts', async () => {
+  const text = await fs.readFile(path.join(REPO, 'inventory/skills/claude-project-steward/SKILL.md'), 'utf8');
+  const description = /^description: (.*)$/m.exec(text)[1];
+  assert.ok(description.length <= 1024, `description is ${description.length} characters; claude.ai accepts at most 1024`);
+  assert.match(text, /## Coordinator \(from Skill Forge claude-project-steward, block 3; do not edit here\)/);
+  assert.doesNotMatch(text, /block 2; do not edit here/);
+  assert.match(text, /\n- MCP first: operate products only through their MCP tools\. When a tool is missing, do not use a browser: file the gap in that product's Defect Drainer project and tell the user\.\n```/);
+  assert.match(text, /## 9\. Opt-in rules: what is on, and opting the Project in or out/);
+  assert.match(text, /skf-cloud|"\$DOCTOR" installed/);
+  const diagnose = await fs.readFile(path.join(REPO, 'inventory/skills/claude-project-steward/diagnose.md'), 'utf8');
+  assert.match(diagnose, /`SD-rule-coordinator`/);
+  assert.match(diagnose, /`SD-rule-fit`/);
+});

@@ -72,7 +72,7 @@
     {
       "type": "skill",
       "name": "data-migration",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/data-migration",
       "installable": true,
@@ -84,7 +84,7 @@
     {
       "type": "skill",
       "name": "deployment-strategy",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/deployment-strategy",
       "installable": true,
@@ -108,7 +108,7 @@
     {
       "type": "skill",
       "name": "frontend-engineering",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "scope": "custom",
       "path": "inventory/skills/frontend-engineering",
       "installable": true,
@@ -171,7 +171,7 @@
     {
       "type": "skill",
       "name": "production-readiness",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/production-readiness",
       "installable": true,
@@ -196,7 +196,7 @@
     {
       "type": "skill",
       "name": "testing-strategy",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "scope": "custom",
       "path": "inventory/skills/testing-strategy",
       "installable": true,
@@ -633,7 +633,7 @@
     {
       "type": "skill",
       "name": "local-to-cloud-migration",
-      "version": "0.5.4",
+      "version": "0.6.0",
       "scope": "custom",
       "path": "inventory/skills/local-to-cloud-migration",
       "installable": true,
@@ -661,7 +661,7 @@
     {
       "type": "skill",
       "name": "ui-design-tokens",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "scope": "custom",
       "path": "inventory/skills/ui-design-tokens",
       "installable": true,
@@ -674,7 +674,7 @@
     {
       "type": "skill",
       "name": "quiet-ui-style-guide",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "scope": "custom",
       "path": "inventory/skills/quiet-ui-style-guide",
       "installable": true,
@@ -1255,7 +1255,7 @@
     {
       "type": "skill",
       "name": "contract-change",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/contract-change",
       "installable": true,
@@ -1287,7 +1287,7 @@
     {
       "type": "skill",
       "name": "product-family-stack",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "scope": "custom",
       "path": "inventory/skills/product-family-stack",
       "installable": true,
@@ -1370,6 +1370,19 @@
         "review",
         "design"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "job-discovery",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/job-discovery",
+      "installable": true,
+      "tags": [
+        "jobs",
+        "productivity"
+      ],
+      "requires": "Briefed connector"
     }
   ],
   "managedAgents": [

@@ -1,13 +1,14 @@
 ---
 name: quiet-ui-style-guide
 description: >
-  Usage rules for a dense, calm work-tool interface ("quiet UI", 安静的页面: greyscale
-  first, hairlines, little motion): which type size, weight and radius to use where, at
-  most two nested boxes, motion only on page change, one primary action per page,
-  component states, Chinese UI text rules, and a style checklist to run on a diff or a
-  screenshot. All values come from `ui-design-tokens`. Activate when designing, building
-  or reviewing a page or component of an app, console or dashboard in this style. Not for
-  public landing or marketing pages (`landing-page`).
+  Load before building, changing or reviewing any page or component of an app, console
+  or dashboard (layout, spacing, type, buttons, tables, empty and error states), even a small
+  fix or a new field, and when checking a UI screenshot. Usage rules for a dense, calm
+  work-tool interface ("quiet UI", 安静的页面: greyscale first, hairlines, little motion):
+  which type size, weight and radius to use where, at most two nested boxes, motion only on
+  page change, one primary action per page, component states, Chinese UI text rules, and a
+  style checklist to run on a diff or a screenshot. All values come from `ui-design-tokens`.
+  Not for public landing or marketing pages (`landing-page`).
 ---
 
 # Quiet UI Style Guide

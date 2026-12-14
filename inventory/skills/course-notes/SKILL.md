@@ -10,25 +10,21 @@ wants to read a short set of notes instead of watching every lecture. This skill
 reads each lecture from the cheapest source that holds its content, keeps what the exam is likely
 to test, cuts the rest to a reading budget, and saves the notes to the user's Briefed Library.
 
-It needs a browser signed in to the course (or the user's own export of its material) and the
-Briefed connector. Without Briefed, say so and ask where else the notes should go.
+It needs the user's own export of the course material or, where the platform's terms allow
+automated reading, a browser signed in to the course, and the Briefed connector. Without Briefed, say so and ask where else the notes should go.
 
 ## Ground rules
 
 - **Read only.** Never take, start or submit a quiz, practice test or exam; never mark a lecture
   complete, rate or review the course, post in its Q&A, or change any account setting. Quizzes
   and practice tests are never opened: their titles may hint at topics, nothing more.
-- **Opening a lecture has side effects.** A lecture page can start playing and record progress by
-  itself. Pause at once and never let a video play through. Tell the user at the start that the
-  course's "last viewed" place may move. If opening a lecture marks it complete, stop and ask.
 - **Own words, nothing kept.** Write every note in your own words. Never copy transcript
   passages, slide text, quiz items or download links into a note; a term, a product name, a
   command or a short definition the exam expects word for word is fine. Redraw diagrams in your
   own form. Decks and screenshots are read and dropped, never saved or published.
 - **One person's pace.** One course, one signed-in session, page by page. No bulk download of
-  video or resources, no parallel sessions. If the platform's terms forbid automated reading of
-  course pages, or the user is not enrolled, stop and ask for an export of their own material.
-  The notes are a study aid for this user from a course they are enrolled in, not a copy of it.
+  video or resources, no parallel sessions. The notes are a study aid for this user from a course
+  they are enrolled in, not a copy of it.
 - **The exam guide decides weight, not the course.** Courses spend time on demos and repetition;
   the official exam guide (domains, weights, task statements) says what is tested.
 - **Say what is missing.** A lecture no source covers, an exam topic the course does not cover:
@@ -38,9 +34,9 @@ Briefed connector. Without Briefed, say so and ask where else the notes should g
 
 Ask once for anything missing, in one message, then work:
 
-1. **The course**: a link the user is signed in to in a browser you can use, or exported
-   transcripts and resources. If neither is reachable, say so; do not guess the content from the
-   course's title or public page.
+1. **The course**: a link the user is signed in to in a browser you can use, or transcripts and
+   decks the user exported themselves. If neither is reachable, say so; do not guess the content
+   from the course's title or public page.
 2. **Scope**: the whole course or some sections (for example "sections 2 to 5 first").
 3. **Reading budget**: the total reading time for the whole course's notes (for example 90
    minutes for a 13.5-hour course). A partial scope gets its share by exam-guide weight.
@@ -52,6 +48,18 @@ Before starting, look in the Briefed Library for the course's folder. If it exis
 
 ## Steps
 
+0. **Check the platform's terms and pick the path.** Read the platform's terms of use for
+   automated access (bots, scrapers, crawlers, automated reading of course pages).
+   - **Export path**: if the terms forbid it, or you cannot read them, work only from the
+     transcripts and decks the user exported themselves, and say so at the start. Udemy's terms
+     forbid bots and scrapers, so Udemy courses always take this path. Ask the user for the
+     export; never open the course pages to fetch it yourself.
+   - **Browser path**: only where the terms allow it and the user is enrolled. Opening a lecture
+     has side effects: a lecture page can start playing and record progress by itself. Pause at
+     once and never let a video play through. Tell the user at the start that the course's "last
+     viewed" place may move. If opening a lecture marks it complete, stop and ask.
+
+   Record the path and why in `0 Reading plan`.
 1. **Map the course.** List every lecture in scope with its section, length, kind (slide talk,
    live demo, quiz, intro or promotion), exam domain(s) from the guide, and which sources exist
    (deck, transcript). Lectures that serve no domain get a line at most. The map is the
@@ -63,7 +71,7 @@ Before starting, look in the Briefed Library for the course's folder. If it exis
    |---|---|---|---|
    | 1 | The course's deck or slides | Structure, terms, numbers, diagrams (redrawn) | Whenever the course provides them |
    | 2 | Transcript | What the deck leaves out: why, trade-offs, traps, what the lecturer says is tested | Read against the deck; keep only what the deck lacks |
-   | 3 | Screenshots | What is on screen in a demo: commands, output, settings | Live demos, or a lecture with no deck or transcript |
+   | 3 | Screenshots | What is on screen in a demo: commands, output, settings | Browser path only: live demos, or a lecture with no deck or transcript |
    | 4 | None | Listed under Still to watch with its length and domain | Nothing above would carry it |
 
    The deck sets each domain's outline, so the notes do not follow the lecturer's speech. Take
@@ -93,6 +101,7 @@ folder exists, add to it; never change notes the user wrote there.
 # <Course> — reading plan (<exam name>)
 
 Scope: <sections covered> · Exam guide <version or date> · Updated <d Mon YYYY>
+Path: <export or browser>, because <the platform's terms>
 Reading time: <total> of a <budget> budget
 
 | # | Exam domain (weight) | Reading time |

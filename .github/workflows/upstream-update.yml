@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: dev
+          # skf skill bump re-locks registry-versions.json from dev's history (spec #145).
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22

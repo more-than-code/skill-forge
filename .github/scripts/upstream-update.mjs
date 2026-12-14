@@ -192,7 +192,7 @@ function main(argv) {
 
         const body = prBody({ source: source.source, skill, latest: source.latest, files: skill.files, version, license: entry.upstream.license, result, extraNotes });
         const draft = result.conflicts.length > 0 || extraNotes.length > 0;
-        git(['add', '-A', '--', entry.path, 'registry.json', 'registry-lock.json'], repoDir);
+        git(['add', '-A', '--', entry.path, 'registry.json', 'registry-lock.json', 'registry-versions.json'], repoDir);
         git(['commit', '--quiet', '-m', `Update ${skill.skill} from upstream ${source.latest.slice(0, 7)}`], repoDir);
 
         if (dryRun) {

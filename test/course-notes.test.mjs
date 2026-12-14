@@ -37,3 +37,12 @@ test('course-notes leaves a place for the trial log findings', async () => {
   assert.match(text, /## Trial findings/);
   assert.match(text, /\| pending \|/);
 });
+
+test('course-notes checks the platform terms first and takes the export path for Udemy', async () => {
+  const text = await fs.readFile(SKILL, 'utf8');
+  assert.match(text, /0\. \*\*Check the platform's terms and pick the path\.\*\*/);
+  assert.match(text, /forbid it, or you cannot read them, work only from the\s+transcripts and decks the user exported themselves/);
+  assert.match(text, /Udemy courses always take this path/);
+  // Browser-only side effects sit under the browser path.
+  assert.ok(text.indexOf('**Browser path**') < text.indexOf('"last\n     viewed"'));
+});

@@ -147,16 +147,16 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.28.0",
+      "version": "0.28.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-cUzXfqeMTvDUZ0IDrMlkCI1H8YGlSoyenz1V5g6JN4w=",
+      "integrity": "sha256-9iXOoxNBgz+AiCluptz2DU4Dg504p9Ati3L3Pvgjw24=",
       "files": {
         "bootstrap.md": "sha256-DhGj5KBK48JtPHD0vnqGNZIF4MGgaeNtLa64cyOJjqY=",
         "diagnose.md": "sha256-mL4bjanm7yCXWrjCMIf+9iWPKLpJtgp28j4SEXolBwI=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
-        "SKILL.md": "sha256-1G1OAssrWX5DH8xKA2nhCWm5nKAAPpjCF7fwMPMyExg="
+        "SKILL.md": "sha256-gDORXzVhD0M9I9xU3lwHEf8RGsWsQB/2oL7lTNnd/YA="
       }
     },
     "inventory/skills/code-quality": {
@@ -245,9 +245,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-XQF7sJjIDQeIehFbT4BIN6lAwescKfSrYB95PLaZB4Y=",
+      "integrity": "sha256-tQWGyTkOLW+VY18R6d2qpLXdgf8h/Nsteb5srcuWaj4=",
       "files": {
-        "SKILL.md": "sha256-eelwF9M5FBY1jc3Me1WY/6tqLmWTylJ6qUnD4/LJljc="
+        "SKILL.md": "sha256-7Ctxm8EDzxHHIcQEm8P7h9c6Kx7HXKBFXeTGBJZB+Pk="
       }
     },
     "inventory/skills/dark-pattern-check": {

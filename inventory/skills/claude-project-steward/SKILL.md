@@ -595,14 +595,22 @@ asking. It reads, files work items and reports; it changes no manifest, descript
 
 **Each run** (a scheduled task wakes the Project's check thread; owner's word sets it up, below):
 
-1. **Usage.** Real use for the last 30 days, as diagnose.md item 4 *Real use* reads it (read
+1. **The check.** When the Skill Forge connector lists `skill_check`, call it with `project` set
+   to the doctor `project` block's id and `days` 30 (90 for a quarterly Project). SKF Cloud works
+   out this step and the next with these same rules, so a run here and the Console's Skill check
+   card give one answer (spec skill-forge-platform#78): its `sessions`, `idle`, `too_new` (report
+   them as "too new to judge") and `used` are the check, and you only add step 2's on-ask
+   judgement. `sessions` 0: report that in one line and stop. Without the tool, work it out as
+   below.
+   **Usage.** Real use for the last 30 days, as diagnose.md item 4 *Real use* reads it (read
    token, else the Skill Forge connector's `skill_usage` for the doctor `project` block's id).
    No data, or `headline.sessions` 0: report that in one line and stop.
 2. **Idle skills.** Every installed skill (repo-declared, Project and environment skills, not
    this steward) with no load in the window, or loaded in under one in ten sessions. Leave out
    a skill declared within the window (diagnose.md item 4, "too new to judge") and an on-ask
    skill whose trigger never came up (its description names a request nobody made, such as a
-   study-notes ask): list those as "not judged".
+   study-notes ask): list those as "not judged". With `skill_check`, take its `idle` list and
+   move only such on-ask skills to "not judged".
 3. **Two windows, description first.** For each idle skill, find its open and recently resolved
    items in the Project's Defect Drainer project (`list_defects`, by the skill's name in the
    title).

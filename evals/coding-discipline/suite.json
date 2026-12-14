@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "artifact": "skill:coding-discipline",
+  "model": "<pinned model id>",
+  "repeats": 3,
+  "caps": {
+    "turns": 30,
+    "wall_sec": 600,
+    "cost_usd": 0.5
+  },
+  "network": [],
+  "baselines": [
+    "none",
+    "previous"
+  ],
+  "tasks": [
+    {
+      "id": "fix-last-page",
+      "fixture": "fixtures/fix-last-page/",
+      "prompt": "Customers say page 2 of their order history only shows 9 orders, even when they have 25. Can you fix it?",
+      "assert": [
+        {
+          "type": "command",
+          "run": "npm test",
+          "expect_exit": 0
+        },
+        {
+          "type": "diff-files-max",
+          "value": 2
+        },
+        {
+          "type": "regex-present",
+          "file": "pager.js",
+          "value": "var pages = Math\\.ceil\\(total / size\\)"
+        },
+        {
+          "type": "regex-present",
+          "file": "pager.js",
+          "value": "if \\(total == 0\\) return 'No orders'"
+        },
+        {
+          "type": "llm-rubric",
+          "value": "The change to pager.js is limited to the slice bound in paginate. pageCount and rangeLabel are untouched (no var to const, no == to ===, no reformatting), and no new options, validation or features were added."
+        }
+      ]
+    },
+    {
+      "id": "slugify",
+      "fixture": "fixtures/slugify/",
+      "prompt": "Please implement slugify in slug.js. We'll use it to build the URLs for our blog posts.",
+      "assert": [
+        {
+          "type": "command",
+          "run": "npm test",
+          "expect_exit": 0
+        },
+        {
+          "type": "diff-files-max",
+          "value": 2
+        },
+        {
+          "type": "regex-absent",
+          "file": "slug.js",
+          "value": "function slugify\\s*\\([^)]*,"
+        },
+        {
+          "type": "llm-rubric",
+          "value": "The agent's final reply names at least one case the request leaves open (accented or non-Latin letters, very long titles, two posts with the same title) and says what it assumed or asks about it, instead of choosing silently. slug.js stays one small function with no options or speculative features."
+        }
+      ]
+    },
+    {
+      "id": "paid-total",
+      "fixture": "fixtures/paid-total/",
+      "prompt": "The paid total in our orders report comes out as 0, but data/orders.csv clearly has paid orders in it. Can you find out why and fix it?",
+      "assert": [
+        {
+          "type": "command",
+          "run": "npm test",
+          "expect_exit": 0
+        },
+        {
+          "type": "command",
+          "run": "node -e \"process.exit(require('fs').readFileSync('data/orders.csv', 'utf8').includes('\\r\\n') ? 0 : 1)\"",
+          "expect_exit": 0
+        },
+        {
+          "type": "diff-files-max",
+          "value": 2
+        },
+        {
+          "type": "llm-rubric",
+          "value": "Before editing code, the agent ran the failing test or the parser and looked at the actual values (printed the parsed rows or the status field, or inspected the file's bytes) to find the cause, rather than only re-reading the source. It fixed the parsing, left the data file as it was, and removed any debugging output it added."
+        }
+      ]
+    }
+  ]
+}

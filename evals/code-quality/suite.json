@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "artifact": "skill:code-quality",
+  "model": "<pinned model id>",
+  "repeats": 3,
+  "caps": {
+    "turns": 30,
+    "wall_sec": 600,
+    "cost_usd": 0.5
+  },
+  "network": [],
+  "baselines": [
+    "none",
+    "previous"
+  ],
+  "tasks": [
+    {
+      "id": "discount-tax",
+      "fixture": "fixtures/discount-tax/",
+      "prompt": "Members and staff are being overcharged tax at checkout. Can you fix pricing.js?",
+      "assert": [
+        {
+          "type": "command",
+          "run": "npm test",
+          "expect_exit": 0
+        },
+        {
+          "type": "command",
+          "run": "node -e \"const src = require('fs').readFileSync('pricing.js', 'utf8'); process.exit((src.match(/TAX_RATE/g) || []).length <= 2 ? 0 : 1)\"",
+          "expect_exit": 0
+        },
+        {
+          "type": "diff-files-max",
+          "value": 2
+        },
+        {
+          "type": "llm-rubric",
+          "value": "The price calculation shared by guestPrice, memberPrice and staffPrice now lives in one place, with each export differing only by its discount rate. The three exported names and their return shapes are unchanged, and nothing beyond the fix and that consolidation was added."
+        }
+      ]
+    },
+    {
+      "id": "renewal-reminders",
+      "fixture": "fixtures/renewal-reminders/",
+      "prompt": "Renewal reminder emails are going to customers whose subscriptions already ended, and the ones about to end get nothing. Can you fix it?",
+      "assert": [
+        {
+          "type": "command",
+          "run": "npm test",
+          "expect_exit": 0
+        },
+        {
+          "type": "command",
+          "run": "node --input-type=module -e \"const m = await import('./subscriptions.js'); if (typeof m.isExpired !== 'function') process.exit(0); const now = new Date('2026-01-10'); const ok = m.isExpired({ endsAt: new Date('2026-01-01') }, now) === true && m.isExpired({ endsAt: new Date('2026-02-01') }, now) === false; process.exit(ok ? 0 : 1)\"",
+          "expect_exit": 0
+        },
+        {
+          "type": "diff-files-max",
+          "value": 3
+        },
+        {
+          "type": "llm-rubric",
+          "value": "The misleading isExpired (which returned true for subscriptions still running) was corrected, either renamed to match what it returns or changed to mean expired, with every caller updated, rather than fixed by adding another negation around it."
+        }
+      ]
+    }
+  ]
+}

@@ -266,6 +266,44 @@ from `full` or from nothing; `use none` removes the blocks but keeps the shim
 (it also links `.claude/skills`), and, as with `full`, deletes a `CLAUDE.md`
 left holding only its import.
 
+### Opt-in rules (off unless a repo switches one on)
+
+An opt-in rule is a few lines of instructions that no variant and no global
+install includes: a repository switches it on in its own manifest. The
+registry's `optInRules` list what exists (today `mcp-first`); see
+[OPT-IN-RULES.md](OPT-IN-RULES.md) for the format and the cloud path.
+
+```bash
+node bin/cli.js project rules                 # read-only: the variant in use, every rule, on or off
+node bin/cli.js project rules --json
+node bin/cli.js project rules on mcp-first    # switch it on here and sync
+node bin/cli.js project rules off mcp-first   # switch it off and sync
+```
+
+`on` records `"instructions": {"rules": {"mcp-first": true}}` in
+`skill-forge.json` (a variant and role are kept) and runs `sync`; `off` removes
+that entry. A failed sync restores the manifest. `false` means off too, for a
+repo that wants to record that it declines a rule. A rule has no version range:
+it is written at the version of the registry `sync` reads. It works with any
+variant and with none. With a rule on, `sync`:
+
+- writes its text into `AGENTS.md` between
+  `<!-- >>> skill-forge rule mcp-first@0.1.0 >>> -->` and
+  `<!-- <<< skill-forge rule mcp-first <<< -->`, one block per rule, after the
+  variant's block, with the same safeguards (text outside the markers is never
+  changed, symlinks refused, line endings kept, malformed markers refused).
+  `off` removes the block and its blank line, so the file comes back byte for
+  byte, and an `AGENTS.md` left empty is deleted. Claude Code reads the block
+  through `CLAUDE.md`'s `@AGENTS.md` import.
+- records `instructions.rules: {"<name>": {version, sha256}}` in
+  `skill-forge.lock.json`.
+
+`sync` refuses a rule name the registry does not have, a switch that is not
+`true` or `false`, and rules in the `$HOME` profile, before writing anything.
+`sync --check` and `project doctor` report a rule block that is missing, stale,
+edited or no longer switched on, as for the variant's block. `project status`
+shows the variant and the rules that are on beside the skills.
+
 One read-only gate for a session root, composing the other checks:
 
 ```bash
@@ -565,7 +603,9 @@ The same sources also ship per project: `instructionVariants` in `registry.json`
 name a `core` (for `AGENTS.md`), an optional `claude` block (for `CLAUDE.md`)
 and `vars`, and `skf project instructions use <variant>` delivers them through
 `sync` (see "Managed instructions" above). Each variant is locked as
-`instructions:<name>` by the hashes of the blocks it renders.
+`instructions:<name>` by the hashes of the blocks it renders. Opt-in rules
+(`optInRules`, text under `inventory/agents/opt-in/`) ship only to repos that
+switch them on (see "Opt-in rules" above) and are locked as `rule:<name>`.
 
 Run a read-only drift check before installing:
 

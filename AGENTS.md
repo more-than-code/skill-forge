@@ -16,6 +16,7 @@ This repository evaluates and evolves agent artifacts (instructions, skills, sub
 - Managed agent instructions are composed from `inventory/agents/core.md` plus `inventory/agents/<tool>/` overlays. Runtime files (`~/.codex/AGENTS.md`, `~/.copilot/instructions/agents.instructions.md`, `~/.claude/CLAUDE.md`, `~/.grok/AGENTS.md`) are deployment targets, not the source of truth — edit inventory, then reinstall.
 - Tool-specific subagent definitions are authored under `inventory/subagents/<tool>/` and install to each tool's runtime agents directory. Role sets intentionally differ per tool; do not copy definitions between tool directories.
 - Keep shared process in `core.md`; put tool/runtime specifics in the matching overlay.
+- Opt-in rules are `optInRules` entries in `registry.json` with their text in `inventory/agents/opt-in/<name>.md` (at most 15 lines, locked as `rule:<name>`). No variant or global install includes one; a repo switches it on in its `skill-forge.json` `instructions.rules` (`docs/OPT-IN-RULES.md`). Bump the rule's `version` when its text changes.
 - Per-project instruction variants are `instructionVariants` entries in `registry.json` (a `core` file, an optional `claude` block, `vars`). A variant has no directory of its own; it is locked as `instructions:<name>` by the blocks it renders, so editing `core.md` or the Claude overlay changes both the global installs and every variant built from them. Bump the variant's `version` when its rendered text changes.
 
 ## Change Workflow

@@ -1457,6 +1457,14 @@
       "maxLines": 150
     }
   ],
+  "optInRules": [
+    {
+      "name": "mcp-first",
+      "version": "0.1.0",
+      "description": "Operate products only through their MCP tools, CLI or API; when a tool is missing, file the gap instead of using a browser.",
+      "file": "inventory/agents/opt-in/mcp-first.md"
+    }
+  ],
   "managedHooks": [
     {
       "type": "hooks",

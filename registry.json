@@ -1383,6 +1383,19 @@
         "productivity"
       ],
       "requires": "Briefed connector"
+    },
+    {
+      "name": "go-engineering",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/go-engineering",
+      "installable": true,
+      "tags": [
+        "go",
+        "implementation",
+        "testing",
+        "review-lens"
+      ]
     }
   ],
   "managedAgents": [

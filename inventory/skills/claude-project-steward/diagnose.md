@@ -399,7 +399,7 @@ ships bottom-sheet`.
 The workflow rules' "work items first" rule (core §13, cloud §9) is loaded in every thread, but
 it works only when three pieces are in place: the DD project is named where the rule looks for
 it, the coordinator (which does not load the workflow rules) files or finds the item before it
-starts a thread, and the work gate reminds a thread that changes code with no claim. This item
+starts a thread or sends new work into a running one, and the work gate reminds a thread that changes code with no claim. This item
 reports and recommends only: it files no item and changes no setting.
 
 **Does the Project use Defect Drainer?** Yes when any of these names a DD project: the Project
@@ -417,7 +417,8 @@ a: the owner says which one counts.
   adding the work-items line from SKILL.md section 3.
 - **b. Coordinator line missing** (`SD-dd-coordinator`, `issue`, owner `owner-paste`): the
   Project instructions do not tell the coordinator to find or file the item before starting a
-  thread for a fix or feature and to put its id in the brief, or they tell the coordinator to
+  thread for a fix or feature, or sending one into a running thread or session, and to put its id
+  in the brief or message (block 3 and older cover only new threads), or they tell the coordinator to
   claim it (only the claiming session can work the item, so a coordinator's claim locks the
   thread out). Fix: section 2's work-items line, drafted with the project's name and id, in
   place of any line it supersedes (quote that line).

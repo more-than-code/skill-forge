@@ -1,0 +1,1293 @@
+{
+  "schemaVersion": 1,
+  "base": "dev",
+  "skills": {
+    "api-contracts": [
+      {
+        "version": "0.1.0",
+        "commit": "6f09278471eab2476c28f9655f4141a475000eef",
+        "integrity": "sha256-49RjFOkIjO4LhrwrHrXWJbjZXGYh/zdk/Gi2Hpo4TqY="
+      }
+    ],
+    "audio-webkit-cleanup": [
+      {
+        "version": "0.1.0",
+        "commit": "c4d0a49fbec87a1a1b96c50bd2d591ebb25dc2e5",
+        "integrity": "sha256-QkuvD6xfdgpXJcfY5rDH+lhX3hPHApGlfLIUNTO4a6Y="
+      }
+    ],
+    "aws-toolkit-skills": [
+      {
+        "version": "0.1.0",
+        "commit": "d1dad903a4d25610b4e5cef2522cc6fc81854ef8",
+        "integrity": "sha256-yeT4tPSfq8rRI75srnPHYNerSxTgdnYwPQpZUkRQRa0="
+      }
+    ],
+    "claude-project-steward": [
+      {
+        "version": "0.1.0",
+        "commit": "cf30cb527e2035d20778295a93915e15d06f683d",
+        "integrity": "sha256-J4+3ROqQ6Y06fFAiWYJEC/qZOk9q1/meTaReOfTfvWE="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "25adcd7e314d6ca37c1f4486b8ee30c9fd86bcdb",
+        "integrity": "sha256-rwUvB4IfkEr0C6OIYrqkenee7QL0mXZcNznjDY9QE9o="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "f124af5e7c5576a9df185e6044adfbbc146b2579",
+        "integrity": "sha256-HTtYGlNsLf33CVQaY5gDI62QNCQ64vMIl3E+zDMBP8Q="
+      },
+      {
+        "version": "0.2.2",
+        "commit": "00380e2bc1c77babbef24d149cfca73060f8639c",
+        "integrity": "sha256-D79QJDdakTwU1A/4Y/EL2vlWpAn0AoO96DdgHCCKYC0="
+      },
+      {
+        "version": "0.2.3",
+        "commit": "10274d6e856e47e80005dd8cbd5073eab19faeed",
+        "integrity": "sha256-z0etg/IjeL21Vn6xYv0IiZKLmBscZbM5oqgFgeTEK9o="
+      },
+      {
+        "version": "0.2.4",
+        "commit": "ca4f51a7426d70f14bfb1760e896f7d0c72a2e10",
+        "integrity": "sha256-5S1uX1qJdkPuear2tIQWJ5riSzsF4lN65mHw4rf7jKg="
+      },
+      {
+        "version": "0.2.5",
+        "commit": "8fbae5c6721dbfecc00ec3669ce145f8086007ce",
+        "integrity": "sha256-FobniA35prwXH5hP2Pq9OtrUiYhpZ/1zQRJ5lrXDDKk="
+      },
+      {
+        "version": "0.2.6",
+        "commit": "ad2a1f4b5c69f9b02b1fa0e5d08b7666913eb324",
+        "integrity": "sha256-DNcyjYapwVC3gHfXl7G8q4CZakqRMDk8sCZ/qgx86iA="
+      },
+      {
+        "version": "0.2.7",
+        "commit": "2fbd352832594a331282b089b0f26e94314145c2",
+        "integrity": "sha256-ri45V0DmkUjgnXiFDRM+AvZSrgMxqp6AC2Mk4lnpvus="
+      },
+      {
+        "version": "0.2.8",
+        "commit": "69e18975bb9d33178cc18b12c5b11df8336258e3",
+        "integrity": "sha256-gQdYbaCmgCQkD8bbTWEKtr76cagFKTZPvWRY/JwzK/I="
+      },
+      {
+        "version": "0.2.9",
+        "commit": "097be9885ba80e9034007609e04107c516d33e37",
+        "integrity": "sha256-jnqIM/YKD6bVqwwrsHfHbKJqSmhV91P01aR0/3l1yVE="
+      },
+      {
+        "version": "0.3.0",
+        "commit": "f71757e16b71a8c060aed600fb89eedb2652646e",
+        "integrity": "sha256-EsaFxNpVXAW4RsukF9+LBBt7vPEks1zfSQbnM8B0q7g="
+      },
+      {
+        "version": "0.3.1",
+        "commit": "4a91868befb3977322317084a504b6254da4895e",
+        "integrity": "sha256-aCuNcLwywjBS4ueD1yQCsJf1JP2H6D+tA5+2dxhESoQ="
+      },
+      {
+        "version": "0.3.2",
+        "commit": "f9d21cb96c9006d7a5c1e432d895873f58b457b8",
+        "integrity": "sha256-+5oyRHtyAijopkegK0gC1nBST9Nu/k/0fm4FDygx0o8="
+      },
+      {
+        "version": "0.3.3",
+        "commit": "658baf14b301e9b9c211043c97bb75282982e9fe",
+        "integrity": "sha256-8OViIHsciQg2fIbOYpdjSEJsNgP5Rr5VukRTjtD/FxI="
+      },
+      {
+        "version": "0.4.0",
+        "commit": "49fb29dc422c656c2da3bb96cbb1e39062cf00b0",
+        "integrity": "sha256-Cc09fX980iF1tj0y/QvQOyyFoYvTAr7JDfBkdC66LHs="
+      },
+      {
+        "version": "0.4.1",
+        "commit": "305a29e96c723c6926aa676fcbfabb74fa86ef9d",
+        "integrity": "sha256-HCsa97ulWKjshExlhj+pKMjBes2ISdVRqf/F4z/LWIo="
+      },
+      {
+        "version": "0.4.2",
+        "commit": "f0f09e0a2826ad7e98aac069e0883948938669a1",
+        "integrity": "sha256-tktN1tWMTIAPsGVkfZ0c0LdOga4+qmALniElEenytbw="
+      },
+      {
+        "version": "0.4.3",
+        "commit": "2bb1eb18089651ee7789e7bbd18b67e577af3838",
+        "integrity": "sha256-eIitBEWdMWGsuaRDEzpK9dUaG17qTyHMLI/1Qh5BjF4="
+      },
+      {
+        "version": "0.4.4",
+        "commit": "f921ccf610b8e96ba82b988d9a5a798210864b0a",
+        "integrity": "sha256-c7uIb69Ci2tL3P0d5QI9B1F1K0D2OyqQaKg4TIa4T64="
+      },
+      {
+        "version": "0.5.0",
+        "commit": "78fd9b63ee1c55eb0cdb5ee70eb8e2459326afd6",
+        "integrity": "sha256-atiWTDXFDKTX7Xq2ewtWafN4hds0HFsUFeeA68Sr1w4="
+      },
+      {
+        "version": "0.5.1",
+        "commit": "8859fcbf18779067d3d8777aa4bb96e43d6914b7",
+        "integrity": "sha256-mD3IeJpnoAL/dTTS+/TUR3JPCRdyzcgU3ew370rovbU="
+      },
+      {
+        "version": "0.6.0",
+        "commit": "78591c62ee93e59849fe557c7e5fef04e141d0d3",
+        "integrity": "sha256-P7laSePlNZfmrxHmEJsIZGdMKsqFMrohPnpBRXtE5qk="
+      },
+      {
+        "version": "0.7.0",
+        "commit": "69443ef02bee87a3b0558079ccaecaff6d31eae9",
+        "integrity": "sha256-IVztagA9ir7y84yloPJFzRC60VTg1TEbJQ+F7KH3TFg="
+      },
+      {
+        "version": "0.8.0",
+        "commit": "82bca483ce8ce0430210f0bbd4a0f5c748d13b68",
+        "integrity": "sha256-xxQXo14fOCyX+VGNQzGO6C9x8Uc+pxZYNv4+Yy4ElTs="
+      },
+      {
+        "version": "0.9.0",
+        "commit": "977f41c7b4166c9a24567917bbb92bd67e6f7521",
+        "integrity": "sha256-Zn1i6BQj/aN3NDHudaeHn99Th+PLTs/EhTVNxQOHAEA="
+      },
+      {
+        "version": "0.10.0",
+        "commit": "c19b24a86775d4d9951ad6d216acc3a0784d7b39",
+        "integrity": "sha256-b/Vgr19emLzElkGgGIXdjPmyTKkKyyQ9wrD1ZCABWIY="
+      },
+      {
+        "version": "0.10.1",
+        "commit": "f97be1cb12627842e3fe24743a094fb50b94ee29",
+        "integrity": "sha256-EcO3PUChfLylWRzMIkA99t0adjY5tk/NoujJ0yxjwtk="
+      },
+      {
+        "version": "0.10.2",
+        "commit": "4dc8f8e96bdd73e7ba15031a0936e015c1772bf0",
+        "integrity": "sha256-1iyB+4qSvqgvBdq4ciUCGUU0jEH4axewfoSBqZE9g4g="
+      },
+      {
+        "version": "0.11.0",
+        "commit": "0a02a478135d4b30ec786229ed66d7794a1059d1",
+        "integrity": "sha256-tBePvbNbtZH4B8QTepW7hIz9HhVAzXzgwzLPWY1ZdWs="
+      },
+      {
+        "version": "0.12.0",
+        "commit": "28f2c087fb7abf2630f8be6fcd3cf4906e0d8925",
+        "integrity": "sha256-ooGWB0VDr3f7Uq7PExJkGTOKG3nHswHykG+q7j1v+7s="
+      },
+      {
+        "version": "0.13.0",
+        "commit": "dea231a6751e581a640aad841f642e3117df3f5f",
+        "integrity": "sha256-W4omGWqi0SBMTwSwthVCktev86PmCMpqW41AmkcY0hU="
+      },
+      {
+        "version": "0.14.0",
+        "commit": "047e5e65ab6783603f1db31e09d4b39351774240",
+        "integrity": "sha256-lOztEiX51GotV/LxmcE6c8MCAtiLAI7Xqxu2q8iZm2o="
+      },
+      {
+        "version": "0.15.0",
+        "commit": "ec863114f3d0bf339f9a209fdd6a753f89ad2154",
+        "integrity": "sha256-Qz0M88nzF6Q0GZpVavuW60t6oitiKMvJqjRr9I8dC4g="
+      },
+      {
+        "version": "0.16.0",
+        "commit": "a7e79942be0b8685c68cc7a5f87baf0a2a4860a1",
+        "integrity": "sha256-nrgGwsTMoa3rRbXcod68LdeaDJIxrrj2z2VxyFkZtL4="
+      },
+      {
+        "version": "0.17.0",
+        "commit": "ac1b824c0cb7b8e362a41ddf75b6930e524429e9",
+        "integrity": "sha256-LBPo8dmN4qaB4PXpbHMrFLANZoZzqXTlUyk9d0bBBtg="
+      },
+      {
+        "version": "0.18.0",
+        "commit": "e8158e38c0fd2d1f89e4021f023ec4f775d2754e",
+        "integrity": "sha256-0onrlYqGoAxuxNy+jt2j10yTb7ueBkG89ag5ucbTZ44="
+      },
+      {
+        "version": "0.19.0",
+        "commit": "27bf9f6e65618643099fc29917469d81826af88d",
+        "integrity": "sha256-BXyZIuc5DV1LVdRVq50HdFZEEyxrU0fL+VHsIe4Py18="
+      },
+      {
+        "version": "0.20.0",
+        "commit": "ccd5f45e6a3445993a0289e46c925b40e4919663",
+        "integrity": "sha256-5DdSqQN5inMDGuLNIu4yurv2XuOkzxHzpL8S07hrJwI="
+      },
+      {
+        "version": "0.21.0",
+        "commit": "4842418a36fdc471ba363e004844a17d070f9d3c",
+        "integrity": "sha256-EvFHEx9KsWJwPTgb8p6N12WqysrLLYFWOOpcDnsiRa0="
+      },
+      {
+        "version": "0.22.0",
+        "commit": "41fdeffa9e66e8e0ec0978c731aa56bef1544be2",
+        "integrity": "sha256-fZCuCNBqFtuXsr22uRT50TZplVBQo341CuSKz0VVC/4="
+      },
+      {
+        "version": "0.23.0",
+        "commit": "a44eabca5ce28dee8490b029c7d15102f9adb3f3",
+        "integrity": "sha256-C7X/1Oxv+dzVyGkVtCB1E4V/aScK009VvFqtmHfkXvw="
+      },
+      {
+        "version": "0.24.0",
+        "commit": "ac732bd51dff8195474d364e83e3b1f6171e360b",
+        "integrity": "sha256-v0ozSywqcTzXUi4VFUqBebvOicVNyyMK3w/EaFutOpM="
+      },
+      {
+        "version": "0.25.0",
+        "commit": "4e43ddaf52a18fe39b67a220351ba137ce45c1e2",
+        "integrity": "sha256-20Z+qW63Oix+wam4gzwhsULtASztIJS8npEhTKoOihY="
+      },
+      {
+        "version": "0.25.1",
+        "commit": "68cad4738811ffe8d65892c7389babe9822027cb",
+        "integrity": "sha256-Db91smUVJUcpF4i8YoZZW4avOL1Fqw7xY/MkrTM8ZlY="
+      },
+      {
+        "version": "0.26.0",
+        "commit": "9aaddb729c8e76e7501c5a0ababe9c6b8639c6ee",
+        "integrity": "sha256-Vke8c6Sl6hhpA7omQTyEmBCUfAm2CIeoh6uuXgvdq04="
+      },
+      {
+        "version": "0.26.1",
+        "commit": "8e892b982181e3f1b389a767d913d018477f6e31",
+        "integrity": "sha256-qX0y5h+Mmw59SueKQ8unax4RvpsZqb+JPmUaKYRPrIc="
+      },
+      {
+        "version": "0.26.2",
+        "commit": "2eb87bac5ff29815d0fb1e0338124c046364fab9",
+        "integrity": "sha256-MKbC/PoEwQjvFOXs+N0xygEdsFlaPlS9xuOHUlA6rSM="
+      },
+      {
+        "version": "0.26.3",
+        "commit": "7e5ae41d0e897aaafa03f549b7b61f24306b0f31",
+        "integrity": "sha256-8vX4QsIcE1Km8oj5J2PMduRj3joXfH8XsCxJ+I8Bs4Y="
+      },
+      {
+        "version": "0.27.0",
+        "commit": "95843610e9c5d0592004a994fca85984e4de7086",
+        "integrity": "sha256-eKi43wHj00zNCLyR3mJVO0GzOIHplSvcMHSjeHlT3vs="
+      },
+      {
+        "version": "0.28.0",
+        "commit": "733353dd225233b1c9849893f8701c704a57b26b",
+        "integrity": "sha256-cUzXfqeMTvDUZ0IDrMlkCI1H8YGlSoyenz1V5g6JN4w="
+      }
+    ],
+    "code-quality": [
+      {
+        "version": "0.1.0",
+        "commit": "5febf3df48ab3158bac299550115dddcf4a7ad81",
+        "integrity": "sha256-uHlkJEcQMvuqmfpMH6lX5bXsGHTzb1Z1fq7RGZyBVGY="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "74cf20c3e6b01b47f473cc393089a3c1ce39e4f6",
+        "integrity": "sha256-URPCJOroQR0mJlQPoOkRpTe0xtF/qps48iLkoTwKAEo="
+      }
+    ],
+    "coding-discipline": [
+      {
+        "version": "0.1.0",
+        "commit": "5febf3df48ab3158bac299550115dddcf4a7ad81",
+        "integrity": "sha256-1mTipjv0m22rwoOCFTJrJ5hpZZ9w1nivWCyX/Nnx2ZM="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "201076c0f5e4e72afb2c292deb901f56a69f95d3",
+        "integrity": "sha256-QoKanDWT7ajQbgbiUbjHEdHEdmkhjQ1gcyomd4k6gSk="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "11c5cdb787fd286435a7c4945e71f73d41c14e32",
+        "integrity": "sha256-+AwdaB5NhSjGvG2+2uiWyFZ5nKszO+cxPKEDIT8EAkw="
+      },
+      {
+        "version": "0.3.1",
+        "commit": "29eac2bf4931f72781547e395908c8c04921deb9",
+        "integrity": "sha256-jS3r/aYrv7m5msRqm8PkAZqwyuVXNNTrNfMRiK1zMBg="
+      },
+      {
+        "version": "0.3.2",
+        "commit": "2f202ddd57dc8ff6b5d03fc98aef21ac12ec5c14",
+        "integrity": "sha256-gdKQGZZBFpIpUKb2PEOI1k7N/AK25K3XCZjOUzRdD7Q="
+      },
+      {
+        "version": "0.3.3",
+        "commit": "74cf20c3e6b01b47f473cc393089a3c1ce39e4f6",
+        "integrity": "sha256-Bxz9mIokn4iY/Qur5VlKmimAqmFVf4CV/+6n69gxkQw="
+      }
+    ],
+    "contract-change": [
+      {
+        "version": "0.1.0",
+        "commit": "083aef0a4ada3444383989d646f7fd7cde8ed334",
+        "integrity": "sha256-mcaa06exEtWbIMEXcy6wWgHNMCmffHPkvZfxHOgzP3Y="
+      }
+    ],
+    "data-migration": [
+      {
+        "version": "0.1.0",
+        "commit": "2afe115c275c33e9bc6a26733d95668b4707fb6e",
+        "integrity": "sha256-A0ow8wOqCGdobWUVEj5uVR5/6AQyoSaZCCfL+T+WoZA="
+      }
+    ],
+    "defect-drainer-intake": [
+      {
+        "version": "0.1.0",
+        "commit": "d4a42a78e63fbcf35dafd192cbcca772be39307e",
+        "integrity": "sha256-LqDVfH6i9W557nwZ0U99Atmcn794KcI09HAxYEwjTCE="
+      }
+    ],
+    "defect-drainer-test-plans": [
+      {
+        "version": "0.1.0",
+        "commit": "1a63cc61587052d8deac775437a3249a8474acbb",
+        "integrity": "sha256-4O6qiXy9Do8kcW2/Peb9uTbZ7tasbHUSOFEcOLFv2j0="
+      }
+    ],
+    "defect-drainer-workflow": [
+      {
+        "version": "0.1.0",
+        "commit": "c67a91463c8e9350c4cc7126df67226f3811cbfe",
+        "integrity": "sha256-HQz97BYdMRmc6IvrFgXDMeBboYo5BPPxEYUOiQQ+SOM="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "3dda5cda03e1d08eb5a69beec00a8ab0f84f8d95",
+        "integrity": "sha256-LWwf6KEDMUSJGDALQ1gbR1ibizZ/eLAGoSEWY67BleE="
+      }
+    ],
+    "deployment-strategy": [
+      {
+        "version": "0.1.0",
+        "commit": "2afe115c275c33e9bc6a26733d95668b4707fb6e",
+        "integrity": "sha256-0k5QYC+0OiR971+2BhVt6ADDZx0WU9ugNvrN/IfhZ2I="
+      }
+    ],
+    "design-sync-flutter": [
+      {
+        "version": "0.1.0",
+        "commit": "33117d9bc6d3997aa9970ee963daa091109fbc3f",
+        "integrity": "sha256-Qq+VG6SOqbXtRkYR2tH1iBvMOAQ4eKukq15LAe3/g0s="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "201076c0f5e4e72afb2c292deb901f56a69f95d3",
+        "integrity": "sha256-072Jdt8SowqKKMjCrbviuV4WGzJVcgxHm8krIAxLAZ4="
+      },
+      {
+        "version": "0.2.2",
+        "commit": "910d189b00509bd0b46f13cf143d3c4b33c914b4",
+        "integrity": "sha256-1dMNidFHobPSSb/vtt3acxbd3BcxAjrsXxxK0UKd/UQ="
+      }
+    ],
+    "design-sync-svelte": [
+      {
+        "version": "0.1.0",
+        "commit": "33117d9bc6d3997aa9970ee963daa091109fbc3f",
+        "integrity": "sha256-4qxiWvLAao4xPuY/gRjGsetpzb4s8NMkmV61ZVrGsSE="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "201076c0f5e4e72afb2c292deb901f56a69f95d3",
+        "integrity": "sha256-OHc2pCilkMv17qMkOzx3nXHerqW/v1PV6EPiguu3ldg="
+      },
+      {
+        "version": "0.4.1",
+        "commit": "910d189b00509bd0b46f13cf143d3c4b33c914b4",
+        "integrity": "sha256-Dxm/gMHEB15jipD6QdQcF2ViOSeyIRRONwdZAcHKfew="
+      },
+      {
+        "version": "0.4.2",
+        "commit": "ed2239f2e13abb7c324b36a2bfcd66b51741a8d4",
+        "integrity": "sha256-WTo91kCf/YxZgVCTS+uX+5WTuC/sgcSTRUJaYgFfE2w="
+      }
+    ],
+    "external-worker-delegation": [
+      {
+        "version": "0.5.0",
+        "commit": "c5105ea743c4d130529d54eca9356b58dd3152f1",
+        "integrity": "sha256-YuudXtm7GlK6x0+HdGtM70xEqdw4eL5P/+MNM5bXSy8="
+      },
+      {
+        "version": "0.7.1",
+        "commit": "5a3b9d25f102512c8ef85f2cee55d03caf48b2cf",
+        "integrity": "sha256-EvFagh0O8blWz/QlKoMGaVNecoGKcmFAFVM4YAfU+Ik="
+      },
+      {
+        "version": "0.7.2",
+        "commit": "910d189b00509bd0b46f13cf143d3c4b33c914b4",
+        "integrity": "sha256-h4XV9P4Q7GvcYqwM0qGQRBLP63DJhhAgEuzY5eBElJs="
+      },
+      {
+        "version": "0.7.3",
+        "commit": "ddeb6d5accd08b7786f2f241871c48a5ff965e33",
+        "integrity": "sha256-YUxfB9d3eglSbLjXtet2aukpq2SVvbqiMoSKfEfb4/c="
+      },
+      {
+        "version": "0.8.1",
+        "commit": "761458356930715edcb8e656b92b7289f2f218e5",
+        "integrity": "sha256-haciPYHVokMPqlent+frUdsFqhignRME/w64l0TUzZE="
+      },
+      {
+        "version": "0.8.2",
+        "commit": "55f6c2d63bde4e6bae9beac1e1acc0d6c2f8cb0e",
+        "integrity": "sha256-0wSb+FxOw2DP1QEgfzwI05Lawc+q64n3OR2vEmcCjjA="
+      },
+      {
+        "version": "0.8.3",
+        "commit": "63c4b16b57f4fd8d485e3c20a07398cb43bbc7c5",
+        "integrity": "sha256-eSCoO9fmJ/Ynwa8D0P1GL+SWzMQCGo7QBAXv7T56rEc="
+      },
+      {
+        "version": "0.8.4",
+        "commit": "b4a71db79544b22040f272edc6912618e225baa9",
+        "integrity": "sha256-0RbejzlLzdKpt9uVfev7M3JRjippsup/nLY3Q+Feqsc="
+      },
+      {
+        "version": "0.8.7",
+        "commit": "4f26a7d1f91107e575ba9af3382bda631482ebb5",
+        "integrity": "sha256-igQOaJ3M+l5IrlsF0Ihy5senhRsG7YoN+3D6HV/HqV0="
+      }
+    ],
+    "frontend-engineering": [
+      {
+        "version": "0.1.0",
+        "commit": "8cbf968a624d71628dca37fcf0b0f25ec5759689",
+        "integrity": "sha256-rbOEDp8wUACQMwcT8Z/G9XQNb36SM1Y7d1EhhCFld/E="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "70875e2243cd6dd0010636ec6f987e0a736bcc8c",
+        "integrity": "sha256-tSZI5KP+PQS22mIQ60szrUUe4obvtJBPb5Ii5zUU184="
+      },
+      {
+        "version": "0.3.0",
+        "commit": "6e66f921745aeb991869b011c414dd9f30f51594",
+        "integrity": "sha256-cwW8++kmMEsBa0YLSqb95tM1IYWh/DxXK7UG9WssI5Q="
+      },
+      {
+        "version": "0.3.1",
+        "commit": "6f09278471eab2476c28f9655f4141a475000eef",
+        "integrity": "sha256-R9UAVoL1cf3CW4IsLCe+Wz8psedEwsYlp+5u/HSEsLw="
+      },
+      {
+        "version": "0.3.2",
+        "commit": "083aef0a4ada3444383989d646f7fd7cde8ed334",
+        "integrity": "sha256-n3yx4LscM6/Pi67+o7JFZbQWtyFVNZiVY67Bic4rG6M="
+      }
+    ],
+    "fvm-flutter": [
+      {
+        "version": "0.1.0",
+        "commit": "65cc887bdeb9476cce8384dbffe63e931c6f0b99",
+        "integrity": "sha256-WG2xPP8akHTV+Vn07ILMOnfVt7oK3SRvVKwn/XmVqz0="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "d4a42a78e63fbcf35dafd192cbcca772be39307e",
+        "integrity": "sha256-spmPJoh01x9Mv0bbGOYwQ4vU+KyvoyMfg/zvRIUaq0Q="
+      },
+      {
+        "version": "0.2.2",
+        "commit": "8344d493a193ac027d71a0d8639abd1f72d5f845",
+        "integrity": "sha256-PB8PSA29VCp5DiSIDwtW0u3uFLNIq3JivKh6HCXQj8s="
+      }
+    ],
+    "grok-build-harness": [
+      {
+        "version": "0.2.0",
+        "commit": "ade1411fc1b2289275c6a53d161dd883b49735e4",
+        "integrity": "sha256-d/l6Eo8PIvYaVw+nlB3KjNBh4s8XF+GmCRIB3CaHN54="
+      },
+      {
+        "version": "0.3.2",
+        "commit": "ddeb6d5accd08b7786f2f241871c48a5ff965e33",
+        "integrity": "sha256-TOdU0sKT742taWsMWZDcJeJeL2zlQzCk4Qa2xlmkX4w="
+      },
+      {
+        "version": "0.3.3",
+        "commit": "761458356930715edcb8e656b92b7289f2f218e5",
+        "integrity": "sha256-gZLOf6T0Aa1V2+bNlrQSAfeJe+iF6EctSl+liIWofOA="
+      },
+      {
+        "version": "0.4.0",
+        "commit": "2b1d37d97c0978200e166ae98bda2001a04a6282",
+        "integrity": "sha256-WTAOAUU1zTLvcBEGc/Y4rC3e0ZPuIIZdE2+xEHp1rSg="
+      },
+      {
+        "version": "0.5.0",
+        "commit": "2b8e0aa58e922072459995fd254da1686e4c2bba",
+        "integrity": "sha256-O6dShAs5oOl8OupegD+iZhM6NDw6lBF2SOzjh3dxFwQ="
+      },
+      {
+        "version": "0.5.1",
+        "commit": "fcde061035fcc4feaa88c9736bf1e2ff99700eae",
+        "integrity": "sha256-Y+MiuKuLTUJQAWJD/oDJ040jlZednMNVanx8V76HfAA="
+      },
+      {
+        "version": "0.5.2",
+        "commit": "55f6c2d63bde4e6bae9beac1e1acc0d6c2f8cb0e",
+        "integrity": "sha256-PXn3JuAcT7vEOHSCpg6kXALkJfomhXsD53gxGfVKTwM="
+      },
+      {
+        "version": "0.5.3",
+        "commit": "df5295f0d0e15410ebc863f12555ba9bd19c0091",
+        "integrity": "sha256-4oEz0RJ7AfHaZc7QOjkM33AZTq3Ixkbb7qt1XEUpmkA="
+      },
+      {
+        "version": "0.5.4",
+        "commit": "63c4b16b57f4fd8d485e3c20a07398cb43bbc7c5",
+        "integrity": "sha256-UxNGdMEFvZkLcBobepiyIUWO5LFyIo0yO1y7cfyOd5I="
+      },
+      {
+        "version": "0.5.5",
+        "commit": "bb1cd56cd1b05ee69090eb4e7837606b46822950",
+        "integrity": "sha256-Qx84BnR4XhAdt96uFFMQ5GbOQ17tSyslIfwz/oQ1PVE="
+      },
+      {
+        "version": "0.5.6",
+        "commit": "8db488f05aed43d38a6644388d73bbb11aa6f3c4",
+        "integrity": "sha256-IbYmlQ1wvEhk1lXFGS8P4lPDwZgNAsnmvOjjYzfv6kw="
+      },
+      {
+        "version": "0.5.7",
+        "commit": "b4a71db79544b22040f272edc6912618e225baa9",
+        "integrity": "sha256-0JpZdXZNAJkaoD3oyVwXLguDw+p0dKoOGP78yLqICac="
+      },
+      {
+        "version": "0.5.11",
+        "commit": "1ec9c84cecc8d45ad57b4a079cdb2a30e9f67651",
+        "integrity": "sha256-SlmPaSL/DuCk1EKz1Qdk3oWxPZpPucQ/5V4ga8Qr0jU="
+      },
+      {
+        "version": "0.5.12",
+        "commit": "7d46387d5e4d8d16c8c2c473dba8968fc5aa8523",
+        "integrity": "sha256-h11RP4Lz6u9/ZVb4b9UItdW6bYoYYfDXGQgwYujNwXk="
+      },
+      {
+        "version": "0.5.13",
+        "commit": "4f26a7d1f91107e575ba9af3382bda631482ebb5",
+        "integrity": "sha256-aYCV/noP3KIAbRNRNpXot5ge3xZvSr+/23J9DkpbIzE="
+      }
+    ],
+    "ica-llm-gateway": [
+      {
+        "version": "0.1.0",
+        "commit": "ef1b2d352db46e0728a0906644d225253b5223d7",
+        "integrity": "sha256-gYTIiGLMYPrsExfy0qvriUN7C4y/ct/NaDGOmpULDCg="
+      }
+    ],
+    "landing-page": [
+      {
+        "version": "0.1.0",
+        "commit": "400ac7a4db51aabf73904433861e337ecc9ea6de",
+        "integrity": "sha256-5c1IjCAPySR/2qrG59oot/NVo1KYVH3e8WScTyCBY0E="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "da87de1d911eae8249c4d3692e7130f0978bb6c4",
+        "integrity": "sha256-s/TSX26v4RDhRXBPMQfYh8zW0myv2KSmwAi/EhH7FbY="
+      },
+      {
+        "version": "0.1.2",
+        "commit": "36e25714d8e73d15452dfad44c3389d5dfb4924c",
+        "integrity": "sha256-Rpg+g+58kSGnuG7AO9COwKiHxCSU29CmUEbn8xdWdZ4="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "3205a0bc2e2559a8f908539d40676ed320601f49",
+        "integrity": "sha256-A63QSRMUZDqPHOKLUc3pE4vIMeMQTPBiaLzba2ViU20="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "4cb2777510ef36f2d213d59c37f04537b9f49a7d",
+        "integrity": "sha256-zIuRz8WnZ4NnZZnRIrnrkVznlXqitX0BHAaq/b5BtU0="
+      },
+      {
+        "version": "0.3.0",
+        "commit": "0f2dc8bc0f546668827257e64e9d996bc9e55dac",
+        "integrity": "sha256-/sfwBSusoxp5EfkEOAySHJLHwWfM0wnmZo8tD+YL7P4="
+      },
+      {
+        "version": "0.4.0",
+        "commit": "8f317826d5f37dbb2f1abcd833ce56998f5bdfba",
+        "integrity": "sha256-SxHN0P2YLaOnI+nwNE5AwNDa8StWxe4mUmKe0Ffb4Nc="
+      },
+      {
+        "version": "0.5.0",
+        "commit": "f2fe6ff02c8f29f04e0d4ba3529c2a7bde2b8f6a",
+        "integrity": "sha256-jQGq8qva1aHMdkcomCHaG0cGFMB0w5hD4wlgZdjEP3w="
+      },
+      {
+        "version": "0.6.0",
+        "commit": "3e32c852a3c7a885681443d89d76bcf6cd0d11cc",
+        "integrity": "sha256-OMF6ciidpdv/aMaeMXAX0lGLeAvOrYQABgCdRRlt4io="
+      }
+    ],
+    "llm-json-portable": [
+      {
+        "version": "0.1.0",
+        "commit": "c4d0a49fbec87a1a1b96c50bd2d591ebb25dc2e5",
+        "integrity": "sha256-wWpl3RUJYocvbH4muZysT0+Flxy0Xbpkl/Bg2pl3ZfI="
+      }
+    ],
+    "local-to-cloud-migration": [
+      {
+        "version": "0.1.0",
+        "commit": "0a8564e067a38f68d7dbd571e51ca8c57ba05138",
+        "integrity": "sha256-NtmxmTJwQj48rBzQbH1M0nQuNnNRTHdUwlKdUKvFhIg="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "7b0addd1c32d917d415be98ca0dc62803116ac46",
+        "integrity": "sha256-mbEkn8zzwicpB98/b83LeNlcZZdtZMitfpO3UvncRAE="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "62a38dec3bc4fc1437b3c59a99414537b6399825",
+        "integrity": "sha256-8WzcwQXoDTD4BPRqI/UUmvhVUErWG0HI8spvFC6w9i4="
+      },
+      {
+        "version": "0.3.0",
+        "commit": "84177f29dd6827db219622d23a2cd704195c1407",
+        "integrity": "sha256-gPF6i3m3U8AscuknUfweTwAVunFGW4VFGiHDjhjS+pI="
+      },
+      {
+        "version": "0.4.0",
+        "commit": "7b344ded1732f64c65d898333ca500080209536b",
+        "integrity": "sha256-AXR2QbgLw8MV07ETC5SK2EOgXXJVSr/3e/sVwNEgXRw="
+      },
+      {
+        "version": "0.5.0",
+        "commit": "cbb7a2d3e201afa3c7fa3e82e2a3773d3536fccb",
+        "integrity": "sha256-AXR2QbgLw8MV07ETC5SK2EOgXXJVSr/3e/sVwNEgXRw="
+      },
+      {
+        "version": "0.5.1",
+        "commit": "ed1461bcd2bdd36b97cf0f2986fa47c5ddbb429d",
+        "integrity": "sha256-q9PldXnPDcbYlSGVOR9zMSP/eQXa0eK+XNyWswFAASY="
+      },
+      {
+        "version": "0.5.2",
+        "commit": "dd6c6f43f5c974791a84721e59c322915e39c0ba",
+        "integrity": "sha256-08NodpH5hvw/w2zJ1MO31odj9toqLGAesEa9bTjbwt4="
+      },
+      {
+        "version": "0.5.3",
+        "commit": "2f9a7c2d1b2846c366779ad44e1663e059058c17",
+        "integrity": "sha256-m2IHaJWqKVqV+/T1Bxg/cnHzWcr0gQVE06VdtmMlR54="
+      },
+      {
+        "version": "0.5.4",
+        "commit": "f38451de0812e8697e8ff61674852455ba27dd38",
+        "integrity": "sha256-xfLGZEiNvStaAUWaa2IEtpgwyqyAVbpzEHkCxjPqJEg="
+      }
+    ],
+    "migration-deprecation": [
+      {
+        "version": "0.1.0",
+        "commit": "6f09278471eab2476c28f9655f4141a475000eef",
+        "integrity": "sha256-Dp9FsMz9+8dqDt+F5ZKOJZ2T3uF9vzxYm7vSvcSfulk="
+      }
+    ],
+    "phone-usability": [
+      {
+        "version": "0.1.0",
+        "commit": "57caa26f3fd30a06d62366f1b996c16549153614",
+        "integrity": "sha256-5WB7ivgXT6wimveKnoZIEII86bqZt1OPnbvN2NVfaBk="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "2b513c138bcd4d20ad71888d6d850302fda52798",
+        "integrity": "sha256-pan2OLvU79u0R4XSfBgEEujYmvVjC+PkPPy4b0yjYA4="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "f83b6dedb13945b76b4f7ee1e93f5185e1043de9",
+        "integrity": "sha256-2Bd4E+GBepddbDwC9BidIkDY6Om3Y01uCsApUhPg7Zw="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "a89380640496270c8c3802a2250f1e70d13e4f14",
+        "integrity": "sha256-8n3nVPha94HVUZtPRPOqujj1wK8mJyVSLGmNQat7WVQ="
+      }
+    ],
+    "product-completeness": [
+      {
+        "version": "0.1.0",
+        "commit": "cee20beb6c011790a9f01b784a965d9f2a7d3457",
+        "integrity": "sha256-afN1sX78WBWuigN7pNSGCnUmaWjDagx2mibiYMwFKW8="
+      }
+    ],
+    "product-family-stack": [
+      {
+        "version": "0.1.0",
+        "commit": "f83b6dedb13945b76b4f7ee1e93f5185e1043de9",
+        "integrity": "sha256-/ARhLEPUiVqb6Istr26ETNR0iTc7sCAAOj0NKOozDZE="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "cee20beb6c011790a9f01b784a965d9f2a7d3457",
+        "integrity": "sha256-yQBDrHlgHFnq5T9gPUkZeHhiqKdZSLrVGnIj1MsY3+c="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "083aef0a4ada3444383989d646f7fd7cde8ed334",
+        "integrity": "sha256-5INJ/u+7wUnTmjb13L2YEl7feS6feLiZenPHGESqNXU="
+      },
+      {
+        "version": "0.2.2",
+        "commit": "08a164a3839c382e39871940dd50e7fb51f52801",
+        "integrity": "sha256-0kl6O9saFicPKh9KKFWA3FBKEPWy9kJx1yPdPm+sjKA="
+      }
+    ],
+    "product-parity": [
+      {
+        "version": "0.6.0",
+        "commit": "65cc887bdeb9476cce8384dbffe63e931c6f0b99",
+        "integrity": "sha256-kHi+Md1wm0iTwgqvW+xEqp/jycerkqpj8R3Gy9PVBRE="
+      },
+      {
+        "version": "0.6.1",
+        "commit": "2dcac38abbb4f4a234f63a4c2e7a1a386da0e4d0",
+        "integrity": "sha256-xGYlQj+qVhYCPhB/+fs8hbODO0mfkf1OoppUmcajP68="
+      },
+      {
+        "version": "0.7.0",
+        "commit": "d4a42a78e63fbcf35dafd192cbcca772be39307e",
+        "integrity": "sha256-wIRjBM7pUyz6XfB/F6mFNrJHUu76P5iwVleUphHpR2U="
+      },
+      {
+        "version": "0.7.1",
+        "commit": "33f99a498949d4cc06679e1501c41e47c8da05de",
+        "integrity": "sha256-3oHvu88lU5BGJmKrI1PDQlx2SNGazlBY/6ix99uYLxs="
+      },
+      {
+        "version": "0.7.2",
+        "commit": "8344d493a193ac027d71a0d8639abd1f72d5f845",
+        "integrity": "sha256-QsXZcw2tJj378WzLy6gbifKtvHgK3sJik6Prc5In19A="
+      },
+      {
+        "version": "0.7.3",
+        "commit": "8e86736d59309805367bdf14bba9c3f79d5d23c7",
+        "integrity": "sha256-+nc7kUZriQWrYrYYe5CiIAtrRMYoNy506f694FvQeJw="
+      },
+      {
+        "version": "0.8.0",
+        "commit": "c471f59573f267fe920a4fb1998b17ce32a67d80",
+        "integrity": "sha256-9I8TIMlNf5xIKMIPBzbECsWKfCame67KLDgtIVS9WiI="
+      },
+      {
+        "version": "0.9.0",
+        "commit": "0860f7657cc9765f5aeac7bd466c691937be778c",
+        "integrity": "sha256-lQd5U4xFM+/whsMTCHHHOfN0HgbwvtTdorIamqWMat4="
+      },
+      {
+        "version": "0.10.0",
+        "commit": "a10ee033744b627f5cbde02b0faee4dd3a46da44",
+        "integrity": "sha256-AuqilZlKZCe0sDjk3dVAo9yWuK1+ZysLAokvO8V+l7g="
+      },
+      {
+        "version": "0.11.0",
+        "commit": "e2cd3fcc225299dca515d24bb5aefd0fcc0506fa",
+        "integrity": "sha256-VoTjoaRAhcwjPdQ78jVpVOBEintVVuttpM2mjD1A3lk="
+      },
+      {
+        "version": "0.12.0",
+        "commit": "bb7acf3087f157be60b0a33f322c14c52bd701ad",
+        "integrity": "sha256-JRuOf45Dd6LPygvDhLRUuf0hr+X5qEC1ZHO8C6Ddh3o="
+      },
+      {
+        "version": "0.12.1",
+        "commit": "122a742bc2a17253ddce6aeba309425a653acf8a",
+        "integrity": "sha256-j1xUCTpOS5VaWjsm/6qzzkXGmTLsHJ53Z70bBdbtXTE="
+      },
+      {
+        "version": "0.12.2",
+        "commit": "f3ad40ed4056546ae3e3be46de65905205541d07",
+        "integrity": "sha256-XyPT1AcOo6tOPYyf8WPNNZdx+dqBIJsdonwpIKY4Txo="
+      },
+      {
+        "version": "0.13.0",
+        "commit": "8ff968d84997d5d922abf97b5b61f2f19ceef361",
+        "integrity": "sha256-Xk8MHqhzBisNMRU6ird1h8eLHqLceZm6ehdwWHRB9rE="
+      },
+      {
+        "version": "0.14.0",
+        "commit": "ebb8010fae757670c7c113141e56641dd57d1ab7",
+        "integrity": "sha256-kvi26G3CsWVHalLZTvHUef6eEoIX5BOTbTRKprhpl4w="
+      },
+      {
+        "version": "0.14.1",
+        "commit": "b6c11a27b00e3426599f853d35cf6e029b17c14e",
+        "integrity": "sha256-3VNoWwIZi/6l+IHCOx2axUd6aEQBXiiNVJhkOOCye3E="
+      }
+    ],
+    "production-readiness": [
+      {
+        "version": "0.1.0",
+        "commit": "6f09278471eab2476c28f9655f4141a475000eef",
+        "integrity": "sha256-RvzyXYtNUwHgqUIVyx9xXD/MoB5XKz//0NiHWetkyPg="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "2afe115c275c33e9bc6a26733d95668b4707fb6e",
+        "integrity": "sha256-jFY9AOwkoflfi9N2tfukrbBUWhDI0cRn+qrS+LJOz14="
+      }
+    ],
+    "quiet-ui-style-guide": [
+      {
+        "version": "0.1.0",
+        "commit": "ed1095b104cf43453afccda0621c63278788d453",
+        "integrity": "sha256-lRs/Tvr7aBYn/ueJS0CHGcVHdw4w29gjt4Yb8XFtmQg="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "a6ff7f665ad213fa8d3067a98ecefee45322a74b",
+        "integrity": "sha256-9xNB3X9LB5MeZ3oyNZDtBaiRdjuhTfLkFG17XpNg/VY="
+      },
+      {
+        "version": "0.1.2",
+        "commit": "f83b6dedb13945b76b4f7ee1e93f5185e1043de9",
+        "integrity": "sha256-NjHgqZLJ+P6Zp8C7gbWpgacoKGH7TfYhFHjYE4OOCR4="
+      },
+      {
+        "version": "0.1.3",
+        "commit": "083aef0a4ada3444383989d646f7fd7cde8ed334",
+        "integrity": "sha256-MUojNA5GB1PwR9SL2IxOvWGZlKSg6FKhhKJrWgEz2KQ="
+      }
+    ],
+    "research-synthesis": [
+      {
+        "version": "0.1.0",
+        "commit": "004673c09215cdfac9e988f0aa7ba1d07135af77",
+        "integrity": "sha256-FdxkGzqBKA0wF7lOqjyC5s+FCvQiG1eAv8W7HBSnzjg="
+      }
+    ],
+    "review-checklist": [
+      {
+        "version": "0.1.0",
+        "commit": "286d091ddc70ade1af0e2cc5255011d9b18ba305",
+        "integrity": "sha256-YSIXV2pBJ4yuNtnRjJkkbPxG1PxEh+5wzZxK94ItOJ8="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "3fe2692c07fa565f5b5dfe18c5408a6312faab0f",
+        "integrity": "sha256-rUQDt3koeDSl0EUdha7jX4tSLPLxxVXnUWPcigDFrCU="
+      },
+      {
+        "version": "0.1.2",
+        "commit": "cee20beb6c011790a9f01b784a965d9f2a7d3457",
+        "integrity": "sha256-vTSnFSR5dk/lzateRe24c7qBmlaerzjeR5NwX5NUO8A="
+      }
+    ],
+    "role-end-user": [
+      {
+        "version": "0.1.0",
+        "commit": "648eb282cb6440fa1b4970146532cea778694ef8",
+        "integrity": "sha256-f6Z1UBaVwPBnwtNg9J/4tViwWkkXQumyXAxmeZg/KYw="
+      }
+    ],
+    "role-main-dev": [
+      {
+        "version": "0.1.0",
+        "commit": "5a96e41f756b49cb792ca10c08e6a89a5f3b1792",
+        "integrity": "sha256-SuHT9HtAQu5cYIi2NEYM4B1ppuFiq95+1p1lnXyWjDA="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "62c83eceaaf2ca346284f2323504037382501f47",
+        "integrity": "sha256-zJOMdfgYcQ0ra4u4XTYn70pOjvO0dqHmaUKefDaWKX0="
+      },
+      {
+        "version": "0.3.0",
+        "commit": "6f618f188859250a3b457d5f66ae71a7e19f1d36",
+        "integrity": "sha256-SoYQSHdsHtpZ332ti/EmvuGUyGR2WP1mUOx57q2XOxc="
+      },
+      {
+        "version": "0.3.1",
+        "commit": "3fb5f8389aec141b4a9ccc5d59bfac66422f8597",
+        "integrity": "sha256-UhRSOtF+jcJ4/zFp0wlTgPl4VxZjBtq4qmVSjP99AUg="
+      },
+      {
+        "version": "0.3.2",
+        "commit": "b4569298ada3206f67c0cb3b6f69bd25cb9328a7",
+        "integrity": "sha256-MVFOLnBIpqkj1NMHqMQPFr9z4xK0+4uNe9Celn4lNOE="
+      }
+    ],
+    "role-product-design": [
+      {
+        "version": "0.1.0",
+        "commit": "6f618f188859250a3b457d5f66ae71a7e19f1d36",
+        "integrity": "sha256-IqBxB9OTvEobDNPq+TrIbilkXT5TS3Hw9++dv3EMCwM="
+      }
+    ],
+    "role-slice-dev": [
+      {
+        "version": "0.1.0",
+        "commit": "62c83eceaaf2ca346284f2323504037382501f47",
+        "integrity": "sha256-WPfAoIN1l8WvA535EQT60BRvfyW9ItFWTVd4lwh6MvI="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "b4569298ada3206f67c0cb3b6f69bd25cb9328a7",
+        "integrity": "sha256-RKREgOQWIro78G97Xi83fEfKjGv/RMKX5taedT6pajw="
+      }
+    ],
+    "security-baseline": [
+      {
+        "version": "0.1.0",
+        "commit": "74cf20c3e6b01b47f473cc393089a3c1ce39e4f6",
+        "integrity": "sha256-6BrEv3S5yb6PakSghKmbONVwHilAxmkNQppRNPTv9tc="
+      }
+    ],
+    "session-roles": [
+      {
+        "version": "0.1.0",
+        "commit": "2f5d9872fd7d5b29a89ffcbf0adb6083131f498f",
+        "integrity": "sha256-/DpRwksZSDBvWL4YrD68za+UDq2FYcnSXUzUiNIRrjI="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "5a96e41f756b49cb792ca10c08e6a89a5f3b1792",
+        "integrity": "sha256-a7klQHbwrphfKj7sTm/ztioSSHyJS+I1ai0vWy4D5+M="
+      },
+      {
+        "version": "0.3.0",
+        "commit": "62c83eceaaf2ca346284f2323504037382501f47",
+        "integrity": "sha256-XfCmKNjcUxYiBqS5sq5/+z4XjediE2oqCpAIgsGXnPY="
+      },
+      {
+        "version": "0.4.0",
+        "commit": "6f618f188859250a3b457d5f66ae71a7e19f1d36",
+        "integrity": "sha256-Y1fAeREEjAyznbl75NDgh9u4ySg8cFI8K+XMpPXWS9M="
+      },
+      {
+        "version": "0.4.1",
+        "commit": "3fb5f8389aec141b4a9ccc5d59bfac66422f8597",
+        "integrity": "sha256-SmN8LgIe4p+h7UkPefONftJR8kP0dxj+LWL/GXa0zr8="
+      },
+      {
+        "version": "0.4.2",
+        "commit": "b4569298ada3206f67c0cb3b6f69bd25cb9328a7",
+        "integrity": "sha256-Ld3m8kqKP3+CJo5/wV4A8zkzFFKKAyMwm6DZD06/i5k="
+      },
+      {
+        "version": "0.4.3",
+        "commit": "7be46709e67cba7ac4c7659fa6ee95e1cba4cc43",
+        "integrity": "sha256-0FIgWRNXfeYMUBfu3wBoWgQwZqi4ayoOv+efFGt3SgA="
+      }
+    ],
+    "skill-explainer": [
+      {
+        "version": "0.1.0",
+        "commit": "84177f29dd6827db219622d23a2cd704195c1407",
+        "integrity": "sha256-IW1ekSEcP0h+tKdBDuL89jQuL6zGAKIjS/EBjEyc7og="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "7b344ded1732f64c65d898333ca500080209536b",
+        "integrity": "sha256-Q7AOSSVaiH7AuVu0oBDBrgv/iQ7s1TQ5WPgrGdPi6OA="
+      }
+    ],
+    "skill-forge-authoring": [
+      {
+        "version": "0.3.1",
+        "commit": "b036b5435ccb4c49cbea6163a00ea6e2c85ca0a6",
+        "integrity": "sha256-dyoDw7FKmX+t4V/JRRMT2/zqILh7ODttHyKQWuHTT4s="
+      },
+      {
+        "version": "0.4.0",
+        "commit": "b1e0dadb0da01248dda5e8d9a4f51d19b16e930b",
+        "integrity": "sha256-gD9K6kh0xEZRuzxokb3t9cQe+PFkwpBguizjhv7eXjE="
+      },
+      {
+        "version": "0.4.1",
+        "commit": "13c47f87c66b5942d93d0a2c534454c29555d4ef",
+        "integrity": "sha256-iq36oZPSH6bYQLPIOLP5RYO5r9gj5stMmdxVpBb3m0I="
+      },
+      {
+        "version": "0.5.0",
+        "commit": "2bb1eb18089651ee7789e7bbd18b67e577af3838",
+        "integrity": "sha256-7z+eM5PbD6GSXebLbiXU1rPBObSHms9++S53YMMn9Ow="
+      },
+      {
+        "version": "0.5.1",
+        "commit": "8b9f33d03b62f2bbc2abf5e4b80901ebe5614a98",
+        "integrity": "sha256-+wFehQ3WP5+uyjYYGo3FFWqBn9jD4JWraPSco91aavk="
+      }
+    ],
+    "skill-forge-import": [
+      {
+        "version": "0.1.0",
+        "commit": "887067805fabd5438efa08c6c817e037013f36f5",
+        "integrity": "sha256-jHaHLPNOlqeuHyDXK+3JsXOqRXBukfBNap6khM0ewE4="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "d1dad903a4d25610b4e5cef2522cc6fc81854ef8",
+        "integrity": "sha256-u/TeDmplCfPFVlbc0jg1lUxw7AfT1GWp6hSzLg1MxKI="
+      },
+      {
+        "version": "0.1.2",
+        "commit": "977f41c7b4166c9a24567917bbb92bd67e6f7521",
+        "integrity": "sha256-2876bgPX+K69LXjroTeDvxRaR3XbKoh1idTj3wA9gsk="
+      },
+      {
+        "version": "0.1.3",
+        "commit": "c19b24a86775d4d9951ad6d216acc3a0784d7b39",
+        "integrity": "sha256-FipUzCzS0HJZemBMtiMO2TDtiEt3antyC+4Cpan/vtY="
+      },
+      {
+        "version": "0.1.4",
+        "commit": "f97be1cb12627842e3fe24743a094fb50b94ee29",
+        "integrity": "sha256-rvl3UATzm1b/QHRY5lm8iNTlKaCG44fUtDLXktAEN7s="
+      },
+      {
+        "version": "0.1.5",
+        "commit": "4dc8f8e96bdd73e7ba15031a0936e015c1772bf0",
+        "integrity": "sha256-ZuRzQ3LiWtvClt2bCSZ0CjNQMoKffTbJ0zwOXlVeIS8="
+      },
+      {
+        "version": "0.1.6",
+        "commit": "a4aedf31679224fd2152d0a5dd8e8367553a4801",
+        "integrity": "sha256-tCXmSZLcP8xk1xXKOGvuiOCLocDYWpISvRddulCCF8Y="
+      },
+      {
+        "version": "0.1.7",
+        "commit": "9aaddb729c8e76e7501c5a0ababe9c6b8639c6ee",
+        "integrity": "sha256-EROZjPjvOoz9fK25NFVme4gycEW7LPVpsUH6cytH9Oc="
+      }
+    ],
+    "skill-forge-project": [
+      {
+        "version": "0.1.2",
+        "commit": "8344d493a193ac027d71a0d8639abd1f72d5f845",
+        "integrity": "sha256-OHhq6s0J3sCZWlUP6O6B9ouYRDrxUQ4gq4RMkgDM4vc="
+      },
+      {
+        "version": "0.3.0",
+        "commit": "c2c142d987c914e8ed24fb051f80df55f02cc309",
+        "integrity": "sha256-VJKkHFcImdJnujxuWVqxIQAVuG14fTS63f+q/Li7HhU="
+      },
+      {
+        "version": "0.4.0",
+        "commit": "6a261dad5ac61097d3aafffd3427579b6cbbdef3",
+        "integrity": "sha256-eA9ImtZhVqTwbH7IuJuuALzzhNRVugU6SByELpySm04="
+      },
+      {
+        "version": "0.5.1",
+        "commit": "b3b22070df9dbfa5b450706a6066517eb7af8eeb",
+        "integrity": "sha256-AKnzlDmHmlshLGWn/zPwK/bCRV86TFVqPi9MOIjyiQs="
+      },
+      {
+        "version": "0.5.2",
+        "commit": "2ac32fba62b692b0868ceb646284e1680d2ecf82",
+        "integrity": "sha256-DgwVjT/dVbqPm13/ytFO2sR6CKeeVw6S1R4T3OhTGaE="
+      },
+      {
+        "version": "0.5.3",
+        "commit": "20b76eebff4c3937e2c868145aa949e48118c801",
+        "integrity": "sha256-P55mABdPBHfm7FvjrZnVST5xXJ3sFSPKp7hy261U0bk="
+      },
+      {
+        "version": "0.5.4",
+        "commit": "28eaa541f2bfbef731688e370f1858a573caac6a",
+        "integrity": "sha256-iIUGipPF6A/e1fnD6cB1MkaudINr5Z/3iXyHoSPk0gU="
+      },
+      {
+        "version": "0.6.0",
+        "commit": "7be46709e67cba7ac4c7659fa6ee95e1cba4cc43",
+        "integrity": "sha256-yXWZgLeCbh7iGgLQV4QkSSo5h1XNXtF0VS8HGeZbh0w="
+      },
+      {
+        "version": "0.6.1",
+        "commit": "e49be0f06ac351a1e1a51bebe053a142d779ca5a",
+        "integrity": "sha256-ZbC1NkbtmDrG+Y4JJQWRAG4ifOHs0K7bYj24hw6OMP8="
+      },
+      {
+        "version": "0.6.2",
+        "commit": "f124af5e7c5576a9df185e6044adfbbc146b2579",
+        "integrity": "sha256-JvsWN9s8gEnrBSuOC2ZLzfm0TXhaDfgHw0Z2atArDjM="
+      },
+      {
+        "version": "0.6.3",
+        "commit": "78fd9b63ee1c55eb0cdb5ee70eb8e2459326afd6",
+        "integrity": "sha256-ugPrDZ2nllSsLeXmMdyOvviWtHLDEZAQRPEQu+UrVyk="
+      }
+    ],
+    "study-notes": [
+      {
+        "version": "0.1.0",
+        "commit": "ccd5f45e6a3445993a0289e46c925b40e4919663",
+        "integrity": "sha256-5vIcpv4kE6A7dfXSTsp5uMY3xza2J20iLaWDSIxELE0="
+      }
+    ],
+    "testing-strategy": [
+      {
+        "version": "0.1.0",
+        "commit": "5febf3df48ab3158bac299550115dddcf4a7ad81",
+        "integrity": "sha256-cMqhrGB86O+WeHqlDurffz43PgJBpTtEA0suDJBeI9Y="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "6e66f921745aeb991869b011c414dd9f30f51594",
+        "integrity": "sha256-KsqNmZ/F+oxg+PFicC4Q/6LMl+1FtbkwoX7JCgJ8h4A="
+      },
+      {
+        "version": "0.1.2",
+        "commit": "b6c11a27b00e3426599f853d35cf6e029b17c14e",
+        "integrity": "sha256-cfmiBOiS13fpeZvPzpCKbsinyNkm86CQTNaN6XI0vwo="
+      },
+      {
+        "version": "0.1.3",
+        "commit": "e49be0f06ac351a1e1a51bebe053a142d779ca5a",
+        "integrity": "sha256-6Y54DGWfZBWdFuJ5WRh4GFaHAsIh0Ll28xK/K+n9UAE="
+      },
+      {
+        "version": "0.1.4",
+        "commit": "083aef0a4ada3444383989d646f7fd7cde8ed334",
+        "integrity": "sha256-ttm+uOQxKSfznAiLdZ9IKUi0CdTuXVheC2fmc3sFvks="
+      }
+    ],
+    "ui-design-tokens": [
+      {
+        "version": "0.1.0",
+        "commit": "da87de1d911eae8249c4d3692e7130f0978bb6c4",
+        "integrity": "sha256-7yCLyFTaf/inpFJMvrl2X5pJD8zZy13hFxZ6DMxXyTs="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "3205a0bc2e2559a8f908539d40676ed320601f49",
+        "integrity": "sha256-FHxaOxJdeTnwUVs+ByzDTclO2wD83TxA5FntfV6utmE="
+      },
+      {
+        "version": "0.1.2",
+        "commit": "083aef0a4ada3444383989d646f7fd7cde8ed334",
+        "integrity": "sha256-mxPKLTl80vZxKp40fl6XjT7yE62z2r2N8Vvs/Crb+q0="
+      }
+    ],
+    "ui-portability-baseline": [
+      {
+        "version": "0.1.0",
+        "commit": "11c5cdb787fd286435a7c4945e71f73d41c14e32",
+        "integrity": "sha256-TE6dGtwTozOUsxaNy3Kt0S+uU7gwOJ5QrUILNwvaQlE="
+      },
+      {
+        "version": "0.2.0",
+        "commit": "400ac7a4db51aabf73904433861e337ecc9ea6de",
+        "integrity": "sha256-dL2aKMurLJySGa4oU8xO+UymCQCfIqlz/5hKTyMKzwc="
+      }
+    ],
+    "umbrella-workspace": [
+      {
+        "version": "0.1.0",
+        "commit": "201076c0f5e4e72afb2c292deb901f56a69f95d3",
+        "integrity": "sha256-tgMx/yjx/iuJyV+Cd92cx0vAB88w1YmJM5tWmcWZws0="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "c5105ea743c4d130529d54eca9356b58dd3152f1",
+        "integrity": "sha256-BFZ8i13QKrzsY/mTS6izVY0I0Dgr8UbADtq8K999HmA="
+      },
+      {
+        "version": "0.3.1",
+        "commit": "11c5cdb787fd286435a7c4945e71f73d41c14e32",
+        "integrity": "sha256-q9uCiL3LJ5xdJOCpwNyPoGIGQ/0UdnfsMwynTZj6H0w="
+      },
+      {
+        "version": "0.4.0",
+        "commit": "09f54b60a7e683ce92bfa5908c396609367d5229",
+        "integrity": "sha256-U+ooySnkIESJZ03lmitZehdWWrMfk1K86uU0E08ffOo="
+      },
+      {
+        "version": "0.5.0",
+        "commit": "8344d493a193ac027d71a0d8639abd1f72d5f845",
+        "integrity": "sha256-e5Tsgj/QGkR0UdkHwvOdINTckS4JcyIdm4JYqDy0yS4="
+      },
+      {
+        "version": "0.6.0",
+        "commit": "910d189b00509bd0b46f13cf143d3c4b33c914b4",
+        "integrity": "sha256-icJubby46MIQgNtJ0OmAeu3j9t6T5wRGbiSw7cHAfRg="
+      },
+      {
+        "version": "0.7.1",
+        "commit": "aa573697dc8d42981ced2ad4790097449bc9250b",
+        "integrity": "sha256-tvqqT0wsFQzEwe5ycJcJxBhzMLebOzGI1lejFbUMrfE="
+      },
+      {
+        "version": "0.7.2",
+        "commit": "b036b5435ccb4c49cbea6163a00ea6e2c85ca0a6",
+        "integrity": "sha256-dhAOAspTZVKENBDN7TpwmOsXb+RdSF/+Gkd/aZRQjWI="
+      },
+      {
+        "version": "0.8.0",
+        "commit": "d535eae89623599fdc235291a0d8a03427af279a",
+        "integrity": "sha256-CXBWXCpPxRI4OQzpgHfYZWVFoCviflTeBUFl8+M4NHM="
+      },
+      {
+        "version": "0.9.0",
+        "commit": "dadeb08ac9ef19df20e4de22d96d000add8fe0bf",
+        "integrity": "sha256-GNVU16krdkQrXIPH5I7Zv+FIGRFMNKWGNyTRJq4JCLQ="
+      },
+      {
+        "version": "0.9.1",
+        "commit": "b3b22070df9dbfa5b450706a6066517eb7af8eeb",
+        "integrity": "sha256-JCeUnrpdbERVlfUXLsZXq5V4P51ufa+Ad1L7podH7QU="
+      },
+      {
+        "version": "0.9.2",
+        "commit": "2ac32fba62b692b0868ceb646284e1680d2ecf82",
+        "integrity": "sha256-1bL7PGjIEaK/mVyd55b7AJIIp+/2EkprbokUhy6Pd90="
+      },
+      {
+        "version": "0.9.3",
+        "commit": "20b76eebff4c3937e2c868145aa949e48118c801",
+        "integrity": "sha256-7W5H6OS/8aJh6rwxXK2UH+iFwbJN7D6r//v75qSfL/8="
+      },
+      {
+        "version": "0.9.4",
+        "commit": "2f5d9872fd7d5b29a89ffcbf0adb6083131f498f",
+        "integrity": "sha256-7VHRoBLIN8N/PqplpfKbjFneQCzU39GcoN6nHwlKUbM="
+      },
+      {
+        "version": "0.10.0",
+        "commit": "28eaa541f2bfbef731688e370f1858a573caac6a",
+        "integrity": "sha256-DZ6PTUo/EoDuINA1DyGBeA5RgtExVwncXLMEPBrFi3A="
+      },
+      {
+        "version": "0.11.0",
+        "commit": "e287d6e82594f3fef79cfbc79d928b2199a261f2",
+        "integrity": "sha256-BFUVnoDfImHRNh1Nj56BDm2MRR6nmCh1iAgFtcCOv3g="
+      },
+      {
+        "version": "0.12.0",
+        "commit": "5a96e41f756b49cb792ca10c08e6a89a5f3b1792",
+        "integrity": "sha256-GFGc2vNhNwdoiWXyI6XIFUgJ4DcnM/iHPmR9NzQ8Gos="
+      },
+      {
+        "version": "0.12.1",
+        "commit": "62c83eceaaf2ca346284f2323504037382501f47",
+        "integrity": "sha256-y615nOYR5Ml6LdWFanSD0dZDCQFrVVfPkTWq2l+2frw="
+      },
+      {
+        "version": "0.13.0",
+        "commit": "b4569298ada3206f67c0cb3b6f69bd25cb9328a7",
+        "integrity": "sha256-J8Q5/2n3G9pYeozpGLRI011/aPDtlsCoJ4uI5xoC+Fc="
+      },
+      {
+        "version": "0.13.1",
+        "commit": "7be46709e67cba7ac4c7659fa6ee95e1cba4cc43",
+        "integrity": "sha256-V1ERAcKG182i8m/Ft2mEwUTNM895REx4IpJxvHo9vME="
+      }
+    ]
+  }
+}

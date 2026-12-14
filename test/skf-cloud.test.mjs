@@ -1962,8 +1962,10 @@ test('the hook names declared skills that are missing or kept at an old version,
   const context = JSON.parse(stdout).hookSpecificOutput.additionalContext;
   assert.match(context, /\nSkills in use: one: beta 0\.1\.0; environment: claude-project-steward 0\.1\.0\n/);
   assert.match(context, /\nDeclared but not installed: .*gone \(/);
-  assert.match(context, /\nDeclared but not installed: .*alpha \(/);
-  assert.match(context, /\nNot updated: beta \(kept at 0\.1\.0: /);
+  // A range no published version fits leads the line as a WARNING (spec #145), not among the other skips.
+  assert.match(context, /^Skill Forge, skills at thread start \(from local files\):\nWARNING: skill alpha not installed: no published version fits \(SKF_REF has 0\.2\.0; one wants \^0\.3\.0; versions available: 0\.2\.0\)\.\n/);
+  assert.match(context, /\nWARNING: skill beta not updated; the copy loaded is 0\.1\.0, outside the range \(/);
+  assert.doesNotMatch(context, /Declared but not installed: .*alpha|Not updated: beta/);
   assert.match(context, /\nIn your first reply, tell the user .* Do not mention installed skills\.$/);
   // Only declared names: nothing about registry skills no repo or environment declares.
   assert.doesNotMatch(context, /podman/);

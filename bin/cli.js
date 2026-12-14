@@ -51,6 +51,9 @@ import {
   resolveHostsFile
 } from '../lib/hosts.js';
 import { composeRuleSections, parseRuleSections } from '../lib/rule-sections.js';
+import {
+  VERSION_INDEX_NAME, buildVersionIndex, changedWithoutBump, checkVersionIndex, historyState, lockReader, resolveOlderSkill, versionIndexPath
+} from '../lib/version-index.js';
 
 const execFileAsync = promisify(execFile);
 const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -421,11 +424,27 @@ async function buildLock(registry) {
   };
 }
 
-async function writeLock({ silent = false } = {}) {
+/**
+ * Writes registry-lock.json and, in a git checkout of the registry, registry-versions.json (spec #145).
+ * `strict` (the lock command) refuses to write either when the history cannot be read; the skill
+ * mutators write the lock and warn, so validate reports the index.
+ */
+async function writeLock({ silent = false, strict = false, base = null } = {}) {
   const registry = await readRegistry();
+  const history = historyState(REPO_ROOT, base);
+  const unreadable = history.kind === 'shallow' || history.kind === 'nobase'
+    ? `version index: cannot read the base branch's history (${history.kind === 'shallow' ? 'shallow clone' : 'no base branch'}); run \`${history.fix}\``
+    : null;
   const lock = await buildLock(registry);
+  const index = history.kind === 'ok' ? buildVersionIndex(REPO_ROOT, registry, history) : null;
   await fs.writeJson(REGISTRY_LOCK_PATH, lock, { spaces: 2 });
-  if (!silent) console.log(chalk.green(`Wrote ${path.relative(process.cwd(), REGISTRY_LOCK_PATH)}`));
+  if (index) await fs.writeJson(versionIndexPath(REPO_ROOT), index, { spaces: 2 });
+  if (!silent) {
+    console.log(chalk.green(`Wrote ${path.relative(process.cwd(), REGISTRY_LOCK_PATH)}`));
+    if (index) console.log(chalk.green(`Wrote ${path.relative(process.cwd(), versionIndexPath(REPO_ROOT))} (base ${history.base})`));
+  }
+  if (unreadable && strict) throw new Error(`${unreadable}. ${path.basename(REGISTRY_LOCK_PATH)} was written; ${VERSION_INDEX_NAME} was not updated`);
+  if (unreadable) console.error(chalk.yellow(`Warning: ${unreadable}; ${VERSION_INDEX_NAME} was not updated.`));
 }
 
 const SKILL_TEXT_EXTENSIONS = new Set(['.md', '.mjs', '.js', '.cjs', '.json', '.sh', '.txt', '.yaml', '.yml']);
@@ -512,7 +531,11 @@ function reportValidationError(errors, message) {
   errors.push(message);
 }
 
-async function validateRegistry() {
+/**
+ * `strictHistory` (the validate command): an unreadable history (shallow clone, no base) is an error. The skill mutators
+ * pass false, so there it is a warning and the explicit validate, or CI, reports it.
+ */
+async function validateRegistry({ strictHistory = false } = {}) {
   const errors = [];
   const warnings = [];
   const registry = await readRegistry();
@@ -688,7 +711,43 @@ async function validateRegistry() {
     if (expected !== null && expected !== actual) reportValidationError(errors, 'registry-lock.json is stale; run `skill-forge lock`');
   }
 
+  await validateVersionIndex(registry, errors, warnings, strictHistory);
+
   return { errors, warnings };
+}
+
+/** The version index and the immutability of published versions (spec #145, section 3). */
+async function validateVersionIndex(registry, errors, warnings, strictHistory) {
+  const history = historyState(REPO_ROOT);
+  // A copy outside git (a fixture, an unpacked tarball) has no history to index: nothing to check.
+  if (history.kind === 'none') return;
+  if (history.kind !== 'ok') {
+    const message = `version index: not checked (${history.kind === 'shallow' ? 'shallow clone' : 'no base branch'}; ${history.fix})`;
+    if (strictHistory) reportValidationError(errors, message);
+    else warnings.push(message);
+    return;
+  }
+  const readLock = lockReader(REPO_ROOT);
+  let lock = null;
+  try {
+    lock = await buildLock(registry);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  if (lock) for (const message of changedWithoutBump(lock, history, readLock)) reportValidationError(errors, message);
+  const file = versionIndexPath(REPO_ROOT);
+  if (!await fs.pathExists(file)) {
+    reportValidationError(errors, `${VERSION_INDEX_NAME} is missing; run \`skill-forge lock\``);
+    return;
+  }
+  let index = null;
+  try {
+    index = await fs.readJson(file);
+  } catch (error) {
+    reportValidationError(errors, `${VERSION_INDEX_NAME} is not JSON: ${error.message}`);
+    return;
+  }
+  for (const message of checkVersionIndex(REPO_ROOT, registry, index, history, readLock)) reportValidationError(errors, message);
 }
 
 async function diffArtifact(artifact, label) {
@@ -1510,6 +1569,21 @@ async function readOverlayManifest(projectRoot) {
   return raw;
 }
 
+/**
+ * A range the registry's current version misses: the highest published version that fits every range, from the version
+ * index (spec #145), or the error sync has always given, now with the versions available.
+ */
+function olderSkillOrThrow(skill, ranges, miss) {
+  const found = resolveOlderSkill(REPO_ROOT, skill, ranges.map(({ range }) => range), satisfiesRange);
+  if (found.skill) return found.skill;
+  throw new Error(`Skill "${skill.name}"@${skill.version} does not satisfy range "${miss.range}" (${miss.origin}), and no published version fits every range (${ranges.map(({ range }) => range).join(', ')}); versions available: ${found.available.join(', ')}. Update the range or the registry.`);
+}
+
+/** Where a resolved registry skill's files are: the inventory, or an older version materialised from history. */
+function skillSourceDir(skill) {
+  return skill.sourceDir ?? assertPathWithinInventorySkills(skill.path);
+}
+
 function resolveOverlay(registry, overlay, resolution) {
   const tracked = new Set([...resolution.resolved.map(({ name }) => name), ...resolution.locals.map(({ name }) => name)]);
   const resolved = [];
@@ -1522,10 +1596,8 @@ function resolveOverlay(registry, overlay, resolution) {
     if (!skill || !skill.installable) {
       throw new Error(`Skill "${name}" is not an installable registry skill. See "${CLI_NAME} list".`);
     }
-    if (!satisfiesRange(skill.version, range)) {
-      throw new Error(`Skill "${name}"@${skill.version} does not satisfy range "${range}" (${PROJECT_OVERLAY_NAME}). Update the range or the registry.`);
-    }
-    resolved.push({ name, skill });
+    const ranges = [{ range, origin: PROJECT_OVERLAY_NAME }];
+    resolved.push({ name, skill: satisfiesRange(skill.version, range) ? skill : olderSkillOrThrow(skill, ranges, ranges[0]) });
   }
   return resolved;
 }
@@ -1793,12 +1865,8 @@ function resolveProjectProfile(registry, manifest) {
     if (!skill || !skill.installable) {
       throw new Error(`Skill "${name}" is not an installable registry skill. See "${CLI_NAME} list".`);
     }
-    for (const { range, origin } of ranges) {
-      if (!satisfiesRange(skill.version, range)) {
-        throw new Error(`Skill "${name}"@${skill.version} does not satisfy range "${range}" (${origin}). Update the range or the registry.`);
-      }
-    }
-    resolved.push({ name, skill, ranges: ranges.map(({ range }) => range) });
+    const miss = ranges.find(({ range }) => !satisfiesRange(skill.version, range));
+    resolved.push({ name, skill: miss ? olderSkillOrThrow(skill, ranges, miss) : skill, ranges: ranges.map(({ range }) => range) });
   }
   return { resolved, locals };
 }
@@ -1885,8 +1953,8 @@ async function buildProjectLock(projectRoot, registry, resolution, source = 'reg
 
   const skills = {};
   for (const { name, skill } of resolution.resolved) {
-    const { integrity } = await hashTree(assertPathWithinInventorySkills(skill.path));
-    skills[name] = { version: skill.version, integrity, source };
+    const { integrity } = await hashTree(skillSourceDir(skill));
+    skills[name] = { version: skill.version, integrity, source, ...(skill.commit ? { commit: skill.commit } : {}) };
   }
   for (const { name, relPath } of resolution.locals) {
     const absPath = path.join(projectRoot, relPath);
@@ -2436,7 +2504,7 @@ async function syncProject(projectRoot, options = {}) {
   // a skill can move between the tracked profile and the overlay.
   const ownedByLock = (name) => storedLock?.skills?.[name]?.source === 'registry' || Boolean(storedOverlayLock?.skills?.[name]);
   const vendor = async ({ name, skill }, lock, label) => {
-    const sourcePath = assertPathWithinInventorySkills(skill.path);
+    const sourcePath = skillSourceDir(skill);
     const destPath = path.join(projectRoot, realDir, name);
     if (await fs.pathExists(destPath)) {
       const { integrity } = await hashTree(destPath);
@@ -4609,7 +4677,7 @@ program
   .description('Validate registry metadata, skill frontmatter, managed artifacts, and lock freshness')
   .action(async () => {
     try {
-      const { errors, warnings } = await validateRegistry();
+      const { errors, warnings } = await validateRegistry({ strictHistory: true });
       for (const warning of warnings) console.log(chalk.yellow(`Warning: ${warning}`));
 
       if (errors.length > 0) {
@@ -4627,10 +4695,11 @@ program
 
 program
   .command('lock')
-  .description('Regenerate registry-lock.json with package-lock-like integrity entries')
-  .action(async () => {
+  .description('Regenerate registry-lock.json, and registry-versions.json from the base branch\'s history')
+  .option('--base <ref>', 'base branch whose first-parent history holds the published versions (default origin/dev, then origin/main)')
+  .action(async (options) => {
     try {
-      await writeLock();
+      await writeLock({ strict: true, base: options.base ?? null });
     } catch (error) {
       console.error(chalk.red('Error writing registry lock:'), error.message);
       process.exitCode = 1;

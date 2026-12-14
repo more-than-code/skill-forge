@@ -360,7 +360,7 @@ thread (no workstation needed), run `skf sync` from a fresh Skill Forge clone at
 repo's checkout on the PR branch:
 
 ```bash
-skf=$(mktemp -d) && git clone -q --depth 1 https://github.com/more-than-code/skill-forge "$skf"
+skf=$(mktemp -d) && git clone -q --filter=blob:none https://github.com/more-than-code/skill-forge "$skf"
 (cd "$skf" && npm ci --omit=dev --silent)
 node "$skf/bin/cli.js" sync          # in the repo: rewrites skill-forge.lock.json (and .gitignore's block)
 node "$skf/bin/cli.js" sync --check  # must print that the profile is in sync
@@ -368,7 +368,8 @@ node "$skf/bin/cli.js" sync --check  # must print that the profile is in sync
 
 Edit `skill-forge.json` first, then sync. Commit `skill-forge.json`, `skill-forge.lock.json` and any
 `.gitignore` change; with `"generated": "ignored"` the copies it writes stay untracked. The lock
-records the clone's commit, so clone `main`, not another branch. Then run
+records the clone's commit, so clone `main`, not another branch. Keep the full history (a blobless clone, never
+`--depth 1`): a range the current version misses installs an older published version from it. Then run
 `node ~/.claude/skill-forge/skf-cloud.mjs install --top-up` to install the new names in this thread.
 
 When a release flow means fixes reach the default branch only at release, say which findings

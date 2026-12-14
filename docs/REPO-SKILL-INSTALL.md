@@ -108,8 +108,10 @@ A new subcommand of the existing single-file installer (Node 18+, built-ins only
      `<repo>/.claude/skills/<name>/`.
 6. **Which version.** The registry commit in `skill-forge.lock.json`
    (`registry.commit`) when the repo has a lock, else the commit the script itself was
-   fetched at (`--ref`, written into the hook). Same rule as `install`: install only if
-   that version satisfies the range, else report a skip.
+   fetched at (`--ref`, written into the hook). Same rule as `install`: that version when it
+   satisfies the range, else the highest published version in that commit's
+   `registry-versions.json` that does (fetched at its own commit, checked against that
+   commit's lock), else report a skip that names the versions available.
 7. **Ownership and writes.** Reuses `planInstall`/`applyInstall` with the target as a
    parameter (the resolver's "target"), so the existing rules hold: verify each file
    against `registry-lock.json`, never write through a symlink, adopt identical bytes,

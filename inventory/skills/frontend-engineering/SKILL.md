@@ -1,10 +1,12 @@
 ---
 name: frontend-engineering
 description: >
-  Review browser-based frontend architecture, component design, state management,
-  accessibility, performance, and styling. Use this as the shared entrypoint for
-  framework-agnostic frontend guidance, then load framework companion files such as
-  `react.md`, `svelte.md`, or `sveltekit.md` when the implementation is stack-specific.
+  Load before building, changing or reviewing browser UI code: a page, route, layout,
+  component, store, form or client-side fetch, even for a small fix. Framework-agnostic
+  architecture, component boundaries, state, accessibility, performance and styling rules,
+  with stack companions to read next: `svelte.md`, `sveltekit.md` or `react.md`. Not for
+  visual values (ui-design-tokens), visual style (quiet-ui-style-guide) or landing pages
+  (landing-page).
 ---
 
 # Frontend Engineering

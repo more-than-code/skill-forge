@@ -147,16 +147,16 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.25.1",
+      "version": "0.25.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-Db91smUVJUcpF4i8YoZZW4avOL1Fqw7xY/MkrTM8ZlY=",
+      "integrity": "sha256-yXgqgiuU9jjcS1t0ljtVQZwiWRpRkJRYbChJ7835R5A=",
       "files": {
         "bootstrap.md": "sha256-VpX0aQSmdxxOb6kNdk2347CGv9ewv6qKu+jqoaPMRy8=",
         "diagnose.md": "sha256-3+lQKy9tlImEiByYsw1upEaseBnGhB7kZ1MQ6vvqDxA=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
-        "SKILL.md": "sha256-H7hOepMgd5s4X7u+4LrZTpK6rp+22HMa0P4Kwi2v6D8="
+        "SKILL.md": "sha256-8Y/TvR5yyv8N9nq9RntyV6X4BzodNHW6cfDZZI3ZvxU="
       }
     },
     "inventory/skills/code-quality": {
@@ -904,14 +904,14 @@
     },
     "inventory/skills/skill-forge-import": {
       "name": "skill-forge-import",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-EROZjPjvOoz9fK25NFVme4gycEW7LPVpsUH6cytH9Oc=",
+      "integrity": "sha256-R04DnTjIXUKlfvUDKItGY82KLCSozzRFYWKX9Yo5yDM=",
       "files": {
         "scripts/upstream-check.mjs": "sha256-hr9pSsneqkfUyK39IYIJVBLEaLm/iEXSnzKYLyomJ8c=",
-        "SKILL.md": "sha256-QyHaFRpo04yd8XuW2M98ihctETz1iISDKqOXpxXgFAM="
+        "SKILL.md": "sha256-05K6owqq3lPeBzTePZIMlSwixa/nnn4bzyDg0NPO9v0="
       }
     },
     "inventory/skills/skill-forge-project": {

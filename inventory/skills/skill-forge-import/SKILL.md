@@ -193,6 +193,25 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
    outside the catalog, even from a `trustedSources` repository, is imported first (steps 1 to
    4, the owner's call); offer that and stop. If `~/.claude/skills/<name>` already exists,
    stop: it is installed or declared, so load it.
+
+   **No exact match:** the name may be a near miss (`remote-to-cloud` for
+   `local-to-cloud-migration`). Search the catalog's names and descriptions for the name's words
+   and the task's words: `skf skill list --json` in a skill-forge checkout, or anywhere:
+
+   ```bash
+   tmp=$(mktemp -d) && git clone -q --depth 1 --filter=blob:none --sparse \
+       https://github.com/more-than-code/skill-forge "$tmp" \
+     && git -C "$tmp" sparse-checkout set --no-cone '/inventory/skills/*/SKILL.md' \
+     && for f in "$tmp"/inventory/skills/*/SKILL.md; do
+          sed -n '2,/^---$/p' "$f" | tr '\n' ' ' | grep -qiE 'remote|cloud' \
+            && basename "$(dirname "$f")"; done
+   rm -rf "$tmp"
+   ```
+
+   (replace `remote|cloud` with the words). Read the descriptions of the hits. When exactly one
+   clearly does the task, install it and name the swap in the report (step 4: "asked for
+   `<name>`, installed `<match>`: <why>"). When several fit, or none clearly does, list them and
+   ask the owner once; with none at all, offer the import as above.
 2. **Install** (for a skill whose PR has not merged, its branch in place of `main`; `--branch` takes a branch or tag, not a commit):
 
    ```bash
@@ -222,7 +241,7 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
    read `~/.claude/skills/<name>/SKILL.md` and follow it; the work is the same, only the
    thread's skill-use record misses it.
 4. **Report it** in one line: the skill, its version or commit, "session install, not
-   declared". If it proves useful beyond this task, offer a declared install (step 6).
+   declared", and the name asked for if step 1 took a near match. If it proves useful beyond this task, offer a declared install (step 6).
 5. **Remove it** only when the owner asks, or before the same thread moves on to work the skill
    should not steer: `rm -rf ~/.claude/skills/<name>` (the thread drops it after a moment, like
    an install). Otherwise leave it: the container goes when the thread does.

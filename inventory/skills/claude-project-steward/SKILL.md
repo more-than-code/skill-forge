@@ -435,7 +435,9 @@ mechanically and never matches tasks. It proposes and installs nothing on its ow
    - Nothing fits: say so in one line and stop.
 5. **On the owner's yes** to a suggestion: for this task only (a one-off, such as competitor
    research), do a session install: this thread only, not declared (skill-forge-import section
-   9, SKF catalog skills only: a need outside the registry is imported first; in a local
+   9, SKF catalog skills only: a need outside the registry is imported first; where
+   skill-forge-import is not installed, read it at
+   https://raw.githubusercontent.com/more-than-code/skill-forge/main/inventory/skills/skill-forge-import/SKILL.md; in a local
    session, read its `SKILL.md` at doctor's URL and follow it). To keep it for the repo, make it
    a declared install by PR exactly as the
    gap report does (diagnose.md item 4, "Then ask the owner"), and `install --top-up` after the

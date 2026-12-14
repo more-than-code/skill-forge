@@ -3711,10 +3711,30 @@ const CMD_START = String.raw`(?:^|[\s;&|(\x60])`;
 const GIT_CHANGE = new RegExp(String.raw`${CMD_START}git(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(commit|push|merge|tag)\b([^;&|\n]*)`, 'g');
 const GH_PR = new RegExp(String.raw`${CMD_START}gh\s+pr\s+(create|merge)\b`);
 const GH_API = new RegExp(String.raw`${CMD_START}gh\s+api\b([^;&|\n]*)`, 'g');
+const GH_REPO = new RegExp(String.raw`${CMD_START}gh\s+repo\s+(rename|delete|archive|unarchive|edit|transfer)\b`);
+const HEREDOC = /(?<!<)<<-?\s*(['"]?)([\w.-]+)\1/;
 
-/** What a shell command changes that the gate covers ("git push", "PR create"), or null. */
+/**
+ * The command without the text it feeds through heredocs (a report or a commit message is not a command), unless that
+ * text goes to a shell, where it runs.
+ */
+function withoutHeredocs(command) {
+  const lines = command.split('\n');
+  const kept = [];
+  for (let i = 0; i < lines.length; i++) {
+    kept.push(lines[i]);
+    const doc = HEREDOC.exec(lines[i]);
+    if (!doc || /(?:^|[\s;&|(])(?:ba|z|da)?sh\b[^<]*<</.test(lines[i])) continue;
+    const tabs = doc[0].startsWith('<<-');
+    while (i + 1 < lines.length && (tabs ? lines[i + 1].replace(/^\t+/, '') : lines[i + 1]) !== doc[2]) i++;
+  }
+  return kept.join('\n');
+}
+
+/** What a shell command changes that the gate covers ("git push", "PR create", "repo admin"), or null. */
 function shellChange(command) {
   if (typeof command !== 'string') return null;
+  command = withoutHeredocs(command);
   for (const match of command.matchAll(GIT_CHANGE)) {
     const [, verb, rest] = match;
     // `git tag` alone, or with -l/--list, only lists.
@@ -3727,7 +3747,12 @@ function shellChange(command) {
     if (/\/pulls\/\d+\/(?:merge|ccr\/auto_merge)\b/.test(rest)) return 'PR merge';
     const writes = /(?:^|\s)(?:-X|--method)[\s=]*(?:POST)\b|(?:^|\s)(?:-f|-F|--field|--raw-field|--input)\b/.test(rest);
     if (writes && /\/pulls\/?(?=$|[\s'"?])/.test(rest)) return 'PR create';
+    // The repository itself: rename, default branch, visibility or archive (PATCH), delete, transfer.
+    const method = /(?:^|\s)(?:-X|--method)[\s=]*['"]?([A-Za-z]+)/.exec(rest)?.[1]?.toUpperCase();
+    const repo = /(?:^|[\s'"])\/?repos\/[\w.-]+\/[\w.-]+(\/transfer)?\/?(?=$|[\s'"?])/.exec(rest);
+    if (repo && (repo[1] ? method === 'POST' || writes : method === 'PATCH' || method === 'DELETE')) return 'repo admin';
   }
+  if (GH_REPO.test(command)) return 'repo admin';
   return null;
 }
 

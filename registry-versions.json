@@ -275,6 +275,11 @@
         "version": "0.1.0",
         "commit": "5febf3df48ab3158bac299550115dddcf4a7ad81",
         "integrity": "sha256-uHlkJEcQMvuqmfpMH6lX5bXsGHTzb1Z1fq7RGZyBVGY="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "74cf20c3e6b01b47f473cc393089a3c1ce39e4f6",
+        "integrity": "sha256-URPCJOroQR0mJlQPoOkRpTe0xtF/qps48iLkoTwKAEo="
       }
     ],
     "coding-discipline": [
@@ -302,6 +307,11 @@
         "version": "0.3.2",
         "commit": "2f202ddd57dc8ff6b5d03fc98aef21ac12ec5c14",
         "integrity": "sha256-gdKQGZZBFpIpUKb2PEOI1k7N/AK25K3XCZjOUzRdD7Q="
+      },
+      {
+        "version": "0.3.3",
+        "commit": "74cf20c3e6b01b47f473cc393089a3c1ce39e4f6",
+        "integrity": "sha256-Bxz9mIokn4iY/Qur5VlKmimAqmFVf4CV/+6n69gxkQw="
       }
     ],
     "contract-change": [
@@ -915,6 +925,13 @@
         "version": "0.2.0",
         "commit": "b4569298ada3206f67c0cb3b6f69bd25cb9328a7",
         "integrity": "sha256-RKREgOQWIro78G97Xi83fEfKjGv/RMKX5taedT6pajw="
+      }
+    ],
+    "security-baseline": [
+      {
+        "version": "0.1.0",
+        "commit": "74cf20c3e6b01b47f473cc393089a3c1ce39e4f6",
+        "integrity": "sha256-6BrEv3S5yb6PakSghKmbONVwHilAxmkNQppRNPTv9tc="
       }
     ],
     "session-roles": [

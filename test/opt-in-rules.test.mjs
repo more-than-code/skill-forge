@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Opt-in rules: `instructions.rules` in skill-forge.json switches a registry rule on, and sync
-// writes it into AGENTS.md as its own marked block (docs/OPT-IN-RULES.md).
+// writes it into AGENTS.md as its own marked block (docs/RULES.md).
 
 const run = promisify(execFile);
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');

@@ -67,6 +67,7 @@ A lapsed claim gets "call get_claim_status, and claim it again if it lapsed" ins
 | Setup script | `export SKF_WORK_GATE=warn` (or `block`, `off`) | the mode, recorded in `state.json` `work.gate` |
 | Setup script | `export SKF_DD_PROJECT=prj_...` | the Project's DD project, recorded in `state.json` `work.ddProject`; without it the gate is off |
 | Thread environment | `SKF_WORK_GATE`, `SKF_DD_PROJECT` | override the recorded values; `SKF_WORK_GATE=off` turns it off there |
+| SKF Cloud Project or a repo's `skill-forge.json` | rule `work-items-first` off ([RULES.md](RULES.md)) | the gate is quiet: the rule it enforces does not apply, so the hooks are removed and `work --status` says `quiet (rule work-items-first is off)` (JSON `ruleOff`) |
 
 Rollback: `SKF_WORK_GATE=off` in the environment, or the release default. The thread-start refresh removes the hooks.
 

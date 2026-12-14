@@ -24,11 +24,16 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
 - **The read:** `GET <SKF_CLOUD_URL>/ingest/v1/project-skills` with the ingest token, through
   `HTTPS_PROXY` / `NO_PROXY` like the usage push, with `If-None-Match` from the cached list, and a
   3 s limit. In a refresh it shares the refresh's 10 s deadline.
-  Answer: `{ "v": 1, "project": { "id", "name" } | null, "skills": [{ "name" }], "rules": [{ "name" }] }`.
+  Answer: `{ "v": 1, "project": { "id", "name" } | null, "skills": [{ "name" }], "rules": [{ "name" }],
+  "rule_states": [{ "name", "state" }], "rules_chosen": false }`.
   Each name must be a safe skill name; at most 50 are read; anything else in the body is ignored.
   `rules` (platform issue #50) are the Project rules, opt-in rules the Project's list switches on:
-  at most 20, written as rule files ([OPT-IN-RULES.md](OPT-IN-RULES.md), "Project rules"); an
-  answer without the field means none.
+  at most 20, written as rule files ([RULES.md](RULES.md), "Project rules"); an
+  answer without the field means none. `rule_states` and `rules_chosen` (platform issue #61) are
+  every rule the Project sets, core rules included, on or off (at most 50), and the mark that its
+  owner chose its rules; the Project's setting wins over the cloned repos'. An answer without
+  `rule_states` reads `rules` as on. The cache in `state.json` `project` keeps both, and an older
+  cache without them never sends its ETag.
 - **Install:** each name joins the plan as source `project` and is installed from the registry at
   the script's ref. A name `SKF_SKILLS` (or a default) gives stays the environment's; a name a
   cloned repository declares is installed as that repository's, with its range. A name the registry

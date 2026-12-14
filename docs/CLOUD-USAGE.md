@@ -41,7 +41,9 @@ only whether it is present and well formed. It can only add records to its own e
   `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `project` from the SKF Cloud Project record
   ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)), `repo`
   with `declared_by` as the clone's GitHub `owner/name`), and state (`current`, `edited` when its files differ from what
-  was installed, `missing`). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
+  was installed, `missing`), plus `rules` when rule states are recorded: each rule's name, version, kind, state (`on`,
+`off`, `new`), source (`variant`, `project` or the repos' names, at most 300 characters) and its registry text
+([RULES.md](RULES.md)). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
   left (one request, 5 s cap), else it runs detached (`usage --report-installs refresh`). A failure is logged and never
   fails the install.
 - **Failures reach the thread** (spec issue #107): when the thread-start report fails, or only one of the two variables

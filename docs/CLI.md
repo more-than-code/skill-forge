@@ -266,46 +266,60 @@ from `full` or from nothing; `use none` removes the blocks but keeps the shim
 (it also links `.claude/skills`), and, as with `full`, deletes a `CLAUDE.md`
 left holding only its import.
 
-### Opt-in rules (off unless a repo switches one on)
+### Rules (switched per repo)
 
-An opt-in rule is a few lines of instructions that no variant and no global
-install includes: a repository switches it on in its own manifest. The
-registry's `optInRules` list what exists (today `mcp-first`); see
-[OPT-IN-RULES.md](OPT-IN-RULES.md) for the format and the cloud path.
+A rule is a named piece of instructions a repo has on or off: a **core rule**
+is a marked section of the `cloud` variant (tiers, gates, review, git,
+security and the rest), and an **opt-in rule** (today `mcp-first`) has its own
+file and its own block. The registry's `rules` list every rule with a line on
+the projects it fits and one on when to leave it off; see
+[RULES.md](RULES.md) for the model and the cloud path.
 
 ```bash
-node bin/cli.js project rules                 # read-only: the variant in use, every rule, on or off
+node bin/cli.js project rules                  # read-only: the variant, every rule, on / off / new, fits and skip
 node bin/cli.js project rules --json
-node bin/cli.js project rules on mcp-first    # switch it on here and sync
-node bin/cli.js project rules off mcp-first   # switch it off and sync
+node bin/cli.js project rules off gates        # set it off here and sync
+node bin/cli.js project rules on mcp-first     # set it on here and sync
+node bin/cli.js project rules unset gates      # remove the setting and sync
+node bin/cli.js project rules chosen on        # the rules set on here are exactly the rules on
+node bin/cli.js project rules chosen off       # back to "not chosen": core rules on, opt-in rules off unless set
 ```
 
-`on` records `"instructions": {"rules": {"mcp-first": true}}` in
-`skill-forge.json` (a variant and role are kept) and runs `sync`; `off` removes
-that entry. A failed sync restores the manifest. `false` means off too, for a
-repo that wants to record that it declines a rule. A rule has no version range:
-it is written at the version of the registry `sync` reads. It works with any
-variant and with none. With a rule on, `sync`:
+`on` and `off` record `"instructions": {"rules": {"<name>": true|false}}` in
+`skill-forge.json` (a variant and role are kept); `unset` removes the entry;
+`chosen on` adds `"rulesChosen": true` and `chosen off` removes it. Each runs
+`sync`, and a failed sync restores the manifest. Until the rules are chosen, a
+core rule with no setting is on and an opt-in rule off; once chosen, a rule
+with no setting is **new** and off. Turning off a rule that rules still on
+lean on (`needs`) prints a warning and goes on. A core rule setting changes
+nothing in a repo whose variant does not mark it, and `on`/`off` say so.
 
-- writes its text into `AGENTS.md` between
+`sync` then:
+
+- writes the variant block with only the core rules that are on and no marker
+  lines. A section heading goes when every rule under it is off, and the block
+  goes when no rule is on. With no setting anywhere, the block is the variant's
+  text as before.
+- writes each opt-in rule that is on into `AGENTS.md` between
   `<!-- >>> skill-forge rule mcp-first@0.1.0 >>> -->` and
   `<!-- <<< skill-forge rule mcp-first <<< -->`, one block per rule, appended at
   the end of the file when it is new (so a variant chosen after a rule lands
   below it; either order syncs and round-trips), with the same safeguards (text outside the markers is never
   changed, symlinks refused, line endings kept, malformed markers refused).
-  `off` removes the block and its blank line, so the file comes back byte for
-  byte, and an `AGENTS.md` left empty is deleted. Claude Code reads the block
-  when the repo's `CLAUDE.md` imports `AGENTS.md` (`@AGENTS.md`; the
+  Turning it off removes the block and its blank line, so the file comes back
+  byte for byte, and an `AGENTS.md` left empty is deleted. Claude Code reads
+  the block when the repo's `CLAUDE.md` imports `AGENTS.md` (`@AGENTS.md`; the
   `claude-code` shim checks it); a rule-only repo without that import reaches
   only tools that read `AGENTS.md`.
-- records `instructions.rules: {"<name>": {version, sha256}}` in
-  `skill-forge.lock.json`.
+- records in `skill-forge.lock.json` the blocks as written, `instructions.rules`
+  (`{version, sha256}` for an opt-in rule that is on, `{version, state}` for a
+  core rule this repo sets) and `instructions.rulesChosen`.
 
-`sync` refuses a rule name the registry does not have, a switch that is not
-`true` or `false`, and rules in the `$HOME` profile, before writing anything.
-`sync --check` and `project doctor` report a rule block that is missing, stale,
-edited or no longer switched on, as for the variant's block. `project status`
-shows the variant and the rules that are on beside the skills.
+`sync` refuses a rule name the registry does not have, a switch or
+`rulesChosen` that is not `true` or `false`, and opt-in rules in the `$HOME`
+profile, before writing anything. `sync --check` and `project doctor` report a
+block that is missing, stale, edited or does not match the settings. `project
+status` shows the variant and the opt-in rules that are on beside the skills.
 
 One read-only gate for a session root, composing the other checks:
 
@@ -606,9 +620,10 @@ The same sources also ship per project: `instructionVariants` in `registry.json`
 name a `core` (for `AGENTS.md`), an optional `claude` block (for `CLAUDE.md`)
 and `vars`, and `skf project instructions use <variant>` delivers them through
 `sync` (see "Managed instructions" above). Each variant is locked as
-`instructions:<name>` by the hashes of the blocks it renders. Opt-in rules
-(`optInRules`, text under `inventory/agents/opt-in/`) ship only to repos that
-switch them on (see "Opt-in rules" above) and are locked as `rule:<name>`.
+`instructions:<name>` by the hashes of the blocks it renders, rule markers
+included. Every rule (`rules`; see "Rules" above) is locked as `rule:<name>`:
+a core rule by its marked text in each variant, an opt-in rule (text under
+`inventory/agents/opt-in/`) by its file.
 
 Run a read-only drift check before installing:
 

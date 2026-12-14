@@ -1449,7 +1449,7 @@
     },
     {
       "name": "cloud",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "description": "Compact workflow rules (tiers, gates, independent review, git, security, docs-with-code) for repos worked by cloud sessions and Claude Project threads; no local-only facilities. Needs the claude-code shim.",
       "core": "inventory/agents/variants/cloud/core.md",
       "claude": "inventory/agents/variants/cloud/CLAUDE.md",
@@ -1462,6 +1462,230 @@
       "name": "mcp-first",
       "version": "0.1.0",
       "description": "Operate products only through their MCP tools, CLI or API; when a tool is missing, file the gap instead of using a browser.",
+      "file": "inventory/agents/opt-in/mcp-first.md"
+    }
+  ],
+  "rules": [
+    {
+      "name": "priorities",
+      "version": "0.1.0",
+      "description": "The order of priorities (security first, simplicity last) and stating assumptions before building.",
+      "fits": "has no stated order of priorities of its own",
+      "skip": "another rule set states one",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "risk-tiers",
+      "version": "0.1.0",
+      "description": "Classify each change into risk tier 1, 2 or 3 and explore, spec and get approval as its tier asks.",
+      "fits": "has changes of mixed risk, some touching contracts others rely on",
+      "skip": "another planning or spec workflow is in use",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "execution",
+      "version": "0.1.0",
+      "description": "Change only what the spec calls for, match conventions, clean up orphans, no destructive step without the owner.",
+      "fits": "lets agents change code",
+      "skip": "another rule set covers scope and destructive steps",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "kit-first",
+      "version": "0.1.0",
+      "description": "In a repo that names a shared kit, never write the kinds of code the kit holds; adopt or file it there.",
+      "fits": "has a repo that names a shared kit it consumes",
+      "skip": "no repo names a kit",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "gates",
+      "version": "0.1.0",
+      "description": "Run the format, lint, build and test gates for the tier, report skips, and never call a change done without them.",
+      "fits": "has tests, a linter or a build an agent can run",
+      "skip": "there is nothing to run, or another provider's verification rules apply",
+      "needs": [
+        "risk-tiers"
+      ],
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "bug-fix",
+      "version": "0.1.0",
+      "description": "Fix a bug from its root cause, with a test that fails before the fix and passes after.",
+      "fits": "has a test suite a failing test can join",
+      "skip": "another debugging workflow is in use",
+      "needs": [
+        "risk-tiers"
+      ],
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "independent-review",
+      "version": "0.1.0",
+      "description": "Review each change by tier in a separate reviewer, never the author's own pass alone.",
+      "fits": "merges agent-written changes",
+      "skip": "another review skill or process is in use",
+      "needs": [
+        "risk-tiers"
+      ],
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "git-prs",
+      "version": "0.1.0",
+      "description": "Work on the session's own branch, push at green checkpoints, one intent per PR, the owner merges.",
+      "fits": "works in git with pull requests, in cloud sessions or threads",
+      "skip": "the project has its own branch and PR rules",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "work-items-first",
+      "version": "0.1.0",
+      "description": "Every fix or feature starts from a Defect Drainer item where the project names one.",
+      "fits": "tracks work in a tracker the agent can reach (a Defect Drainer project)",
+      "skip": "work is tracked elsewhere or not at all",
+      "coordinator": true,
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "project-memory",
+      "version": "0.1.0",
+      "description": "One project-memory file per subject, a pointer in the index, no status of work and no copy of a rule.",
+      "fits": "runs in a harness with project memory",
+      "skip": "there is no project memory",
+      "coordinator": true,
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "task-state",
+      "version": "0.1.0",
+      "description": "Keep task state in the work item and the PR description: tier, spec, approval, gates, findings, open items.",
+      "fits": "uses pull requests as the record of work",
+      "skip": "another tracker holds that state",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "closing-threads",
+      "version": "0.1.0",
+      "description": "Close a thread, session or subagent only when its work is done and nothing waits on the owner.",
+      "fits": "runs threads, sessions or subagents that can be closed",
+      "skip": "the owner closes them personally",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "description": "No secrets in code or logs, validate input, parameterized queries, least privilege, established crypto.",
+      "fits": "lets agents write code or handle data",
+      "skip": "only when another security rule set is loaded",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "docs-with-code",
+      "version": "0.1.0",
+      "description": "A change to a contract, CLI, API, user-visible flow or architecture updates its docs in the same PR.",
+      "fits": "keeps its docs in the repo",
+      "skip": "docs live elsewhere",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "cloud-environment",
+      "version": "0.1.0",
+      "description": "Facts about cloud threads: subagents only in the session, no repo hooks, setup in the setup script, the steward.",
+      "fits": "runs in cloud sessions or Claude Project threads",
+      "skip": "it runs only on a workstation",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "no-match-skill",
+      "version": "0.1.0",
+      "description": "When no installed skill fits a task, ask once whether to check the Skill Forge catalog for a session install.",
+      "fits": "uses the Skill Forge catalog",
+      "skip": "the owner does not want the question",
+      "coordinator": true,
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "model-choice",
+      "version": "0.1.0",
+      "description": "Builds run on the default model; Fable may plan, design and review but never builds.",
+      "fits": "has more than one model to choose from",
+      "skip": "the owner picks models personally",
+      "coordinator": true,
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "one-task-per-session",
+      "version": "0.1.0",
+      "description": "One task per session; suggest a new thread when the work changes.",
+      "fits": "loads skills in long sessions",
+      "skip": "long mixed threads are intended",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "reporting",
+      "version": "0.1.0",
+      "description": "Every completion message says what changed, why, the gate evidence and what is open.",
+      "fits": "wants every finish reported in one shape",
+      "skip": "it has its own report shape",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "claude-code-agents",
+      "version": "0.1.0",
+      "description": "The Explore, Plan, validator and reviewer subagents and where skills load, for Claude Code.",
+      "fits": "installs Skill Forge's subagents in Claude Code",
+      "skip": "no Skill Forge subagents are installed",
+      "in": [
+        "cloud"
+      ]
+    },
+    {
+      "name": "mcp-first",
+      "version": "0.1.0",
+      "description": "Operate products only through their MCP tools, CLI or API; when a tool is missing, file the gap instead of using a browser.",
+      "fits": "operates products that have MCP tools, a CLI or an API",
+      "skip": "the products have none",
+      "coordinator": true,
       "file": "inventory/agents/opt-in/mcp-first.md"
     }
   ],

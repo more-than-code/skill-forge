@@ -165,9 +165,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-NTwaKHM48iLw+eIoPjQq831w50+nGlcz6tBL+SG04Gc=",
+      "integrity": "sha256-E6lzz9kVWjORKw4BjMNYArcsPVKacw8a0nR0hUYCTiA=",
       "files": {
-        "SKILL.md": "sha256-zppWzb1kuKNb1s4dp7yVFbaWqe7u8Ct4gqSymNJgjtU="
+        "SKILL.md": "sha256-TQCXa24gu6UV0tx4pVop5Jguk/9DUSoQqV1Jo/BZlSg="
       }
     },
     "inventory/skills/codex-config-toml": {
@@ -187,10 +187,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-bRwTFt4tXdGEaOqIV3c0dgGco1b+Ws1lAnihRSqxYfY=",
+      "integrity": "sha256-5AXx4vVMB2S4bqemDr3L46jUus51aNYYCzCMTLInMK0=",
       "files": {
         "EXAMPLES.md": "sha256-yIWMHB2/5SqJiMYxuWg4B2MkWkRju+755jO0XUEcmR8=",
-        "SKILL.md": "sha256-1H2oNT80YKfvXEolqsSTpOXPQdgOH9NatgsagIqISSM="
+        "SKILL.md": "sha256-TfNkexLNbat9DyrBhFFtPk05KouY69b2K4ItX7uFrIE="
       }
     },
     "inventory/skills/competitive-brief": {
@@ -861,9 +861,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-gPc8DnRmKX6W2t8WAjG7Bsunu4rFjEzDZRmUZurymko=",
+      "integrity": "sha256-2qDWauhoDtcameW94M8cbApHWybHyZWM8ZbCszg0oYo=",
       "files": {
-        "SKILL.md": "sha256-qBZnkgPZ/XoAxo1VIPRXmq//Q4i8rD4tojq0acTiGXM="
+        "SKILL.md": "sha256-xuW2eAOSpMY7c7OAE1MSsI48TBGiR7XwgymQ6LTCDOo="
       }
     },
     "inventory/skills/seo-audit": {

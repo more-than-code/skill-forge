@@ -21,7 +21,8 @@ the request and nothing speculative; this skill turns that into checks.
 - [ ] Single responsibility: each function or type does one thing
 - [ ] Clear interfaces: the public API is obvious, internals hidden
 - [ ] No circular dependencies
-- [ ] Error handling complete: no swallowed errors, no silent failures
+- [ ] Error handling complete: no swallowed errors, no silent failures, and no handling for
+      cases that cannot happen
 - [ ] Names say what, not how
 
 ### Size and shape (guidelines)

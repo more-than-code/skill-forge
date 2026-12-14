@@ -26,7 +26,7 @@ judgment.
 
 - [ ] Assumptions stated: anything you would otherwise guess (scope, format, fields,
       volume, who calls it) is written down or asked.
-- [ ] More than one reading of the request? Name the readings, pick the likeliest, say so.
+- [ ] More than one reading of the request? Present the readings and ask; don't pick silently.
 - [ ] Simplest approach named; say so if a simpler way than the one asked for exists.
 - [ ] Success is a check you can run, not "make it work" (see Goal transformation).
 
@@ -44,8 +44,8 @@ Before implementing, I need to clarify:
 Simplest approach: [your recommendation]
 ```
 
-Where waiting would stall the work, state the assumption, act on the likeliest reading and
-say which one you chose.
+Only when no one can answer in time (an unattended run, or instructions that say to proceed),
+act on the likeliest reading and state it where the owner will see it.
 
 ### Goal transformation
 
@@ -101,7 +101,7 @@ the next round.
 - **Speculative diagnosis:** explaining a runtime failure from source, repeatedly, without
   observing it. Instrument after the first wrong answer.
 - **Hidden assumptions:** "add a feature to export user data" → JSON and CSV to local files
-  with hardcoded fields. Ask (or state) scope, format, fields and volume first.
+  with hardcoded fields. Ask about scope, format, fields and volume first.
 - **Drive-by changes:** while fixing an empty-email crash, also adding username validation,
   docstrings and new comments. Fix the empty-email lines; mention the rest separately.
 - **Style drift:** while adding logging, also switching quote style and adding type hints.
@@ -113,6 +113,8 @@ are owned by `code-quality`.
 ## Verification
 
 - [ ] Each assumption you acted on is stated in the reply or the PR.
+- [ ] Each owning doc re-read against the final behaviour before claiming done, not only the
+      ones edited early on.
 - [ ] Complexity check: would a senior engineer call this overcomplicated?
 - [ ] Runtime claims rest on something observed (a log, a run, a report), not on source
       reading.

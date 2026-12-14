@@ -1,100 +1,38 @@
 ---
 name: coding-discipline
 description: >
-  Behavioral guardrails against common LLM coding pitfalls: overengineering, hidden
-  assumptions, drive-by edits, vague execution, post-hoc documentation, diagnosing a
-  runtime failure by re-reading source instead of observing it, and unsafe git commits
-  (outside workspace; main/master without asking). Activate on all implementation tasks
-  alongside security-baseline, and when a bug resists its first explanation. Derived from
-  Andrej Karpathy's observations on LLM coding failure modes.
+  Load before the first edit of any code change, and again when a bug survives its first
+  explanation. Adds what the workflow rules leave out: surfacing assumptions and
+  interpretations before coding, turning a vague ask into a check you can run, verifying
+  step by step, and diagnosing a runtime failure by making it report itself instead of
+  re-reading the source. Worked before/after examples in EXAMPLES.md. Derived from Andrej
+  Karpathy's observations on LLM coding failure modes. Git, commit and docs-with-code
+  procedure live in the workflow rules, not here.
 ---
 
 # Coding Discipline
 
-Behavioral guidelines to reduce common LLM coding mistakes. These address failure modes where the code is not technically wrong but is overcomplicated, assumes too much, changes more than it should, or leaves product/API docs to a later commit.
+Guardrails for the ways an agent's code goes wrong while still compiling: it assumes too
+much, changes more than asked, or explains a failure it never observed. The workflow rules
+already require tracing every changed line to the request, matching conventions, cleaning
+up only your own orphans, docs with code, and the git and commit procedure; this skill does
+not repeat them. Worked examples for every pattern below are in `EXAMPLES.md` beside this
+file.
 
-Use this skill as part of the default implementation-time skill set defined in the core agent instructions. It should be active before writing code on every implementation task, alongside `security-baseline` and `code-quality`.
+**Tradeoff:** this biases toward caution over speed. For a typo or an obvious one-liner, use
+judgment.
 
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks (typo fixes, obvious one-liners), use judgment.
+## Before writing code
 
-## Related Skills
-
-- `code-quality` — Default maintainability and readability guardrails used during implementation and review
-- `testing-strategy` — Test-first verification patterns
-- `EXAMPLES.md` — Before/after examples kept beside this skill so they travel with the copied package
-
-## Checklist
-
-### Before Writing Code
-- [ ] Assumptions stated explicitly — nothing guessed silently
-- [ ] Ambiguous requests clarified — multiple interpretations presented, not picked silently
-- [ ] Simplest viable approach identified — pushed back if a simpler way exists
-- [ ] Success criteria defined and verifiable — not "make it work"
-- [ ] **Owning docs identified** — resolve via project `docs/docs-owners.md` (or equivalent) when present; otherwise repo `docs/`, API contract, glossary, skill-facing narrative — or explicitly **N/A** for pure internals. List paths **before** coding when docs apply.
-
-### During Implementation
-- [ ] Every changed line traces to the request
-- [ ] Artifact-level simplicity, complexity, and readability checks applied from `code-quality` (activated alongside this skill)
-- [ ] **Docs co-authored with code** when owning docs apply — edit narrative in the same work batch as the implementation, not after the user asks "did you update docs?"
-
-### After Implementation (before claiming done or committing)
-- [ ] Orphaned imports/variables from YOUR changes cleaned up
-- [ ] Pre-existing dead code left alone (mentioned, not deleted)
-- [ ] Existing code style matched (quotes, spacing, naming)
-- [ ] No drive-by improvements to adjacent code
-- [ ] **Doc co-delivery check** (below) — required docs are already in the working tree with the code
-- [ ] **Completeness:** re-read final behavior against each owning doc surface — not “some docs touched earlier”
-
-### Before Any User-Requested Commit (fail-closed)
-
-Run this **before** `git add` / `git commit`. Do **not** treat “no doc files in `git status`” as “docs N/A.”
-
-1. [ ] **Repo is inside the active workspace** (or a path the user explicitly named) — never commit elsewhere
-2. [ ] **Branch is not `main`/`master`** (or production default) unless the user explicitly authorized that branch after you asked
-3. [ ] **Resolve owning docs for this intent** (project owner map → fallback list). Contract/UX/tool/API/harness/naming changes require owners; pure internals may be N/A
-4. [ ] **Open / re-read each owning path** even if the file is clean in git — patch if the final behavior is not reflected
-5. [ ] **Stage docs with code** in the same per-intent commit (when docs apply)
-6. [ ] Commit message covers behavior **and** doc surface when both changed
-7. [ ] No "code commit now, docs later" split for the same intent
-8. [ ] **Name the owning docs** you updated (or why they are N/A) in the reply that reports the commit. If any owner no longer matches the final behavior, or was never opened this turn, do not commit: fix the docs first, then make one intent commit.
-
-## Documentation co-delivery (HARD)
-
-Owning documentation is part of the implementation unit whenever behavior is load-bearing for humans or other agents.
-
-### When docs are required (non-exhaustive)
-
-- Public or chat-facing **contracts** (API fields, tool result shapes, CLI)
-- User-visible **flows** (screens, panels, navigation)
-- Agent/tool **harness** narrative (docs and skills that describe tools)
-- Cross-repo **glossary / naming** when shared terms change
-- Architecture or design decisions that future agents must not re-discover from code alone
-
-### When docs are N/A
-
-- Pure internal refactors with identical external behavior
-- Typos, log lines, private helpers with no contract/UX change
-- State N/A briefly if asked; do not invent doc churn
-
-### Rules
-
-1. **Same work batch as code.** Update owning docs while implementing (or in the same continuous session before "done"), not as a follow-up commit after the user notices drift.
-2. **Same commit as code** when the user asks to commit that intent. Do not land code-only commits and a later docs-only commit for the same feature/fix unless the user explicitly asks to split.
-3. **Identify owners first.** Prefer the repo's documented SSOT:
-   - **`docs/docs-owners.md`** (domain → paths) when the project maintains one
-   - else the API contract, the `docs/README.md` index, and the docs that describe the changed flow
-   - Touch only docs that must stay true
-4. **Completeness, not presence.** Editing *some* related prose earlier is insufficient. Before commit, each owning surface must still match the **final** behavior (search rules, field shapes, UI affordances).
-5. **Status-driven staging is not enough.** `git status` only lists files already modified. If docs were never edited, open owners, update, then stage — do not skip because status is empty of docs.
-6. **No ceremony dumps.** Short, surgical doc edits that match the code delta. No unsolicited README novels.
-7. **Multi-repo:** each child repo that changes contracts/UX updates its own docs in **that** repo's intent commit.
-8. **Commit gate:** if docs were required and are missing from the staged set **or** an owning doc no longer matches the final behavior → **stop**, fix docs, then commit once. Never answer "I'll document next" after a code commit for the same intent.
+- [ ] Assumptions stated: anything you would otherwise guess (scope, format, fields,
+      volume, who calls it) is written down or asked.
+- [ ] More than one reading of the request? Present the readings and ask; don't pick silently.
+- [ ] Simplest approach named; say so if a simpler way than the one asked for exists.
+- [ ] Success is a check you can run, not "make it work" (see Goal transformation).
 
 ## Patterns
 
-### Assumption Surfacing
-
-When a request is ambiguous, surface assumptions before implementing:
+### Assumption surfacing
 
 ```
 Before implementing, I need to clarify:
@@ -104,12 +42,12 @@ Before implementing, I need to clarify:
 3. **Constraints**: [what's unclear about boundaries]
 
 Simplest approach: [your recommendation]
-What's your preference?
 ```
 
-### Goal Transformation
+Only when no one can answer in time (an unattended run, or instructions that say to proceed),
+act on the likeliest reading and state it where the owner will see it.
 
-Transform vague requests into verifiable goals:
+### Goal transformation
 
 | Instead of... | Transform to... |
 |--------------|-----------------|
@@ -118,9 +56,7 @@ Transform vague requests into verifiable goals:
 | "Refactor X" | "Ensure tests pass before and after" |
 | "Make it faster" | "Measure current perf, set target, verify after change" |
 
-### Incremental Verification
-
-For multi-step tasks, verify at each step:
+### Incremental verification
 
 ```
 1. [Step] -> verify: [check]
@@ -130,11 +66,15 @@ For multi-step tasks, verify at each step:
 
 Each step is independently verifiable. Don't batch all verification to the end.
 
-### Diagnosis From Evidence
+### Diagnosis from evidence
 
-A failure you cannot observe is not diagnosed by reading the code again. The first explanation drawn from source is a hypothesis. The second, drawn from the same source, is usually another hypothesis rather than a correction - source reading pattern-matches into a plausible story, and it will produce a fresh story every pass.
+A failure you cannot observe is not diagnosed by reading the code again. The first
+explanation drawn from source is a hypothesis. The second, drawn from the same source, is
+usually another hypothesis rather than a correction: source reading pattern-matches into a
+plausible story, and it will produce a fresh story every pass.
 
-**The trigger is one wrong explanation, not four.** When a runtime symptom outlives your first theory, stop reading and make the failure describe itself:
+**The trigger is one wrong explanation, not four.** When a runtime symptom outlives your
+first theory, stop reading and make the failure describe itself:
 
 ```
 1. Name every branch that could produce the symptom
@@ -143,80 +83,38 @@ A failure you cannot observe is not diagnosed by reading the code again. The fir
 4. Fix that cause, and delete the instrumentation in the same change
 ```
 
-Passing types and passing unit tests are not evidence that a wired path works: a transport can hold its own green tests while the path through it is broken end to end. Ask what was actually observed, not what compiles.
+Passing types and passing unit tests are not evidence that a wired path works: a transport
+can hold its own green tests while the path through it is broken end to end. Ask what was
+actually observed, not what compiles.
 
-When the behavior is only reachable somewhere you cannot run it - behind a login, on another machine, in someone else's browser - say so on the **first** failure and ask for the observation. Turns spent theorizing about state you cannot reach are turns spent producing confident wrong answers.
+When the behavior is only reachable somewhere you cannot run it (behind a login, on another
+machine, in someone else's browser), say so on the **first** failure and ask for the
+observation. Turns spent theorizing about state you cannot reach are turns spent producing
+confident wrong answers.
 
-Observed 2026-09-02: four successive rounds of source reading produced four confident and incorrect causes for one UI defect; roughly twenty lines of branch logging identified it on the next round.
+Observed 2026-09-02: four successive rounds of source reading produced four confident and
+incorrect causes for one UI defect; roughly twenty lines of branch logging identified it on
+the next round.
 
-### Docs-with-code batch
+## Anti-patterns
 
-```
-1. Implement behavior + tests
-2. Resolve owning docs (owner map) and update them against final behavior
-3. Only then claim complete / accept "commit" for that intent
-4. On commit: name the owning docs → stage code + docs → one intent commit
-```
+- **Speculative diagnosis:** explaining a runtime failure from source, repeatedly, without
+  observing it. Instrument after the first wrong answer.
+- **Hidden assumptions:** "add a feature to export user data" → JSON and CSV to local files
+  with hardcoded fields. Ask about scope, format, fields and volume first.
+- **Drive-by changes:** while fixing an empty-email crash, also adding username validation,
+  docstrings and new comments. Fix the empty-email lines; mention the rest separately.
+- **Style drift:** while adding logging, also switching quote style and adding type hints.
+  Add only the logging, in the surrounding style.
 
-### Commit-time owner open (contract / UX / tools)
-
-```
-User: "commit"
-Agent:
-  1. Classify intent (contract/UX/tool vs pure internal)
-  2. Load docs/docs-owners.md or fallback owners for that domain
-  3. Read each owner; patch if stale vs final tree
-  4. Name the owning docs in the reply
-  5. git add code + docs; commit once
-```
+Artifact-level anti-patterns (over-abstraction, speculative features, over-parameterization)
+are owned by `code-quality`.
 
 ## Verification
 
-- [ ] Diff review: every changed line traces to the request (no drive-by edits)
-- [ ] Complexity check: would a senior engineer say this is overcomplicated?
-- [ ] Style check: existing conventions preserved (quotes, spacing, patterns)
-- [ ] Orphan check: only YOUR orphans cleaned up, pre-existing dead code untouched
-- [ ] Doc co-delivery: required docs present with code (or N/A stated)
-- [ ] Doc completeness: final behavior reflected in every owning surface
-- [ ] Commit reply names the owning docs (or why N/A) when a commit was made
-- [ ] Runtime claims rest on something observed - a log, a run, a report - not on source reading
-
-## Anti-Patterns
-
-Artifact-level anti-patterns (over-abstraction, speculative features, over-parameterization) are owned by `code-quality`. Worked before/after examples for all of them live in `EXAMPLES.md` beside this skill.
-
-### Speculative Diagnosis
-
-Explaining a runtime failure from source, repeatedly, without observing it. Every pass yields a fresh plausible cause and no evidence, and the confident tone hides that nothing has been established. Instrument after the first wrong answer.
-
-### Drive-By Refactoring
-**Wrong:** While fixing an empty-email crash, also add username validation, change comments, add docstrings, and "improve" email validation.
-**Right:** Fix only the lines that handle empty emails. Mention other issues separately.
-
-### Style Drift
-**Wrong:** While adding logging to a function, also change single quotes to double quotes, add type hints, add a docstring, and reformat boolean returns.
-**Right:** Add only the logging lines. Match existing quote style, spacing, and patterns.
-
-### Hidden Assumptions
-**Wrong:** "Add a feature to export user data" -> immediately implement JSON + CSV export to local files with hardcoded fields.
-**Right:** Ask about scope (all users?), format (file download? API endpoint?), fields (which ones? sensitive data?), and volume (pagination needed?).
-
-### Post-Commit Documentation
-**Wrong:** Ship code + tests, commit when asked, then update docs only after the user asks "did you update the docs?"
-**Right:** Treat owning docs as part of the implementation unit; stage them with the code in the same intent commit; name them in the commit reply.
-
-### Status-Only Doc Gate
-**Wrong:** `git status` shows no `docs/` changes → assume docs N/A and commit code-only for a contract/UX change.
-**Right:** Resolve owners, open them even if clean, update if final behavior drifted, then stage with code.
-
-### Partial Docs = Done
-**Wrong:** Updated the glossary mid-session; left the API contract describing the old search after the new one shipped; commit code.
-**Right:** Completeness re-read of **each** owner against final behavior before commit.
-
-### Commit Outside Workspace
-**Wrong:** While working in project A, also `git commit` in `~/skill-forge` or another sibling repo because you edited it for tooling.
-**Right:** Only commit in the workspace (or path) the user is working in / named. If another repo must change, ask first with the full path.
-
-### Commit on main/master Without Asking
-**Wrong:** User says "commit"; agent is on `main` and commits without checking the branch.
-**Right:** Run `git branch --show-current`. If `main`/`master` (or production default), stop and ask for explicit confirmation before committing.
+- [ ] Each assumption you acted on is stated in the reply or the PR.
+- [ ] Each owning doc re-read against the final behaviour before claiming done, not only the
+      ones edited early on.
+- [ ] Complexity check: would a senior engineer call this overcomplicated?
+- [ ] Runtime claims rest on something observed (a log, a run, a report), not on source
+      reading.

@@ -111,10 +111,11 @@ table above has nothing for the job, and name it in the PR.
   `resource` bound to the MCP URL, consent on the console with the user's session (choose an
   organization, then scopes), short access tokens and rotating refresh tokens where reusing a
   spent refresh token revokes the family. An MCP token works only on the MCP endpoint.
-- **MCP covers every operation** (`mcp-first-operations`). The API refuses to MCP sessions only
-  the steps that skill's "Steps only a person takes" lists (a secret, access for a machine or the
-  agent itself, money, a delete a typed confirmation cannot cover): there a tool returns a
-  console link for the person and another tool reads the outcome. Members and settings are tools.
+- **Console and MCP each cover every operation** (`operation-coverage`). The API refuses to MCP
+  sessions only the steps that skill's "Steps only a person takes" lists (a secret, access for
+  a machine or the agent itself, money, a delete a typed confirmation cannot cover): there a
+  tool returns a console link for the person and another tool reads the outcome. Members and
+  settings are tools.
 
 ## 5. API shape
 

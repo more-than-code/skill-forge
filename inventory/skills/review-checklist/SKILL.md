@@ -78,7 +78,7 @@ line (for example "no files under `.github/` or CI config in the changed-file li
    architecture updates its owning docs in the same change. A public-contract change
    carries a before/after contract diff, a version decision, and the owner's approval
    when the repository requires it. A change that adds or changes an operation of a
-   product with an MCP server also runs `mcp-first-operations` review mode.
+   product with a console or an MCP server also runs `operation-coverage` review mode.
 7. **CI, automation and review config.** Flag any change to `.github/workflows/` or other
    CI config, hooks, the scripts the gates run, `CODEOWNERS` or branch rules, and the
    review rules themselves (review skills, reviewer subagents, `AGENTS.md`/`CLAUDE.md`,

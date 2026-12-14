@@ -570,17 +570,6 @@
         "SKILL.md": "sha256-KUywAkH6Iq5Dwp/WVXAciqsGQ/WE/fi8LbKVbgb0VoY="
       }
     },
-    "inventory/skills/mcp-first-operations": {
-      "name": "mcp-first-operations",
-      "version": "0.1.0",
-      "type": "skill",
-      "scope": "custom",
-      "installable": true,
-      "integrity": "sha256-BLYPPQWNVhefcCJXgy3/1wM76LpfZej3pt7HQUuyJL4=",
-      "files": {
-        "SKILL.md": "sha256-6jIClv846MpAsyu10lPo+fCPlmLHYmxTAJP+Ni5wKmA="
-      }
-    },
     "inventory/skills/migration-deprecation": {
       "name": "migration-deprecation",
       "version": "0.1.1",
@@ -590,6 +579,17 @@
       "integrity": "sha256-j6gWjBcy/+JIw7Ir/8YMwzjLj4lPV4gmQwk8xoyZ2Xc=",
       "files": {
         "SKILL.md": "sha256-hVP78N4hkDor4m/7sE0fLpHzAbDuMkUx8tApR8WCH4U="
+      }
+    },
+    "inventory/skills/operation-coverage": {
+      "name": "operation-coverage",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-MuZ4yBCdcMDnkODnZN9UHgjWcoL8KvR+kT/Iun9JFGA=",
+      "files": {
+        "SKILL.md": "sha256-Ua+nc3xcOu+dlsEroOj86AkPcY9EuO6Ze0+MUz2DcOk="
       }
     },
     "inventory/skills/performance-analysis": {
@@ -696,9 +696,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-H2CwQkDpkhXjJoDpCQ7qlFi7BsBIEoibKunTejWFDWU=",
+      "integrity": "sha256-Pl2zQb/ocQ9XOLzwb03Gx8v8opMjaMNeWzWoqwS8rCQ=",
       "files": {
-        "CHECKLIST.md": "sha256-qjj8JFD8kUa45OlfUFk3aUmckgihGWikfQQNPhiUYdQ=",
+        "CHECKLIST.md": "sha256-cit7UBo06QIjS5O0z9ovMueeQI/4BtrzFPP9c28iDw0=",
         "SKILL.md": "sha256-DHi/zYnX/32N780M+vYbepLENNhNWESanrnnRXbghIA="
       }
     },
@@ -708,9 +708,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-2ZzE8Nh+/cqMfTZiaOh9sMGuDhHgkIMqQAp4EI3sfIs=",
+      "integrity": "sha256-5INJ/u+7wUnTmjb13L2YEl7feS6feLiZenPHGESqNXU=",
       "files": {
-        "SKILL.md": "sha256-YJvMyddTJHFnNEc9B6yIdU4Wc+fvRa97uHdLZGoKG3U="
+        "SKILL.md": "sha256-Q85rkmeynk07hOrC2HeY/9sFY1yKUh2KwpK+1XfMqRM="
       }
     },
     "inventory/skills/product-parity": {
@@ -783,9 +783,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-OTWWVxFuhweULwp/UgDFasNQaUB/9aEPtkHX1a9Xzus=",
+      "integrity": "sha256-nSu1ZWDqcoIO8m3veEf6yRDJQtHQmj1p4oY/0FsZ7zA=",
       "files": {
-        "SKILL.md": "sha256-HgsGtSk4emiKlZLU/pPT0kbi6q3VxuE7enf0mx4YHyw="
+        "SKILL.md": "sha256-5R0uxRxgZCfHJGv9srygEU7Qe9g08Tr8K12kF8m/xKw="
       }
     },
     "inventory/skills/role-end-user": {

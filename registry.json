@@ -1358,13 +1358,14 @@
     },
     {
       "type": "skill",
-      "name": "mcp-first-operations",
+      "name": "operation-coverage",
       "version": "0.1.0",
       "scope": "custom",
-      "path": "inventory/skills/mcp-first-operations",
+      "path": "inventory/skills/operation-coverage",
       "installable": true,
       "tags": [
         "mcp",
+        "console",
         "agents",
         "review",
         "design"

@@ -539,3 +539,87 @@ test('a compact boundary carries its trigger when the transcript gives one, and 
   ]);
   assert.ok(!JSON.stringify(body).includes(SECRET));
 });
+
+// Spec issue #165 (DD qnrs): a load is sent with a version only when the text it served holds the installed body.
+// Claude Code writes the served text as a meta line after the call: sourceToolUseID is the call's id, and the text is
+// "Base directory for this skill: <dir>", a blank line, the body without front matter, then any arguments.
+const SKILL_A = '---\nname: code-quality\ndescription: Code quality.\n---\n# Code quality\n\nVersion A body.\n';
+const SKILL_B = '---\nname: code-quality\ndescription: Code quality.\n---\n# Code quality\n\nVersion B body, with more rules.\n';
+const bodyOf = (skill) => skill.replace(/^---\n[\s\S]*?\n---\n/, '');
+const servedLine = (minute, id, body, args = '') => ({
+  type: 'user', uuid: `s-${id}`, isMeta: true, sourceToolUseID: id, timestamp: at(minute),
+  message: { role: 'user', content: [{ type: 'text', text: `Base directory for this skill: /root/.claude/skills/code-quality\n\n${body}${args ? `\n\nARGUMENTS: ${args}` : ''}` }] }
+});
+async function servedFixture(skill, lines) {
+  const fx = await fixture();
+  await fs.writeFile(path.join(fx.homeDir, '.claude/skills/code-quality/SKILL.md'), skill);
+  await fs.writeFile(fx.transcript, `${lines.map((record) => JSON.stringify(record)).join('\n')}\n`);
+  return fx;
+}
+const loadCall = (minute, id, skill = 'code-quality', input = {}) => call(`msg_${id}`, minute, 1, [tool(id, 'Skill', { skill, ...input })]);
+
+test('a load whose served text holds the installed body is sent as today, with or without arguments', async () => {
+  const { homeDir, transcript } = await servedFixture(SKILL_B, [
+    ask(0, 'u0'),
+    ...loadCall(1, 'toolu_1'), result(1, 'toolu_1'), servedLine(1, 'toolu_1', bodyOf(SKILL_B)),
+    ...loadCall(2, 'toolu_2', 'code-quality', { args: 'review the diff' }), result(2, 'toolu_2'), servedLine(2, 'toolu_2', bodyOf(SKILL_B), 'review the diff')
+  ]);
+  const [body] = await dryRun(homeDir, transcript);
+  const bytes = Buffer.byteLength(SKILL_B);
+  assert.deepEqual(body.skill_loads, [
+    { id: 'toolu_1', at: at(1), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: bytes, source: 'declared', sidechain: false },
+    { id: 'toolu_2', at: at(2), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: bytes, source: 'declared', sidechain: false }
+  ]);
+});
+
+test('the item\'s repro: after a swap, the load that served the old text goes with no version, the next with the new one', async () => {
+  // Version B installed and recorded; the first load after the swap still served A's text.
+  const { homeDir, transcript } = await servedFixture(SKILL_B, [
+    ask(0, 'u0'),
+    ...loadCall(1, 'toolu_1'), result(1, 'toolu_1'), servedLine(1, 'toolu_1', bodyOf(SKILL_A)),
+    ...loadCall(2, 'toolu_2'), result(2, 'toolu_2'), servedLine(2, 'toolu_2', bodyOf(SKILL_B))
+  ]);
+  const [body] = await dryRun(homeDir, transcript);
+  const bytes = Buffer.byteLength(SKILL_B);
+  assert.deepEqual(body.skill_loads, [
+    { id: 'toolu_1', at: at(1), skill: 'code-quality', origin: 'registry', load_bytes: bytes, source: 'declared', sidechain: false },
+    { id: 'toolu_2', at: at(2), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: bytes, source: 'declared', sidechain: false }
+  ]);
+  const sent = JSON.stringify(body);
+  for (const leak of ['Version A body', 'Version B body', 'Base directory', '/root/.claude', 'sha256']) assert.ok(!sent.includes(leak), `no skill text, hash or path: ${leak}`);
+});
+
+test('a load with no served-text line, or a skill whose body has a substitution, is sent as labelled', async () => {
+  const withArgs = '---\nname: code-quality\n---\nRun on $ARGUMENTS.\n';
+  const lines = [ask(0, 'u0'), ...loadCall(1, 'toolu_1'), result(1, 'toolu_1')];
+  const none = await servedFixture(SKILL_B, lines);
+  assert.equal((await dryRun(none.homeDir, none.transcript))[0].skill_loads[0].version, '0.3.1', 'no served text: as today');
+  const substituted = await servedFixture(withArgs, [...lines, servedLine(1, 'toolu_1', 'Run on the diff.')]);
+  assert.equal((await dryRun(substituted.homeDir, substituted.transcript))[0].skill_loads[0].version, '0.3.1', 'a rewritten body is not checked');
+  for (const marker of ['Read ${CLAUDE_SKILL_DIR}/x.md.', '!`git status`']) {
+    const fx = await servedFixture(`---\nname: code-quality\n---\n${marker}\n`, [...lines, servedLine(1, 'toolu_1', 'something else')]);
+    assert.equal((await dryRun(fx.homeDir, fx.transcript))[0].skill_loads[0].version, '0.3.1', marker);
+  }
+});
+
+test('a session-install load is checked against its marker\'s version the same way', async () => {
+  const { homeDir, transcript } = await fixture();
+  const dir = path.join(homeDir, '.claude/skills/competitor-research');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, 'SKILL.md'), '---\nname: competitor-research\n---\nNew text.\n');
+  await fs.writeFile(path.join(dir, '.skf-session-install'), JSON.stringify({ version: '0.2.1' }));
+  await fs.writeFile(transcript, `${[ask(0, 'u0'),
+    ...loadCall(1, 'toolu_1', 'competitor-research'), servedLine(1, 'toolu_1', 'Old text.'),
+    ...loadCall(2, 'toolu_2', 'competitor-research'), servedLine(2, 'toolu_2', 'New text.')].map((record) => JSON.stringify(record)).join('\n')}\n`);
+  const [body] = await dryRun(homeDir, transcript);
+  assert.deepEqual(body.skill_loads.map((load) => [load.id, load.source, load.version]), [['toolu_1', 'session', undefined], ['toolu_2', 'session', '0.2.1']]);
+});
+
+test('a load in a subagent transcript is checked against the served line in that transcript', async () => {
+  const { homeDir, transcript } = await servedFixture(SKILL_B, [ask(0, 'u0')]);
+  const side = path.join(path.dirname(transcript), path.basename(transcript, '.jsonl'), 'subagents', 'agent-2.jsonl');
+  const records = [...loadCall(3, 'toolu_s1'), servedLine(3, 'toolu_s1', bodyOf(SKILL_A)), ...loadCall(4, 'toolu_s2'), servedLine(4, 'toolu_s2', bodyOf(SKILL_B))];
+  await fs.writeFile(side, `${records.map((record) => JSON.stringify({ ...record, isSidechain: true })).join('\n')}\n`);
+  const [body] = await dryRun(homeDir, transcript);
+  assert.deepEqual(body.skill_loads.map((load) => [load.id, load.sidechain, load.version]), [['toolu_s1', true, undefined], ['toolu_s2', true, '0.3.1']]);
+});

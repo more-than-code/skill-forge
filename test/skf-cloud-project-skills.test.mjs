@@ -293,14 +293,19 @@ test('install --top-up adds a newly listed Project skill and removes nothing', a
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
   names = ['beta'];
   const topUp = () => run('node', [CLOUD, 'install', '--top-up', '--repos-dir', path.join(homeDir, 'none')], { env: envFor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url }) });
+  assert.deepEqual(cloud.installs().map((entry) => entry.body.trigger), ['setup']);
   const { stdout } = await topUp();
   assert.match(stdout, /added: beta/);
+  // The install record follows a skill added in a running thread (spec #165), once.
+  assert.deepEqual(cloud.installs().map((entry) => entry.body.trigger), ['setup', 'topup']);
+  assert.deepEqual(cloud.installs()[1].body.skills.map(({ name, origin, state: st }) => [name, origin, st]).sort(), [['alpha', 'project', 'current'], ['beta', 'project', 'current']]);
   assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), true, 'top-up removes nothing');
   assert.equal(await exists(path.join(homeDir, '.claude/skills/beta/SKILL.md')), true);
   const state = await readState(homeDir);
   assert.equal(state.skillSources.beta, 'project');
   assert.deepEqual(state.project.skills, ['beta']);
   assert.match((await topUp()).stdout, /nothing to add/);
+  assert.equal(cloud.installs().length, 2, 'a top-up that adds nothing sends no report');
 });
 
 test('an older state.json without project reads as none; skillSources "project" is a value an older script drops', async () => {

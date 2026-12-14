@@ -855,6 +855,7 @@ async function runTopUp(args) {
   const reposDir = reposDirOf(state, index >= 0 ? args[index + 1] : undefined);
   log(`skf-cloud install --top-up ${new Date().toISOString()} repos-dir=${reposDir}`);
   let failed = [];
+  let skillsAdded = false;
   if (!state?.ref) {
     failed = ['no install recorded'];
     log(`FAILED top-up: no ${statePath()}; the environment's setup script has not run install`);
@@ -895,6 +896,7 @@ async function runTopUp(args) {
         // A file kept because a folder of that name is not ours counts against its skill: it is not added.
         failed = [...plan.failed, ...applied.failed, ...applied.kept.map((dest) => `${dest} (kept: not installed by skill-forge)`)];
         const added = Object.keys(dropFailedRepoSkills(plan.skillSources, failed));
+        skillsAdded = added.length > 0;
         const rulesAdded = rulesMissing.filter((name) => plan.versions[`rule:${name}`] !== undefined
           && !failed.some((entry) => entry.startsWith(`rule ${name} (`) || entry.startsWith(`${ruleDest(name)} (`)));
         for (const key of Object.keys(plan.versions)) {
@@ -942,6 +944,14 @@ async function runTopUp(args) {
     } catch (error) {
       failed = [error.message];
       log(`FAILED top-up: ${error.name === 'TimeoutError' ? 'timed out' : error.message}`);
+    }
+  }
+  // SKF Cloud's install record follows a skill added in a running thread (spec #165); a failure never fails top-up.
+  if (skillsAdded) {
+    try {
+      await reportInstalls('topup', log);
+    } catch (error) {
+      log(`FAILED sending the install state to SKF Cloud: ${error.message}`);
     }
   }
   try {
@@ -2083,6 +2093,9 @@ async function runEnsure(args) {
           if (result.added.includes(name)) {
             state.reload = true;
             out.push(`skill-forge: upgraded ${name} in ${where(entry.wins)}`);
+            // The environment's own copy changed: SKF Cloud's install record follows (spec #165). A failure goes to
+            // usage.log only and never changes this command's output or exit code.
+            if (root === userClaudeDir()) await reportInstalls('topup', () => {}).catch((error) => logCloud('failed', error.message || String(error)));
           } else {
             const why = [...result.failed, ...result.skipped.map((item) => `${item} outside the range at the pinned commit`), ...result.kept.map(() => 'a file in it was edited since install, so it was kept')];
             warnings.push(`skill-forge: ${name} not upgraded (${why.join('; ') || 'nothing changed'})`);
@@ -4286,6 +4299,43 @@ function skillOrigin(name, versions, cwd, skillSources = {}) {
   return { origin: 'other', ...(local !== null ? { load_bytes: local } : {}), source: 'external' };
 }
 
+/** Claude Code rewrites these in a skill's text before serving it, so the served text cannot be checked. */
+const SKILL_SUBSTITUTION = /\$ARGUMENTS|\$\{CLAUDE_|^!`/m;
+
+/**
+ * An installed skill's body as Claude Code serves it: SKILL.md after its front matter, trimmed. null when it cannot be
+ * read or carries a substitution, so its loads are not checked (spec issue #165).
+ */
+function installedSkillBody(name) {
+  const file = path.join(claudeDir(), 'skills', name, 'SKILL.md');
+  const stat = lstatOf(file);
+  if (!stat?.isFile() || stat.size > 1024 * 1024) return null;
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+  const body = text.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '').trim();
+  return SKILL_SUBSTITUTION.test(body) ? null : body;
+}
+
+/**
+ * The text each Skill call served, by call id: the meta line Claude Code writes after the call, whose
+ * sourceToolUseID is the call's id ("Base directory for this skill: <dir>", then the body, then any arguments).
+ */
+function servedSkillTexts(records) {
+  const served = new Map();
+  for (const record of records) {
+    if (record.isMeta !== true || typeof record.sourceToolUseID !== 'string') continue;
+    const content = record.message?.content;
+    const text = typeof content === 'string' ? content
+      : Array.isArray(content) ? content.filter((block) => block?.type === 'text' && typeof block.text === 'string').map((block) => block.text).join('\n') : '';
+    if (text) served.set(record.sourceToolUseID, text.replace(/\r\n/g, '\n'));
+  }
+  return served;
+}
+
 /**
  * The records to send from one session's transcript: lines from `from` on (the cursor), and its subagents'.
  * DD claims and stage marks are read from the whole transcript, so a turn inside a claim gets work_ref and stage.
@@ -4325,18 +4375,29 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
       out.turns.push({ ...rest, at: new Date(at).toISOString(), ...(repo ? { repo } : {}), ...workAt(at) });
     }
   };
-  const addLoads = (newRecords, sidechain) => {
+  // A load is sent with a version only when the text it served holds that version's installed body; with no served
+  // text, or a body Claude Code rewrites, it is sent as labelled. The check only ever removes a version (spec #165).
+  const bodies = new Map();
+  const servesInstalled = (name, text) => {
+    if (typeof text !== 'string') return true;
+    if (!bodies.has(name)) bodies.set(name, installedSkillBody(name));
+    const body = bodies.get(name);
+    return body === null || text.includes(body);
+  };
+  const addLoads = (newRecords, sidechain, served) => {
     for (const call of toolCallsOf(newRecords)) {
       if (call.name !== 'Skill' || typeof call.input.skill !== 'string' || !fresh(call.at)) continue;
       const name = call.input.skill.split(':').at(-1);
       if (!isSafeName(name) || typeof call.id !== 'string') continue;
       const cwd = newRecords.find((record) => Array.isArray(record?.message?.content) && record.message.content.some((block) => block?.id === call.id))?.cwd;
-      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: name, ...skillOrigin(name, versions, cwd, skillSources), sidechain });
+      const origin = skillOrigin(name, versions, cwd, skillSources);
+      if (origin.version !== undefined && !servesInstalled(name, served.get(call.id))) delete origin.version;
+      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: name, ...origin, sidechain });
     }
   };
   const mainNew = records.slice(from).filter(Boolean);
   addTurns(mainNew, false);
-  addLoads(mainNew, false);
+  addLoads(mainNew, false, servedSkillTexts(records.filter(Boolean)));
   for (const record of mainNew) {
     const at = timeOf(record);
     if (!fresh(at) || typeof record.uuid !== 'string') continue;
@@ -4356,9 +4417,10 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
       continue;
     }
     const sideFrom = Number.isInteger(cursor[file]) && cursor[file] <= side.length ? cursor[file] : 0;
-    const sideNew = side.slice(sideFrom).map(parseLine).filter(Boolean);
+    const sideRecords = side.map(parseLine);
+    const sideNew = sideRecords.slice(sideFrom).filter(Boolean);
     addTurns(sideNew, true);
-    addLoads(sideNew, true);
+    addLoads(sideNew, true, servedSkillTexts(sideRecords.filter(Boolean)));
     cursorNext[file] = side.length;
   }
   if (end !== null && fresh(end)) out.boundaries.push({ id: 'session-end', at: new Date(end).toISOString(), kind: 'end' });

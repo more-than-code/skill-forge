@@ -1,13 +1,14 @@
 ---
 name: ui-design-tokens
 description: >
-  Every design token value for a web app UI in one place: colour roles for light and
-  dark, type scale, spacing, radius, motion and shadow, as a W3C DTCG tokens.json with a
-  generated tokens.css (light-dark(), no duplicated dark block), a three-state theme
-  switch, reduced-motion and forced-colours handling, and a dependency-free contrast
-  checker (WCAG 2.2 gate, APCA advisory). Ships a quiet, brand-neutral default preset to
-  swap for your own. Activate when defining or changing token values, adding dark mode or
-  a theme switch, adding a token, or checking a palette's contrast.
+  Load whenever a change sets or reads a colour, font size, spacing, radius, shadow or
+  motion value in CSS or a component, adds dark mode or a theme switch, or adds a token, and
+  to check a palette's contrast. Every design token value for a web app UI in one place:
+  colour roles for light and dark, type scale, spacing, radius, motion and shadow, as a W3C
+  DTCG tokens.json with a generated tokens.css (light-dark(), no duplicated dark block), a
+  three-state theme switch, reduced-motion and forced-colours handling, and a
+  dependency-free contrast checker (WCAG 2.2 gate, APCA advisory). Ships a quiet,
+  brand-neutral default preset to swap for your own.
 ---
 
 # UI Design Tokens

@@ -1,11 +1,13 @@
 ---
 name: contract-change
 description: >
-  Change a public contract (API, output schema, CLI output, shared event or interface) without
-  breaking its consumers: classify the change, keep backward compatibility, migrate consumers
-  with expand-contract, deprecate with a sunset date, and remove the old path. Activate for
-  Tier 3 changes to a contract with active consumers, version migrations (v1 to v2), or
-  feature deprecation.
+  Load before changing anything another program, repo or person reads: an API route's
+  request or response, a CLI flag, its output or exit codes, a JSON or config file format, a
+  database column others query, a hook or event payload, or an MCP tool's arguments or
+  result, even when the task does not say "contract" or "breaking". Classify the change,
+  keep backward compatibility, migrate consumers with expand-contract, deprecate with a
+  sunset date, then remove the old path. Tier 3 changes to a contract with active consumers,
+  version migrations (v1 to v2) and feature deprecation all start here.
 ---
 
 # Contract Change

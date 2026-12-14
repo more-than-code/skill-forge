@@ -35,7 +35,7 @@ description: >
 - [ ] Contract versioning strategy chosen
 - [ ] Feature flags configured for progressive rollout
 - [ ] Rollback procedure defined per service independently
-- [ ] Communication plan for service owners
+- [ ] Communication plan for service owners (where other people own consuming services)
 - [ ] End-to-end integration test covering transition path
 
 ### Patterns
@@ -111,7 +111,7 @@ Each step independently deployable and rollback-safe.
 
 ### Checklist
 - [ ] Change documented as IaC (not manual)
-- [ ] Environment promotion order defined (dev → staging → prod)
+- [ ] Environment promotion order defined (dev → staging → prod, where a staging host exists)
 - [ ] Blast radius per environment assessed
 - [ ] Rollback procedure defined and tested
 - [ ] Resource limits and quotas checked
@@ -125,9 +125,9 @@ Each step independently deployable and rollback-safe.
 
 **Environment promotion**
 1. Apply to dev → validate
-2. Apply to staging → validate with production-like traffic
+2. Apply to staging, where one exists → validate with production-like traffic
 3. Apply to production → monitor closely
-4. Never skip staging for infra changes
+4. Where a staging environment exists, never skip it for infra changes; on a single host, review the plan output, take a backup or snapshot first, and keep the rollback ready
 
 **Database changes**
 - Use migration tools (Flyway, Alembic, Knex, etc.)
@@ -137,13 +137,13 @@ Each step independently deployable and rollback-safe.
 
 **IaC workflow**
 1. `plan` / `diff` — review what changes
-2. Peer review plan output
+2. Review plan output (a second person where there is one)
 3. `apply` to lower environment → validate
 4. `apply` to production → confirm with monitoring
 
 ### Anti-Patterns
 - **Manual infra changes** — undocumented, unreproducible, un-rollbackable.
-- **Apply directly to prod** — always go through lower environments.
+- **Apply directly to prod** — where lower environments exist, go through them; on a single host, plan, back up and watch instead.
 - **Ignoring plan output** — "it'll destroy 3 resources but probably fine."
 - **Shared resources without coordination** — affects all consumers.
 - **No cost estimation** — small config changes can 10x your bill.
@@ -152,13 +152,6 @@ Each step independently deployable and rollback-safe.
 
 ## Verification
 
-```bash
-# Cross-service: verify deployment order
-curl -s "https://metrics/api/versions?service=all" | jq '.[] | {service, version}'
-
-# Observability: compare baseline vs current
-curl -s "https://metrics/api/error_rate?service=api&window=1h" | jq '.rate'
-
-# Infrastructure: review IaC plan before apply
-terraform plan -out=plan.tfplan && terraform show plan.tfplan
-```
+- Cross-service: check each service's running version with the project's own deploy tool.
+- Observability: compare baseline vs current error rate and latency from the project's own metrics.
+- Infrastructure: review the IaC tool's plan output before apply.

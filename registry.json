@@ -1304,7 +1304,7 @@
     {
       "type": "skill",
       "name": "phone-usability",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "scope": "custom",
       "path": "inventory/skills/phone-usability",
       "installable": true,

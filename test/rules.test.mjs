@@ -389,3 +389,119 @@ test('a non-boolean rulesChosen is refused before anything is written', async ()
   await failsWith(fx.cli(dir, ['sync']), /"instructions\.rulesChosen" must be true or false/);
   assert.equal(await read(dir, 'AGENTS.md'), before);
 });
+
+// --- follow-ups from the review of part 1 (PR #163) ---
+
+test('maxLines counts the composed text without marker lines: 14 passes, 13 fails', async () => {
+  const fx = await registryFixture();
+  const withMax = async (maxLines) => {
+    const next = structuredClone(fx.registry);
+    next.instructionVariants[0].maxLines = maxLines;
+    await fx.writeRegistry(next);
+    return fx.cli(fx.root, ['validate']);
+  };
+  await withMax(14);
+  await failsWith(withMax(13), /renders 14 lines; its budget \(maxLines\) is 13/);
+});
+
+test('validate names each malformed rule entry', async () => {
+  const fx = await registryFixture();
+  const cases = [
+    [(next) => { next.rules[0].fits = 'two\nlines'; }, /rule tiers needs a one-line fits/],
+    [(next) => { next.rules[0].fits = 'x'.repeat(201); }, /rule tiers fits is 201 characters; at most 200/],
+    [(next) => { next.rules.push(structuredClone(next.rules[0])); }, /rule tiers is declared twice/],
+    [(next) => { next.rules[1].needs = ['gates']; }, /rule gates needs "gates", which is not another rule/],
+    [(next) => { next.rules[0].coordinator = 'yes'; }, /rule tiers has a non-boolean coordinator/],
+    [(next) => { next.rules[0].in = ['nope']; }, /rule tiers names variant "nope", which the registry does not have/],
+    [(next) => { next.rules[0].in = []; }, /rule tiers in must list the variants that mark it/],
+    [(next) => { next.rules[0].in = ['nope']; }, /instructions variant cloud marks rule tiers, whose in does not name cloud/]
+  ];
+  for (const [change, pattern] of cases) {
+    const next = structuredClone(fx.registry);
+    change(next);
+    await fs.writeFile(path.join(fx.root, 'registry.json'), `${JSON.stringify(next, null, 2)}\n`);
+    await fx.cli(fx.root, ['lock']).catch(() => {});
+    await failsWith(fx.cli(fx.root, ['validate']), pattern);
+  }
+  // Nested markers: lock and validate both refuse them.
+  await fx.writeRegistry(fx.registry);
+  await fs.writeFile(path.join(fx.root, 'inventory/agents/variants/cloud/core.md'), CORE.replace('Classify first.', '<!-- rule gates -->\nClassify first.\n<!-- /rule -->'));
+  await failsWith(fx.cli(fx.root, ['lock']), /opens inside rule tiers/);
+  await failsWith(fx.cli(fx.root, ['validate']), /opens inside rule tiers/);
+});
+
+test('each shipped core rule off: its text goes, every other rule stays, and no heading is left empty', async () => {
+  const registry = JSON.parse(await fs.readFile(path.join(REPO, 'registry.json'), 'utf8'));
+  const cloud = registry.instructionVariants.find((variant) => variant.name === 'cloud');
+  const parts = [await fs.readFile(path.join(REPO, cloud.core), 'utf8'), await fs.readFile(path.join(REPO, cloud.claude), 'utf8')].map((text) => text.trimEnd());
+  const sections = parts.flatMap((text) => parseRuleSections(text));
+  const squeeze = (text) => text.replace(/\n{3,}/g, '\n\n').trim();
+  for (const off of sections) {
+    const composed = parts.map((text) => composeRuleSections(text, (name) => name !== off.name)).join('\n\n');
+    assert.ok(!composed.includes(squeeze(off.text)), `${off.name} text is gone`);
+    for (const other of sections.filter((section) => section.name !== off.name)) {
+      assert.ok(composed.includes(squeeze(other.text)), `${other.name} stays with ${off.name} off`);
+    }
+    const lines = composed.split('\n');
+    lines.forEach((line, index) => {
+      if (!/^##? /.test(line)) return;
+      const next = lines.slice(index + 1).find((entry) => entry.trim() !== '');
+      assert.ok(next !== undefined && !/^##? /.test(next), `${off.name} off leaves "${line}" empty`);
+    });
+  }
+});
+
+test('the AGENTS.md and CLAUDE.md split: only the agents rule on, and it alone off', async () => {
+  const fx = await registryFixture();
+  const onlyAgents = await cloudProject(fx, { tiers: false, gates: false });
+  assert.equal(await read(onlyAgents, 'AGENTS.md'), '# Mine\n');
+  assert.equal(await read(onlyAgents, 'CLAUDE.md'), `@AGENTS.md\n\n${BEGIN}\n${stripMarkers(CLAUDE).trimEnd()}\n${END}\n`);
+  assert.deepEqual(Object.keys((await readJson(onlyAgents, 'skill-forge.lock.json')).instructions.rules).sort(), ['gates', 'tiers']);
+  await fx.cli(onlyAgents, ['sync', '--check']);
+
+  const agentsOff = await cloudProject(fx, { agents: false });
+  assert.equal(await read(agentsOff, 'AGENTS.md'), `# Mine\n\n${BEGIN}\n${stripMarkers(CORE).trimEnd()}\n${END}\n`);
+  assert.equal(await read(agentsOff, 'CLAUDE.md'), '@AGENTS.md\n');
+  assert.deepEqual((await readJson(agentsOff, 'skill-forge.lock.json')).instructions.rules, { agents: { version: '0.1.0', state: 'off' } });
+  await fx.cli(agentsOff, ['sync', '--check']);
+});
+
+test('the chosen by setting matrix, for a core rule and an opt-in rule', async () => {
+  const fx = await registryFixture();
+  const expect = {
+    core: { true: { false: 'on', true: 'on' }, false: { false: 'off', true: 'off' }, unset: { false: 'on', true: 'new' } },
+    'opt-in': { true: { false: 'on', true: 'on' }, false: { false: 'off', true: 'off' }, unset: { false: 'off', true: 'new' } }
+  };
+  for (const [kind, name] of [['core', 'tiers'], ['opt-in', 'ask-first']]) {
+    for (const setting of ['true', 'false', 'unset']) {
+      for (const chosen of [false, true]) {
+        const rules = { agents: true, ...(setting === 'unset' ? {} : { [name]: setting === 'true' }) };
+        const dir = await cloudProject(fx, rules);
+        if (chosen) await fx.cli(dir, ['project', 'rules', 'chosen', 'on']);
+        const state = JSON.parse((await fx.cli(dir, ['project', 'rules', '--json'])).stdout).rules.find((rule) => rule.name === name).state;
+        const want = expect[kind][setting][chosen];
+        assert.equal(state, want, `${name} ${setting} chosen=${chosen}`);
+        const agents = await read(dir, 'AGENTS.md');
+        const present = kind === 'core' ? agents.includes('Classify first.') : agents.includes('Ask first.');
+        assert.equal(present, want === 'on', `${name} ${setting} chosen=${chosen}: text ${present ? 'present' : 'absent'}`);
+      }
+    }
+  }
+});
+
+test('chosen on warns for a rule it turns off that a rule still on leans on', async () => {
+  const fx = await registryFixture();
+  const dir = await cloudProject(fx, { gates: true, agents: true });
+  const { stdout } = await fx.cli(dir, ['project', 'rules', 'chosen', 'on']);
+  assert.match(stdout, /gates leans on tiers/);
+  const on = await cloudProject(fx, { tiers: false });
+  assert.match((await fx.cli(on, ['project', 'rules', 'on', 'gates'])).stdout, /gates leans on tiers, which is not on here/);
+});
+
+test('sync refuses malformed markers before composing', async () => {
+  const fx = await registryFixture();
+  const dir = await cloudProject(fx, { gates: false });
+  await fs.writeFile(path.join(fx.root, 'inventory/agents/variants/cloud/core.md'), CORE.replace('<!-- /rule -->\n\n<!-- rule gates -->', '\n<!-- rule gates -->'));
+  await fx.cli(fx.root, ['lock']).catch(() => {});
+  await failsWith(fx.cli(dir, ['sync']), /opens inside rule tiers|not closed/);
+});

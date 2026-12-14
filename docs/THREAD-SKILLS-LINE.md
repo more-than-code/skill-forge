@@ -66,9 +66,13 @@ So the hook tells the agent, and the agent tells the user in its first reply.
    - `Opt-in rules on: <name> <version> (<sources>); …` when any cloned repo, or the Project's
      list in SKF Cloud, switches an opt-in rule on and its file is installed (spec issue #142,
      approved by Joe 2026-12-14; Project rules: platform issue #50;
-     [OPT-IN-RULES.md](OPT-IN-RULES.md)). The sources are `project`, then the repo names;
+     [RULES.md](RULES.md)). The sources are `project`, then the repo names;
      nothing when none is. It tells the agent where a rule
      came from and asks nothing of it.
+   - `Rules off: <name> (<source>); …` when a core rule is off in this thread, and `New rules to
+     consider: <names>` when the rules are chosen and the registry has a rule with no setting
+     (spec issue #157 revision 2, approved by Joe 2026-12-14; [RULES.md](RULES.md)). Sources:
+     `project`, or the repo names. Nothing when neither applies; neither asks anything of the agent.
    - `Usage: <reason>. <fix>` when usage cannot reach SKF Cloud (spec issue #107, approved by
      Joe 2026-12-06): one of `SKF_CLOUD_URL` / `SKF_CLOUD_TOKEN` set without the other or
      malformed (`not sent to SKF Cloud`), or the thread-start install report failed (`not

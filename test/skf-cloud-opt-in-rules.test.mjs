@@ -190,7 +190,7 @@ test('a name the registry lacks is skipped and reported; install still exits 0',
   assert.deepEqual(state.failed, []);
   const log = await read(path.join(homeDir, 'skf-setup.log'));
   assert.match(log, /skipped opt-in rule no-such-rule \(not in the registry/);
-  assert.match(log, /skipped two opt-in rule "Bad Name": bad name or value/);
+  assert.match(log, /skipped two rule "Bad Name": bad name or value/);
   assert.equal(await exists(ruleFile(homeDir, 'no-such-rule')), false);
   assert.match(await context(env), /\nOpt-in rules on: ask-first 0\.1\.0 \(one\)\n/);
 

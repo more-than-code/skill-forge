@@ -10,9 +10,11 @@
 //            with SKF_DEFAULT_SKILLS=0), then the skill-forge.json of every repository cloned in
 //            SKF_REPOS_DIR (default: the working directory, /home/user in a setup script) and
 //            installs each registry skill they declare once, unless SKF_SKILLS already provides
-//            it, and writes each opt-in rule their `instructions.rules` switches on to
-//            ~/.claude/rules/skill-forge-<name>.md (SKF_FROM_REPOS=0 turns both off). With SKF_CLOUD_URL and SKF_CLOUD_TOKEN set, it
-//            also installs the Project skills SKF Cloud lists for the environment's project
+//            it, and resolves every rule from their `instructions.rules` and `rulesChosen` (SKF_FROM_REPOS=0
+//            turns both off): ~/.claude/rules/skill-forge.md gets only the core rules that are on, and each
+//            opt-in rule that is on goes to ~/.claude/rules/skill-forge-<name>.md (docs/RULES.md). With
+//            SKF_CLOUD_URL and SKF_CLOUD_TOKEN set, it also installs the Project skills SKF Cloud lists for
+//            the environment's project and applies its rule settings, which win over the repos'
 //            (docs/PROJECT-SKILLS.md; SKF_PROJECT_SKILLS=0 turns that off). SKF_MCP_HIDE=<Name>,... hides
 //            those account connectors from the environment's threads (docs/CONNECTORS.md). Logs to ~/skf-setup.log. A name or file that
 //            cannot be installed is recorded as failed; everything else still installs, and it
@@ -30,9 +32,9 @@
 //            bootstrap failed) it only records the failure, offline. Always exits 0;
 //            SKF_REFRESH=0 at setup leaves the hook out.
 //   installed [--json]
-//            Read-only, from local files: the rules variant, the opt-in rules that are on (and the repos that
-//            switched them on) and those available, the subagents, and the skills with their source
-//            (docs/OPT-IN-RULES.md).
+//            Read-only, from local files: the rules variant, every rule's state and what set it, the opt-in
+//            rules that are on (and the repos that switched them on) and those available, the subagents,
+//            and the skills with their source (docs/RULES.md).
 //   ensure [--repo <dir>] [--check] [--upgrade <name>] [--hook] [--write-hook]
 //            Any machine: install the repo's declared skills that no copy provides into
 //            <repo>/.claude/skills (docs/REPO-SKILL-INSTALL.md). Writes nothing tracked.
@@ -152,7 +154,7 @@ const isWorkstationOnly = (skill) => (Array.isArray(skill.tags) && skill.tags.in
 // An install destination we may own: a file under <target>/{rules,agents,skills}.
 const isOwnedDest = (dest, root = claudeDir()) => typeof dest === 'string' && path.isAbsolute(dest)
   && OWNED_KINDS.some((kind) => isUnder(dest, path.join(root, kind)));
-// Opt-in rules (docs/OPT-IN-RULES.md): names as the registry validates them; each one that is on is one file.
+// Opt-in rules (docs/RULES.md): names as the registry validates them; each one that is on is one file.
 const RULE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const ruleDest = (name, root = claudeDir()) => path.join(root, 'rules', `skill-forge-${name}.md`);
 /** The opt-in rule a destination holds (rules/skill-forge-<name>.md), or null. */
@@ -228,6 +230,11 @@ function readState(root = claudeDir()) {
     // Every opt-in rule the registry had at the install's ref, with the repos that switched it on (null: a state from
     // before the field, or SKF_FROM_REPOS=0). A name with version null was switched on but is not in the registry.
     optIn: readOptIn(raw.optIn),
+    // Every rule's state in this thread (spec #157; null: a state from before rule switches, which reads as "not
+    // chosen, every core rule on") and what marked the rules chosen ('project', repo names, or null).
+    ruleStates: readRuleStates(raw.ruleStates),
+    rulesChosen: raw.rulesChosen === 'project' ? 'project'
+      : Array.isArray(raw.rulesChosen) && raw.rulesChosen.every((repo) => typeof repo === 'string') && raw.rulesChosen.length > 0 ? raw.rulesChosen : null,
     // The setup script's SKF_WORK_GATE and SKF_DD_PROJECT (null: neither set, the release default applies).
     work: raw.work && typeof raw.work === 'object' && !Array.isArray(raw.work)
       ? { gate: WORK_GATES.includes(raw.work.gate) ? raw.work.gate : null, ddProject: DD_PROJECT.test(raw.work.ddProject ?? '') ? raw.work.ddProject : null }
@@ -260,6 +267,172 @@ const rulesOnIn = (optIn) => Object.entries(optIn ?? {}).filter(([, entry]) => e
 /** Who switched a rule on, for the thread-start line and `installed`: `project`, then the repo names. */
 const ruleSources = (entry) => [...(entry.project ? ['project'] : []), ...entry.repos].join(', ');
 
+// --- rule switches (spec #157, docs/RULES.md) ---
+//
+// Every rule (a core rule is a marked section of the variant; an opt-in rule has its own file) is on, off or new in a
+// thread. Per rule: the Project's setting in SKF Cloud, then the cloned repos' (on when any says true, off when one
+// says false and none true), then, with no setting, new (off) when the rules were chosen, else the variant's own
+// answer: a core rule on, an opt-in rule off.
+
+const RULE_STATES = ['on', 'off', 'new'];
+const RULE_TEXT_MAX = 300;
+const oneLine = (value) => (typeof value === 'string' ? value.replace(/[\r\n\0]+/g, ' ').trim().slice(0, RULE_TEXT_MAX) : '');
+
+/** state.json `ruleStates`, checked: rule names, a known state, a source of 'variant', 'project' or repo names; null when absent. */
+function readRuleStates(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  for (const [name, entry] of Object.entries(raw)) {
+    if (!RULE_NAME.test(name) || !entry || typeof entry !== 'object' || !RULE_STATES.includes(entry.state)) continue;
+    const source = entry.source === 'variant' || entry.source === 'project' ? entry.source
+      : Array.isArray(entry.source) && entry.source.length > 0 && entry.source.every((repo) => typeof repo === 'string') ? entry.source : 'variant';
+    out[name] = {
+      version: typeof entry.version === 'string' && /^\d+\.\d+\.\d+$/.test(entry.version) ? entry.version : null,
+      kind: entry.kind === 'opt-in' ? 'opt-in' : 'core',
+      state: entry.state,
+      source,
+      needs: Array.isArray(entry.needs) ? entry.needs.filter((need) => typeof need === 'string' && RULE_NAME.test(need)) : [],
+      description: oneLine(entry.description),
+      fits: oneLine(entry.fits),
+      skip: oneLine(entry.skip),
+      coordinator: entry.coordinator === true
+    };
+  }
+  return out;
+}
+
+/**
+ * The rules a variant can carry, from registry.json: `rules` (core rules whose `in` names the variant, and every rule
+ * with a file), or `optInRules` in a registry from before rule switches. [{ name, version, kind, needs, ... }].
+ */
+function registryRuleList(registry, variant) {
+  const listed = Array.isArray(registry.rules) ? registry.rules : Array.isArray(registry.optInRules) ? registry.optInRules : [];
+  return listed.filter((rule) => RULE_NAME.test(rule?.name ?? '') && typeof rule.version === 'string')
+    .filter((rule) => rule.file || (variant && Array.isArray(rule.in) && rule.in.includes(variant)))
+    .map((rule) => ({
+      name: rule.name, version: rule.version, kind: rule.file ? 'opt-in' : 'core',
+      needs: Array.isArray(rule.needs) ? rule.needs.filter((need) => typeof need === 'string' && RULE_NAME.test(need)) : [],
+      description: oneLine(rule.description), fits: oneLine(rule.fits), skip: oneLine(rule.skip), coordinator: rule.coordinator === true
+    }));
+}
+
+/**
+ * Each rule's state and source from the settings: `project` ({ states: { name: 'on'|'off' }, chosen }) and `repos`
+ * ({ on, off: Map name -> [repo], chosen: [repo] }). Returns { ruleStates, rulesChosen }.
+ */
+function resolveRules(list, { project = null, repos = null } = {}) {
+  const projectStates = project?.states ?? {};
+  const repoOn = repos?.on ?? new Map();
+  const repoOff = repos?.off ?? new Map();
+  const rulesChosen = project?.chosen ? 'project' : (repos?.chosen ?? []).length > 0 ? [...repos.chosen] : null;
+  const ruleStates = {};
+  for (const rule of list) {
+    let state;
+    let source;
+    if (projectStates[rule.name] === 'on' || projectStates[rule.name] === 'off') {
+      state = projectStates[rule.name];
+      source = 'project';
+    } else if (repoOn.has(rule.name)) {
+      state = 'on';
+      source = [...repoOn.get(rule.name)];
+    } else if (repoOff.has(rule.name)) {
+      state = 'off';
+      source = [...repoOff.get(rule.name)];
+    } else {
+      state = rulesChosen ? 'new' : rule.kind === 'core' ? 'on' : 'off';
+      source = 'variant';
+    }
+    const { name, ...rest } = rule;
+    ruleStates[name] = { ...rest, state, source };
+  }
+  return { ruleStates, rulesChosen };
+}
+
+/** The Project's rule settings from its SKF Cloud record: `rule_states`, or, from an older SKF Cloud, `rules` as on. */
+function projectRuleInputs(project) {
+  if (!project) return null;
+  const states = project.ruleStates ?? Object.fromEntries((project.rules ?? []).map((name) => [name, 'on']));
+  return { states, chosen: project.rulesChosen === true };
+}
+
+/** Repo settings recovered from recorded states, for a thread whose repos are not cloned yet. */
+function recordedRepoInputs(state) {
+  const on = new Map();
+  const off = new Map();
+  for (const [name, entry] of Object.entries(state?.ruleStates ?? {})) {
+    if (!Array.isArray(entry.source)) continue;
+    (entry.state === 'on' ? on : off).set(name, entry.source);
+  }
+  return { on, off, chosen: Array.isArray(state?.rulesChosen) ? state.rulesChosen : [] };
+}
+
+/** Sets a declaration's rule inputs: the Project's settings, the repos' (null: not read), and the Project's opt-in rules that are on. */
+function setRuleInputs(decl, project, repos) {
+  decl.ruleInputs = { project, repos };
+  decl.projectRules = Object.entries(project?.states ?? {}).filter(([, state]) => state === 'on').map(([name]) => name).sort();
+}
+
+/** The state.json fields a plan's rule states give (none when the plan resolved none). */
+const ruleStateFields = (plan) => (plan.ruleStates ? { ruleStates: plan.ruleStates, ...(plan.rulesChosen ? { rulesChosen: plan.rulesChosen } : {}) } : {});
+
+/** Who set a rule's state, for lines and reports: 'project', the repo names, or 'variant'. */
+const ruleSetBy = (entry) => (Array.isArray(entry.source) ? entry.source.join(', ') : entry.source);
+
+// A copy of lib/rule-sections.js composeRuleSections (this script is fetched as one file); test/skf-cloud-rules.test.mjs
+// keeps the two the same.
+const RULE_OPEN = /^<!-- rule ([a-z][a-z0-9-]*) -->$/;
+const RULE_CLOSE = '<!-- /rule -->';
+function composeRuleSections(text, isOn) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  // Every line with the rule it belongs to (null outside the rules); marker lines are dropped.
+  const items = [];
+  let rule = null;
+  for (const line of lines) {
+    const opening = RULE_OPEN.exec(line);
+    if (opening) rule = opening[1];
+    else if (line === RULE_CLOSE) rule = null;
+    else items.push({ line, rule });
+  }
+  const names = new Set(items.map((item) => item.rule).filter((name) => name !== null));
+  if (names.size === 0) return text;
+  if (![...names].some((name) => isOn(name))) return '';
+
+  // A `## ` heading outside the rules (not in a code fence) goes when every rule under it is off.
+  const drop = new Set();
+  let fence = false;
+  let heading = null;
+  const closeSection = () => {
+    if (heading && heading.rules > 0 && heading.on === 0 && !heading.plain) drop.add(heading.index);
+  };
+  items.forEach((item, index) => {
+    if (item.line.startsWith('```')) fence = !fence;
+    if (!fence && /^## /.test(item.line)) {
+      closeSection();
+      heading = item.rule === null ? { index, rules: 0, on: 0, plain: false } : null;
+      return;
+    }
+    if (!heading) return;
+    if (item.rule !== null) {
+      heading.rules += 1;
+      if (isOn(item.rule)) heading.on += 1;
+    } else if (item.line.trim() !== '') {
+      heading.plain = true;
+    }
+  });
+  closeSection();
+
+  const out = items.filter((item, index) => !drop.has(index) && (item.rule === null || isOn(item.rule))).map((item) => item.line);
+  // Runs of blank lines close up outside code fences only.
+  let inFence = false;
+  const closed = out.filter((line, index) => {
+    if (line.startsWith('```')) inFence = !inFence;
+    return inFence || !(line.trim() === '' && index > 0 && out[index - 1].trim() === '');
+  });
+  while (closed.length > 0 && closed[0].trim() === '') closed.shift();
+  while (closed.length > 0 && closed[closed.length - 1].trim() === '') closed.pop();
+  return closed.join('\n');
+}
+
 /** state.json `project`, checked: names only, at most PROJECT_SKILLS_MAX skills and PROJECT_RULES_MAX rules (null when not recorded); anything else is dropped. */
 function readProjectCache(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -268,12 +441,21 @@ function readProjectCache(raw) {
     skills: [...new Set(Array.isArray(raw.skills) ? raw.skills.filter((name) => typeof name === 'string' && isSafeName(name)) : [])].slice(0, PROJECT_SKILLS_MAX),
     // null: a cache written before Project rules, whose ETag may already cover rules it never stored (so it is not reused).
     rules: Array.isArray(raw.rules) ? [...new Set(raw.rules.filter((name) => typeof name === 'string' && RULE_NAME.test(name)))].slice(0, PROJECT_RULES_MAX) : null,
+    // Every rule the Project sets, on or off (spec #157); null: a cache written before rule switches (its ETag is not reused).
+    ruleStates: readSettingMap(raw.ruleStates),
+    rulesChosen: raw.rulesChosen === true,
     etag: text(raw.etag, 200),
     fetchedAt: text(raw.fetchedAt, 40),
     id: text(raw.id, 100),
     name: text(raw.name, 100),
     error: text(raw.error, 200)
   };
+}
+
+/** A { name: 'on'|'off' } map, checked (at most PROJECT_RULE_STATES_MAX names); null when absent. */
+function readSettingMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  return Object.fromEntries(Object.entries(raw).filter(([name, state]) => RULE_NAME.test(name) && (state === 'on' || state === 'off')).slice(0, PROJECT_RULE_STATES_MAX));
 }
 
 /** The repos folder: a flag, then SKF_REPOS_DIR, then the one install recorded, then /home/user. */
@@ -372,14 +554,19 @@ function readRepoNeeds(repos, log) {
 }
 
 /**
- * Opt-in rules the repositories switch on: name -> [repo], from `instructions.rules` (true only; false and absent
- * are off). A malformed value or name is logged and skipped, as for skills.
+ * The repositories' rule settings, from `instructions.rules` and `instructions.rulesChosen` (spec #157): { on, off:
+ * Map name -> [repo], chosen: [repo] }. A malformed value or name is logged and skipped, as for skills.
  */
-function readRepoRules(repos, log) {
+function readRepoRuleSettings(repos, log) {
   const on = new Map();
+  const off = new Map();
+  const chosen = [];
   for (const repo of repos) {
     const manifest = readRepoJson(repo.dir, MANIFEST_NAME);
-    const rules = manifest && typeof manifest === 'object' ? manifest.instructions?.rules : undefined;
+    const instructions = manifest && typeof manifest === 'object' ? manifest.instructions : undefined;
+    if (instructions?.rulesChosen === true) chosen.push(repo.name);
+    else if (instructions?.rulesChosen !== undefined && instructions.rulesChosen !== false) log(`skipped ${repo.name}/${MANIFEST_NAME}: instructions.rulesChosen is not true or false`);
+    const rules = instructions?.rules;
     if (rules === undefined) continue;
     if (!rules || typeof rules !== 'object' || Array.isArray(rules)) {
       log(`skipped ${repo.name}/${MANIFEST_NAME}: instructions.rules is not an object`);
@@ -387,16 +574,21 @@ function readRepoRules(repos, log) {
     }
     for (const [name, value] of Object.entries(rules)) {
       if (!RULE_NAME.test(name) || typeof value !== 'boolean') {
-        log(`skipped ${repo.name} opt-in rule ${shownName(name)}: bad name or value`);
+        log(`skipped ${repo.name} rule ${shownName(name)}: bad name or value`);
         continue;
       }
-      if (!value) continue;
-      if (!on.has(name)) on.set(name, []);
-      on.get(name).push(repo.name);
+      const into = value ? on : off;
+      if (!into.has(name)) into.set(name, []);
+      into.get(name).push(repo.name);
     }
   }
-  return on;
+  // Any repo's true wins over another's false.
+  for (const name of on.keys()) off.delete(name);
+  return { on, off, chosen };
 }
+
+/** The rules the repositories switch on: name -> [repo] (true only). */
+const readRepoRules = (repos, log) => readRepoRuleSettings(repos, log).on;
 
 // --- install ---
 
@@ -487,6 +679,15 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     return false;
   });
 
+  // Every rule's state (decl.ruleInputs: the Project's and the repos' settings; absent in a top-up, which composes
+  // nothing): null when not resolved.
+  const resolved = decl.ruleInputs ? resolveRules(registryRuleList(registry, decl.rules), decl.ruleInputs) : null;
+  const ruleOn = (name) => {
+    const entry = resolved?.ruleStates[name];
+    // A marked rule the registry does not list stays as the variant has it (on), unless the rules were chosen.
+    return entry ? entry.state === 'on' : !resolved?.rulesChosen;
+  };
+
   if (decl.rules) {
     const dest = path.join(root, 'rules', 'skill-forge.md');
     const variant = (registry.instructionVariants || []).find((entry) => entry.name === decl.rules);
@@ -503,8 +704,18 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
           || (rendered.claude !== null && hashBytes(rendered.claude) !== locked.files?.['CLAUDE.md'])) {
           throw new Error('hash mismatch');
         }
-        const body = [rendered.agents, rendered.claude].filter((part) => part !== null).join('\n\n');
-        planned.push({ dest, content: Buffer.from(`${body}\n`), label: `rules ${decl.rules}@${variant.version}` });
+        // The whole variant matched its lock; the file gets only the rules that apply, without marker lines.
+        const compose = (part) => {
+          if (part === null || !resolved) return part;
+          const text = composeRuleSections(part, ruleOn);
+          return text === '' ? null : text;
+        };
+        const body = [compose(rendered.agents), compose(rendered.claude)].filter((part) => part !== null).join('\n\n');
+        if (body === '') {
+          log(`rules ${decl.rules}: no core rule is on, so ${dest} is not written`);
+        } else {
+          planned.push({ dest, content: Buffer.from(`${body}\n`), label: `rules ${decl.rules}@${variant.version}` });
+        }
         versions[`rules:${decl.rules}`] = variant.version;
       } catch (error) {
         fail(`rules ${decl.rules}`, error.message, [dest]);
@@ -619,6 +830,12 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
       .filter((rule) => RULE_NAME.test(rule?.name ?? '') && typeof rule.version === 'string');
     for (const rule of known) optIn[rule.name] = entryOf(rule.version, rule.name);
     for (const name of [...on].sort()) {
+      // A core rule's setting is not an opt-in rule; an opt-in rule the Project sets off stays off whatever a repo says.
+      if (resolved?.ruleStates[name] && (resolved.ruleStates[name].kind === 'core' || resolved.ruleStates[name].state !== 'on')) {
+        if (optIn[name] && resolved.ruleStates[name].kind !== 'core') optIn[name] = entryOf(optIn[name].version, name);
+        else delete optIn[name];
+        continue;
+      }
       const dest = ruleDest(name, root);
       const rule = known.find((entry) => entry.name === name);
       if (!rule) {
@@ -645,7 +862,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
   const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => isSafeName(name)
     && (registry.skills || []).some((entry) => entry.name === name && Array.isArray(entry.tags) && entry.tags.includes('retired'))).sort();
-  return { planned, failed, failedDests, versions, skillSources, skipped, retired, optIn };
+  return { planned, failed, failedDests, versions, skillSources, skipped, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
 }
 
 /** Refuses a destination whose path below the target root runs through a symlink (we never write through links). */
@@ -754,19 +971,21 @@ async function runInstall() {
   try {
     const previous = readState();
     let needs = new Map();
+    let repoRules = null;
     if (decl.fromRepos) {
       try {
         const repos = findRepos(decl.reposDir);
         log(`repos: ${repos.map((repo) => repo.name).join(', ') || 'none'}`);
         needs = readRepoNeeds(repos, log);
-        decl.optIn = readRepoRules(repos, log);
+        repoRules = readRepoRuleSettings(repos, log);
+        decl.optIn = repoRules.on;
       } catch (error) {
         log(`FAILED reading repositories (installing the declaration only): ${error.code || error.message}`);
       }
     }
     const project = await readProjectSkills(previous?.project ?? null, log);
     decl.project = project?.skills ?? [];
-    decl.projectRules = project?.rules ?? [];
+    setRuleInputs(decl, projectRuleInputs(project), repoRules);
     const plan = await planInstall(decl, previous, log, needs);
     const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
     const mcpHide = syncMcpHide(readMcpHide(process.env, log), previous?.mcpHide ?? [], log);
@@ -786,6 +1005,7 @@ async function runInstall() {
       skipped: plan.skipped,
       retired: plan.retired,
       ...(plan.optIn ? { optIn: plan.optIn } : {}),
+      ...ruleStateFields(plan),
       ...(project ? { project } : {}),
       // Recorded only when the setup script chose: otherwise the release's default applies at each refresh.
       ...(workDeclaration() ? { work: workDeclaration() } : {}),
@@ -874,9 +1094,12 @@ async function runTopUp(args) {
       const projectMissing = (project?.skills ?? []).filter((name) => !higher.has(name) && !needs.has(name)
         && !(state.skipped[name]?.repos.length === 0));
       // Opt-in rules a repo or the Project's list switches on and not installed; one the registry lacked at this ref stays skipped.
-      const projectRuleNames = project?.rules ?? [];
+      // A core rule is never a file of its own, and an opt-in rule the Project sets off stays off; top-up composes nothing.
+      const projectInputs = projectRuleInputs(project);
+      const projectRuleNames = Object.entries(projectInputs?.states ?? {}).filter(([, value]) => value === 'on').map(([name]) => name);
       const rulesMissing = [...new Set([...ruleNeeds.keys(), ...projectRuleNames])]
-        .filter((name) => !isFile(ruleDest(name)) && state.optIn?.[name]?.version !== null);
+        .filter((name) => !isFile(ruleDest(name)) && state.optIn?.[name]?.version !== null
+          && state.ruleStates?.[name]?.kind !== 'core' && projectInputs?.states?.[name] !== 'off');
       if (!state.fromRepos && projectMissing.length === 0 && rulesMissing.length === 0) {
         log('nothing changed: this environment does not install repo-declared skills (SKF_FROM_REPOS=0, or a setup from before that feature)');
       } else if (missing.length === 0 && projectMissing.length === 0 && rulesMissing.length === 0) {
@@ -1213,7 +1436,7 @@ async function runRefresh(args) {
       const project = await readProjectSkills(previous.project, log, deadline);
       projectRecord = project;
       const names = (record) => (record ? `${[...record.skills].sort().join(',')}|${[...(record.rules ?? [])].sort().join(',')}` : null);
-      if (ref === previous.ref && names(project) === names(previous.project) && sameRulesOn(previous)) {
+      if (ref === previous.ref && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
         refresh = { at, from: previous.ref, to: ref, result: 'current', kept: Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [] };
         log(`already current at ${ref.slice(0, 12)}`);
@@ -1309,6 +1532,24 @@ function sameRulesOn(state) {
   if (repos.length === 0) return true;
   const key = (entries) => entries.map(([name, repos]) => `${name}:${[...repos].sort().join(',')}`).sort().join(';');
   return key([...readRepoRules(repos, () => {})]) === key(rulesOnIn(state.optIn).filter(([, entry]) => entry.repos.length > 0).map(([name, entry]) => [name, entry.repos]));
+}
+
+/**
+ * Whether the rule states recorded still follow from the settings now (the Project's, just read, and the cloned
+ * repos'), so a switch made since the snapshot refreshes even when main has not moved. A state from before rule
+ * switches never matches: its first refresh composes the rules file.
+ */
+function sameRuleStates(state, project) {
+  if (!state.ruleStates) return false;
+  let repos = null;
+  if (state.fromRepos) {
+    const found = findRepos(reposDirOf(state));
+    repos = found.length === 0 ? recordedRepoInputs(state) : readRepoRuleSettings(found, () => {});
+  }
+  const list = Object.entries(state.ruleStates).map(([name, entry]) => ({ name, ...entry }));
+  const now = resolveRules(list, { project: projectRuleInputs(project), repos });
+  const key = (states, chosen) => JSON.stringify([Object.entries(states).map(([name, entry]) => [name, entry.state, entry.source]).sort(), chosen ?? null]);
+  return key(now.ruleStates, now.rulesChosen) === key(state.ruleStates, state.rulesChosen);
 }
 
 const SNAPSHOT_STALE_DAYS = 7;
@@ -1433,11 +1674,17 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
     lines.push(`Not updated: ${[...stale].map(([name, why]) => `${name} (${why})`).join('; ')}`);
   }
   const problems = lines.length > 2;
-  // Opt-in rules on (docs/OPT-IN-RULES.md): named so the agent knows the rule came from a switch; nothing when none is on.
+  // Opt-in rules on (docs/RULES.md): named so the agent knows the rule came from a switch; nothing when none is on.
   const rulesOn = rulesOnIn(state.optIn).filter(([name, entry]) => entry.version !== null && isFile(ruleDest(name, root)));
   if (rulesOn.length > 0) {
     lines.push(`Opt-in rules on: ${rulesOn.map(([name, entry]) => `${name} ${state.versions[`rule:${name}`] ?? entry.version} (${ruleSources(entry)})`).join('; ')}`);
   }
+  // Rule switches (spec #157): a core rule set off, and, once the rules were chosen, rules with no setting yet.
+  const ruleEntries = Object.entries(state.ruleStates ?? {});
+  const coreOff = ruleEntries.filter(([, entry]) => entry.kind === 'core' && entry.state === 'off');
+  if (coreOff.length > 0) lines.push(`Rules off: ${coreOff.map(([name, entry]) => `${name} (${ruleSetBy(entry)})`).join('; ')}`);
+  const fresh = ruleEntries.filter(([, entry]) => entry.state === 'new').map(([name]) => name);
+  if (state.rulesChosen && fresh.length > 0) lines.push(`New rules to consider: ${fresh.join(', ')}`);
   // Every thread starts from the same snapshot, so a failed or long catch-up repeats in each one; a rebuild ends it.
   const days = snapshotAgeDays();
   const caughtUp = state.refresh?.result === 'updated' && days !== null && days > SNAPSHOT_STALE_DAYS;
@@ -1491,10 +1738,15 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   }
   const repos = decl.fromRepos ? findRepos(decl.reposDir) : [];
   const needs = decl.fromRepos ? readRepoNeeds(repos, log) : new Map();
-  // Opt-in rules follow the repos' switches, so a switch turned off goes at the next thread start. With no repo found
-  // (not cloned yet) the recorded ones stay on.
-  decl.optIn = decl.fromRepos ? readRepoRules(repos, log) : null;
-  if (decl.optIn && repos.length === 0) for (const [name, entry] of rulesOnIn(previous.optIn)) if (entry.repos.length > 0) decl.optIn.set(name, entry.repos);
+  // Rules follow the repos' settings, so a switch goes at the next thread start. With no repo found (not cloned yet)
+  // the recorded settings stay.
+  let repoRules = decl.fromRepos ? readRepoRuleSettings(repos, log) : null;
+  if (repoRules && repos.length === 0) {
+    repoRules = recordedRepoInputs(previous);
+    for (const [name, entry] of rulesOnIn(previous.optIn)) if (entry.repos.length > 0 && !repoRules.on.has(name)) repoRules.on.set(name, entry.repos);
+  }
+  decl.optIn = repoRules?.on ?? null;
+  setRuleInputs(decl, projectRuleInputs(project), repoRules);
   // Only the registry, its lock or the script itself (each throws) stop the whole refresh.
   const plan = await planInstall(decl, previous, log, needs);
   // Run by the hook from its cache, this script is the one at `ref`: keep it for doctor instead of downloading it again.
@@ -1584,9 +1836,10 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, project: _old, optIn: _oldOptIn, ...current } = readJsonFile(statePath()) ?? {};
+  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, ...current } = readJsonFile(statePath()) ?? {};
   if (project) current.project = project;
   if (plan.optIn) current.optIn = plan.optIn;
+  Object.assign(current, ruleStateFields(plan));
   writeAtomic(statePath(), `${JSON.stringify({
     ...current, version: STATE_VERSION, ref: retry ? previous.ref : ref, base, skills: decl.skills, skillSources: plan.skillSources, skipped: plan.skipped,
     // Names no cloned repo declares right now keep their mark, like their skips above.
@@ -3335,6 +3588,18 @@ function optInReport(state, root = claudeDir()) {
 }
 
 /**
+ * Every rule's state in this thread, for `installed` and doctor (spec #157): { chosen, rules: [{ name, version,
+ * kind, state, source }] } with `source` 'variant', 'project' or the repo names joined; null without recorded states.
+ */
+function rulesReport(state) {
+  if (!state?.ruleStates) return null;
+  return {
+    chosen: state.rulesChosen ?? null,
+    rules: Object.entries(state.ruleStates).map(([name, entry]) => ({ name, version: entry.version, kind: entry.kind, state: entry.state, source: ruleSetBy(entry) }))
+  };
+}
+
+/**
  * `installed [--json]`: what Skill Forge installed in this thread or environment, from local files only (no network,
  * no SKF Cloud), so a standalone user can answer "what is installed here".
  */
@@ -3356,6 +3621,7 @@ function runInstalled(args) {
     rules: state.rules ? { variant: state.rules, version: state.versions[`rules:${state.rules}`] ?? null, installed: isFile(path.join(root, 'rules', 'skill-forge.md')) } : null,
     projectRules: state.projectRules && isFile(path.join(root, 'rules', 'project.md')),
     optIn: optInReport(state, root),
+    ruleStates: rulesReport(state),
     agents: state.agents ? { set: state.agents, version: state.versions[`agents:${state.agents}`] ?? null, names: agentFiles } : null,
     skills: Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))
       .filter(([name]) => isFile(path.join(root, 'skills', name, 'SKILL.md')))
@@ -3375,9 +3641,41 @@ function runInstalled(args) {
     if (report.optIn.unknown.length > 0) out.push(`Opt-in rules unknown to the registry: ${report.optIn.unknown.map((rule) => `${rule.name} (${ruleSources(rule)})`).join('; ')}`);
     out.push('Switch a rule on or off in a repo\'s skill-forge.json "instructions.rules", or for the whole Project in SKF Cloud (Project rules); the claude-project-steward skill does either.');
   }
+  if (report.ruleStates) {
+    out.push(`Rules chosen: ${state.rulesChosen ? `yes (${Array.isArray(state.rulesChosen) ? state.rulesChosen.join(', ') : state.rulesChosen})` : 'no (each core rule is on unless something sets it off)'}`);
+    out.push(`Rule states: ${report.ruleStates.rules.map((rule) => `${rule.name} ${rule.state} (${rule.kind}; ${rule.source === 'variant' ? 'no setting' : `set by ${rule.source}`})`).join('; ') || 'none'}`);
+  }
   out.push(`Subagents: ${report.agents ? `${report.agents.set} ${report.agents.version ?? '?'} (${report.agents.names.join(', ') || 'no files'})` : 'none'}`);
   out.push(`Skills: ${report.skills.map((skill) => `${skill.name} ${skill.version ?? '?'} (${sourceOf(skill.source)})`).join('; ') || 'none'}`);
   process.stdout.write(`${out.join('\n')}\n`);
+}
+
+/** Rule switches (spec #157): never chosen, rules with no setting, rules set off and who set them, a rule on that leans on one off. */
+function checkRuleStates(findings, state) {
+  if (!state?.ruleStates) return;
+  const entries = Object.entries(state.ruleStates);
+  if (entries.length === 0) return;
+  if (!state.rulesChosen) {
+    findings.push(finding('D-rules-unchosen', 'note', 'owner-account', 'this Project\'s rules were never chosen, so threads get every core rule the setup declares',
+      'Ask the claude-project-steward skill to suggest the rules (and skills) that fit this project; nothing is saved before the owner confirms.'));
+  }
+  const fresh = entries.filter(([, entry]) => entry.state === 'new').map(([name]) => name);
+  if (fresh.length > 0) {
+    findings.push(finding('D-rule-new', 'note', 'owner-account', `rules with no setting, off until someone decides: ${fresh.join(', ')}`,
+      'The steward can suggest each one with a reason; the owner sets it on or off on the Console Project page or with update_project_rules.'));
+  }
+  const off = entries.filter(([, entry]) => entry.state === 'off' && entry.source !== 'variant');
+  if (off.length > 0) {
+    findings.push(finding('D-rule-off', 'note', 'owner-account', `rules set off: ${off.map(([name, entry]) => `${name} (${ruleSetBy(entry)})`).join('; ')}`,
+      'Nothing to do unless one should be on: a Project setting is changed in the Console or with update_project_rules, a repo setting in its skill-forge.json.'));
+  }
+  const on = (name) => state.ruleStates[name]?.state === 'on';
+  const leaning = entries.filter(([, entry]) => entry.state === 'on')
+    .flatMap(([name, entry]) => entry.needs.filter((need) => state.ruleStates[need] && !on(need)).map((need) => `${name} needs ${need}`));
+  if (leaning.length > 0) {
+    findings.push(finding('D-rule-needs', 'note', 'owner-account', `rules on that lean on a rule that is not: ${leaning.join('; ')}`,
+      'Set the needed rule on, or the leaning rule off, so threads do not follow a rule whose groundwork is missing.'));
+  }
 }
 
 /** Opt-in rules: a switch the registry lacks (issue), and a rule that loads twice, from the thread file and a committed block (note). */
@@ -3385,7 +3683,7 @@ function checkOptIn(findings, repos, state) {
   if (!state?.optIn) return;
   const on = readRepoRules(repos, () => {});
   for (const [name, repoNames] of on) {
-    if (state.optIn[name]?.version) continue;
+    if (state.optIn[name]?.version || state.ruleStates?.[name]) continue;
     findings.push(finding('D-rule-unknown', 'issue', 'thread-pr', `${repoNames.join(', ')} switch${repoNames.length === 1 ? 'es' : ''} on opt-in rule ${name} in ${MANIFEST_NAME}, but the registry at ${state.ref.slice(0, 12)} has no such rule`,
       `Fix the name in "instructions.rules" of ${repoNames.join(', ')} (node ~/.claude/skill-forge/skf-cloud.mjs installed lists the rules available), or remove it; then install --top-up.`));
   }
@@ -3432,6 +3730,7 @@ async function runDoctor(args) {
   checkRepos(findings, repos, state, localHooks);
   checkRetired(findings, repos, state);
   checkOptIn(findings, repos, state);
+  checkRuleStates(findings, state);
   await checkSuggestions(findings, state, repos, offline, base);
   const context = option('--context');
   if (context) {
@@ -3442,7 +3741,8 @@ async function runDoctor(args) {
   // `project` (issue #124, additive): the Project skills last read from SKF Cloud, or null when the read is off.
   const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, rules: state.project.rules ?? [], fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
   // `optIn` (issue #142, additive): the opt-in rules on, available and unknown, or null when none were recorded.
-  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state) };
+  // `rules` (spec #157, additive): every rule's state and what set it, or null before rule switches.
+  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state), rules: rulesReport(state) };
 
   if (args.includes('--json')) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -3669,7 +3969,9 @@ function workDeclaration() {
 function workConfig(state) {
   const gate = [process.env.SKF_WORK_GATE, state?.work?.gate].find((value) => WORK_GATES.includes(value)) ?? WORK_GATE_DEFAULT;
   const ddProject = [process.env.SKF_DD_PROJECT, state?.work?.ddProject].find((value) => DD_PROJECT.test(value ?? '')) ?? null;
-  return { gate, ddProject, on: gate !== 'off' && ddProject !== null };
+  // With work-items-first off (spec #157), the gate is quiet: the rule it enforces does not apply.
+  const ruleOff = Boolean(state?.ruleStates?.['work-items-first']) && state.ruleStates['work-items-first'].state !== 'on';
+  return { gate, ddProject, ruleOff, on: gate !== 'off' && ddProject !== null && !ruleOff };
 }
 
 /**
@@ -3933,13 +4235,13 @@ async function runWork(args) {
   }
   if (args.includes('--status')) {
     const work = SESSION_ID.test(session) ? readJsonFile(path.join(workDir(), `${session}.json`)) : null;
-    const status = { gate: config.gate, ddProject: config.ddProject, hooks: hasWorkHooks(), session: SESSION_ID.test(session) ? session : null, work: work ?? null };
+    const status = { gate: config.gate, ddProject: config.ddProject, ...(config.ruleOff ? { ruleOff: 'work-items-first' } : {}), hooks: hasWorkHooks(), session: SESSION_ID.test(session) ? session : null, work: work ?? null };
     if (args.includes('--json')) {
       process.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
       return;
     }
     const active = work && typeof work.item === 'string' ? `${work.item}${work.stage ? ` (${work.stage})` : ''}, last DD call ${work.lastCall}` : 'none';
-    process.stdout.write([`skf-cloud work: gate ${config.gate}${config.ddProject ? `, DD project ${config.ddProject}` : ', no DD project'}, hooks ${status.hooks ? 'present' : 'absent'}`,
+    process.stdout.write([`skf-cloud work: gate ${config.gate}${config.ddProject ? `, DD project ${config.ddProject}` : ', no DD project'}${config.ruleOff ? ', quiet (rule work-items-first is off)' : ''}, hooks ${status.hooks ? 'present' : 'absent'}`,
       `active item: ${active}${work?.waiver ? `; waived: ${work.waiver.reason}` : ''}`].join('\n') + '\n');
     return;
   }
@@ -4181,6 +4483,7 @@ async function postCloud(config, route, body) {
 
 const PROJECT_SKILLS_MAX = 50;
 const PROJECT_RULES_MAX = 20;
+const PROJECT_RULE_STATES_MAX = 50;
 const PROJECT_SKILLS_TIMEOUT_MS = 3000;
 
 /** Whether this environment reads its Project skills: SKF Cloud configured and SKF_PROJECT_SKILLS is not 0. */
@@ -4198,13 +4501,13 @@ async function readProjectSkills(cached, log, deadline = null) {
   const at = new Date().toISOString();
   const keep = (why) => {
     log(`FAILED reading Project skills from SKF Cloud (kept ${cached?.skills.length ?? 0} cached): ${why}`);
-    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
+    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
   };
   let response;
   try {
     response = await cloudRequest(`${config.url}/ingest/v1/project-skills`, {
-      // A cache without `rules` (an older script's) never sends its ETag: SKF Cloud's ETag covers the rules too.
-      headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(cached?.etag && Array.isArray(cached.rules) ? { 'if-none-match': cached.etag } : {}) },
+      // A cache without `rules` or `ruleStates` (an older script's) never sends its ETag: SKF Cloud's ETag covers them too.
+      headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates ? { 'if-none-match': cached.etag } : {}) },
       timeoutMs: PROJECT_SKILLS_TIMEOUT_MS, maxBytes: 64 * 1024, deadline
     });
   } catch (error) {
@@ -4212,11 +4515,11 @@ async function readProjectSkills(cached, log, deadline = null) {
   }
   if (response.status === 304 && cached) {
     log(`Project skills unchanged: ${cached.skills.join(', ') || 'none'}`);
-    return { ...cached, rules: cached.rules ?? [], fetchedAt: at, error: null };
+    return { ...cached, rules: cached.rules ?? [], ruleStates: cached.ruleStates ?? {}, fetchedAt: at, error: null };
   }
   if (response.status === 404) {
     log('Project skills: SKF Cloud does not serve them (404), so none');
-    return { skills: [], rules: [], etag: null, fetchedAt: at, id: null, name: null, error: null };
+    return { skills: [], rules: [], ruleStates: {}, rulesChosen: false, etag: null, fetchedAt: at, id: null, name: null, error: null };
   }
   let body = null;
   try {
@@ -4226,7 +4529,8 @@ async function readProjectSkills(cached, log, deadline = null) {
   }
   if (response.status !== 200) return keep(classifyCloud(null, response.status, body).reason);
   const project = body?.project;
-  if (body?.v !== 1 || !Array.isArray(body.skills) || (body.rules !== undefined && !Array.isArray(body.rules)) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
+  if (body?.v !== 1 || !Array.isArray(body.skills) || (body.rules !== undefined && !Array.isArray(body.rules))
+    || (body.rule_states !== undefined && !Array.isArray(body.rule_states)) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
     return keep('the answer is not a Project skills list');
   }
   const names = body.skills.map((entry) => entry?.name).filter((name) => typeof name === 'string' && isSafeName(name));
@@ -4235,8 +4539,20 @@ async function readProjectSkills(cached, log, deadline = null) {
   const ruleNames = (body.rules ?? []).map((entry) => entry?.name).filter((name) => typeof name === 'string' && RULE_NAME.test(name));
   if (ruleNames.length < (body.rules ?? []).length) log(`Project rules: ${body.rules.length - ruleNames.length} bad name(s) ignored`);
   const rules = [...new Set(ruleNames)].slice(0, PROJECT_RULES_MAX);
-  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}${rules.length > 0 ? `; Project rules: ${rules.join(', ')}` : ''}`);
-  return { skills, rules, etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
+  // rule_states (platform issue #61) is every rule the Project sets, core rules included; an SKF Cloud from before it
+  // sends only `rules`, which are on.
+  const ruleStates = {};
+  if (Array.isArray(body.rule_states)) {
+    for (const entry of body.rule_states.slice(0, PROJECT_RULE_STATES_MAX)) {
+      if (typeof entry?.name === 'string' && RULE_NAME.test(entry.name) && (entry.state === 'on' || entry.state === 'off')) ruleStates[entry.name] = entry.state;
+    }
+  } else {
+    for (const name of rules) ruleStates[name] = 'on';
+  }
+  const rulesChosen = body.rules_chosen === true;
+  const off = Object.keys(ruleStates).filter((name) => ruleStates[name] === 'off');
+  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}${rules.length > 0 ? `; Project rules: ${rules.join(', ')}` : ''}${off.length > 0 ? `; rules set off: ${off.join(', ')}` : ''}${rulesChosen ? '; rules chosen' : ''}`);
+  return { skills, rules, ruleStates, rulesChosen, etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
 }
 
 /** GitHub owner/name of a clone's origin remote, or null. */
@@ -4538,12 +4854,18 @@ async function reportInstalls(trigger, log) {
     // A skip with no repos is a Project skill the registry lacks.
     if (!state.skillSources[name]) skills.push({ name, origin: state.skipped[name].repos.length === 0 ? 'project' : 'repo', state: 'missing' });
   }
+  // Every rule with its state and the registry's text (spec #157): how the Console lists rules, since SKF Cloud
+  // holds no rule text. At most 100, as SKF Cloud accepts.
+  const rules = Object.entries(state.ruleStates ?? {}).slice(0, 100).map(([name, entry]) => ({
+    name, ...(entry.version ? { version: entry.version } : {}), kind: entry.kind, state: entry.state, source: ruleSetBy(entry),
+    description: entry.description, fits: entry.fits, skip: entry.skip, needs: entry.needs.slice(0, 20), coordinator: entry.coordinator
+  }));
   const sent = await postCloud(config, '/ingest/v1/installs', {
     v: 1, install_id: crypto.randomBytes(16).toString('hex'), at: new Date().toISOString(),
-    ...(/^[0-9a-f]{40}$/.test(state.ref) ? { skf_ref: state.ref } : {}), trigger, skills
+    ...(/^[0-9a-f]{40}$/.test(state.ref) ? { skf_ref: state.ref } : {}), trigger, skills, ...(state.ruleStates ? { rules } : {})
   });
   if (sent.ok) {
-    log(`install state -> SKF Cloud (${skills.length} skill(s))`);
+    log(`install state -> SKF Cloud (${skills.length} skill(s)${state.ruleStates ? `, ${rules.length} rule(s)` : ''})`);
     return { ok: true };
   }
   log(`FAILED sending the install state to SKF Cloud: ${sent.reason}`);
@@ -4564,7 +4886,7 @@ function checkProjectSkills(findings, state) {
       'In the Console, put the environment in its project (Projects, Unplaced), or with the Skill Forge connector call place_environment. Its Project skills install at the next thread start.'));
   }
   for (const name of project.rules ?? []) {
-    if (state.optIn?.[name]?.version === null) {
+    if (state.optIn?.[name]?.version === null && !state.ruleStates?.[name]) {
       findings.push(finding('D-project-rule-unknown', 'issue', 'owner-account', `Project rule ${name} is not an opt-in rule in the registry at ${String(state.ref).slice(0, 7)}, so it is not installed`,
         'On the Console Project page (or with update_project_rules), correct the name or switch it off; node ~/.claude/skill-forge/skf-cloud.mjs installed lists the rules available.'));
     }

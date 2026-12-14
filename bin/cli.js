@@ -986,6 +986,8 @@ async function renderInstructionVariant(variant) {
 function composeVariant(rendered, isOn) {
   const part = (text) => {
     if (text === null) return null;
+    // Malformed markers throw here, before a cut could drop the rest of the text.
+    parseRuleSections(text);
     const composed = composeRuleSections(text, isOn);
     return composed === '' ? null : composed;
   };
@@ -1399,7 +1401,7 @@ function readManagedInstructions(manifest) {
  * switches on). Returns the names that are on, sorted; an unknown name is refused, so sync
  * stops before writing anything.
  */
-function readOptInRuleSwitches(manifest) {
+function readRuleSwitches(manifest) {
   const config = manifest.instructions;
   if (!isPlainObject(config) || config.rules === undefined) return {};
   if (!isPlainObject(config.rules)) throw new Error(`${PROJECT_MANIFEST_NAME} "instructions.rules" must be an object of rule name to true or false.`);
@@ -1418,7 +1420,7 @@ function assertKnownRules(registry, switches) {
 
 /** The opt-in rules this manifest switches on, checked against the registry, with their blocks. */
 async function resolveOptInRules(registry, manifest) {
-  const switches = readOptInRuleSwitches(manifest);
+  const switches = readRuleSwitches(manifest);
   assertKnownRules(registry, switches);
   const rules = [];
   for (const name of Object.keys(switches).sort()) {
@@ -1430,7 +1432,7 @@ async function resolveOptInRules(registry, manifest) {
 
 /** The core rules this manifest sets, on or off, for the lock: { name: { version, state } }. */
 function coreRuleSettings(registry, manifest) {
-  const switches = readOptInRuleSwitches(manifest);
+  const switches = readRuleSwitches(manifest);
   const settings = {};
   for (const name of Object.keys(switches).sort()) {
     const rule = getRule(registry, name);
@@ -1455,7 +1457,7 @@ async function resolveManagedInstructions(registry, manifest) {
     throw new Error(`Instructions variant "${variant.name}"@${variant.version} does not satisfy range "${declared.range}" (${PROJECT_MANIFEST_NAME}). Update the range or the registry.`);
   }
   // Core rules this repo turns off are cut from the block (docs/RULES.md); the rest follow their default.
-  const switches = readOptInRuleSwitches(manifest);
+  const switches = readRuleSwitches(manifest);
   const chosen = readRulesChosen(manifest);
   const isOn = (name) => {
     const rule = getRule(registry, name);
@@ -3786,7 +3788,7 @@ async function runInstructionsUse(projectRoot, spec) {
 async function computeRulesListing(projectRoot) {
   const registry = await readRegistry();
   const manifest = await readProjectManifest(projectRoot);
-  const switches = readOptInRuleSwitches(manifest);
+  const switches = readRuleSwitches(manifest);
   const chosen = readRulesChosen(manifest);
   const declared = readManagedInstructions(manifest);
   const variant = declared ? getInstructionVariant(registry, declared.variant) : null;
@@ -3852,7 +3854,7 @@ async function readRulesManifest(projectRoot, what) {
   if (manifest.instructions !== undefined && !isPlainObject(manifest.instructions)) {
     throw new Error(`${PROJECT_MANIFEST_NAME} "instructions" must be an object; fix it by hand first.`);
   }
-  readOptInRuleSwitches(manifest);
+  readRuleSwitches(manifest);
   readRulesChosen(manifest);
   return manifest;
 }
@@ -3865,7 +3867,7 @@ async function runRulesSwitch(projectRoot, action, name) {
   if (!name) throw new Error(`Name a rule: "${CLI_NAME} project rules ${action} <rule>".`);
   const registry = await readRegistry();
   const manifest = await readRulesManifest(projectRoot, `rules ${action}`);
-  const switches = readOptInRuleSwitches(manifest);
+  const switches = readRuleSwitches(manifest);
   const rule = getRule(registry, name);
   if (!rule && (action !== 'unset' || switches[name] === undefined)) {
     throw new Error(`Unknown rule "${name}". Known: ${ruleNames(registry)}.`);
@@ -3887,9 +3889,14 @@ async function runRulesSwitch(projectRoot, action, name) {
   if (!rule.file && !(declared && (rule.in || []).includes(declared.variant))) {
     console.log(chalk.yellow(`  ${name} is a core rule of the ${(rule.in || []).join(', ')} variant; this repo uses ${declared ? declared.variant : 'no variant'}, so the setting changes nothing here yet.`));
   }
+  const stateOf = (entry) => ruleState(entry, nextSwitches[entry.name], chosen);
   if (state !== 'on') {
-    const warning = needsWarning(name, rulesNeeding(registry, name, (entry) => ruleState(entry, nextSwitches[entry.name], chosen)));
+    const warning = needsWarning(name, rulesNeeding(registry, name, stateOf));
     if (warning) console.log(chalk.yellow(`  ${warning}`));
+  } else {
+    // On, while a rule it leans on is not.
+    const missing = (rule.needs || []).filter((need) => getRule(registry, need) && stateOf(getRule(registry, need)) !== 'on');
+    if (missing.length > 0) console.log(chalk.yellow(`  ${name} leans on ${missing.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} not on here.`));
   }
 }
 
@@ -3904,6 +3911,16 @@ async function runRulesChosen(projectRoot, value) {
   console.log(chalk.green(value === 'on'
     ? 'Rules chosen: only the rules set on here are on; a rule with no setting is new and off.'
     : 'Rules not chosen: core rules are on and opt-in rules off unless set here.'));
+  // A rule the mark turns off (new) that rules still on lean on gets the same warning as `off`.
+  const registry = await readRegistry();
+  const switches = next.instructions?.rules ?? {};
+  const chosen = readRulesChosen(next);
+  const stateOf = (entry) => ruleState(entry, switches[entry.name], chosen);
+  for (const rule of registryRules(registry)) {
+    if (stateOf(rule) === 'on') continue;
+    const warning = needsWarning(rule.name, rulesNeeding(registry, rule.name, stateOf));
+    if (warning) console.log(chalk.yellow(`  ${warning}`));
+  }
 }
 
 async function runProjectRules(projectRoot, action, name, options) {

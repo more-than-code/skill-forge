@@ -189,9 +189,10 @@ function readState(root = claudeDir()) {
   const strings = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []);
   const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
   const skills = strings(raw.skills);
-  // Version 1 state has no sources: everything it installed came from SKF_SKILLS.
+  // Version 1 state has no sources: everything it installed came from SKF_SKILLS. A name the project removed
+  // (spec #178) stays in `skills` but was not installed.
   const skillSources = {};
-  for (const name of skills) skillSources[name] = 'env';
+  for (const name of skills) if (object(raw.skipped)[name]?.reason !== 'project-excluded') skillSources[name] = 'env';
   for (const [name, source] of Object.entries(object(raw.skillSources))) {
     if (!isSafeName(name)) continue;
     if (source === 'env' || source === 'project') skillSources[name] = source;
@@ -453,6 +454,8 @@ function readProjectCache(raw) {
     // Every rule the Project sets, on or off (spec #157); null: a cache written before rule switches (its ETag is not reused).
     ruleStates: readSettingMap(raw.ruleStates),
     rulesChosen: raw.rulesChosen === true,
+    // The names the project removed (spec #178); null: a cache written before exclusions (its ETag is not reused).
+    excluded: Array.isArray(raw.excluded) ? [...new Set(raw.excluded.filter((name) => typeof name === 'string' && isSafeName(name)))].slice(0, PROJECT_SKILLS_MAX) : null,
     etag: text(raw.etag, 200),
     fetchedAt: text(raw.fetchedAt, 40),
     id: text(raw.id, 100),
@@ -789,8 +792,23 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   };
   const older = {};
 
+  // A Project exclusion (spec #178): a name the project removed is left out whatever declares it (SKF_SKILLS, a
+  // default, the Project list or a cloned repo), except the steward, which is how the Project is repaired. It is
+  // recorded as a skip with the repos that declare it, so the skills line, doctor and the install report say why.
+  const excluded = new Set((decl.excluded ?? []).filter((name) => name !== STEWARD));
+  if ((decl.excluded ?? []).includes(STEWARD)) log(`kept ${STEWARD}: it is never removed for a project, since it repairs the Project`);
+  const skipped = {};
+  const exclude = (name) => {
+    if (Object.hasOwn(skipped, name)) return;
+    skipped[name] = { reason: 'project-excluded', repos: (repoNeeds.get(name) ?? []).map((want) => want.repo), detail: 'removed for this project', version: null };
+    log(`skipped skill ${name} (removed for this project in SKF Cloud)`);
+  };
   const skillSources = {};
   for (const name of decl.skills) {
+    if (excluded.has(name)) {
+      exclude(name);
+      continue;
+    }
     const found = lookupSkill(name);
     const kept = isSafeName(name) ? ownedUnder(path.join(root, 'skills', name)) : [];
     skillSources[name] = 'env';
@@ -806,9 +824,12 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // Project skills (SKF Cloud's list for the environment's project): names SKF_SKILLS gives already stay the
   // environment's, and names a cloned repo declares are left to the repo below, with its ranges. A name the registry
   // lacks is a skip with no repos, which the skills line and doctor name as a Project skill.
-  const skipped = {};
   for (const name of decl.project ?? []) {
     if (higher.has(name) || skillSources[name] || repoNeeds.has(name)) continue;
+    if (excluded.has(name)) {
+      exclude(name);
+      continue;
+    }
     const found = lookupSkill(name);
     if (found.problem) {
       const workstation = found.problem === 'workstation-only';
@@ -825,6 +846,10 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // the repos asked for something this environment cannot give, and doctor says who fixes it.
   for (const [name, wants] of [...repoNeeds].sort(([a], [b]) => a.localeCompare(b))) {
     if (higher.has(name)) continue;
+    if (excluded.has(name)) {
+      exclude(name);
+      continue;
+    }
     const repos = wants.map((want) => want.repo);
     const found = lookupSkill(name);
     const outside = found.skill ? wants.filter((want) => !satisfiesRange(found.skill.version, want.range)) : [];
@@ -1071,6 +1096,7 @@ async function runInstall() {
     }
     const project = await readProjectSkills(previous?.project ?? null, log);
     decl.project = project?.skills ?? [];
+    decl.excluded = project?.excluded ?? [];
     setRuleInputs(decl, projectRuleInputs(project), repoRules);
     const plan = await planInstall(decl, previous, log, needs);
     const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
@@ -1176,12 +1202,15 @@ async function runTopUp(args) {
       const higher = new Set(Object.entries(state.skillSources)
         .filter(([name, source]) => source === 'env' || fs.existsSync(path.join(claudeDir(), 'skills', name, 'SKILL.md')))
         .map(([name]) => name));
-      const missing = [...needs].filter(([name, wants]) => !higher.has(name)
-        && !(Object.hasOwn(state.skipped, name) && stillSkipped(state.skipped[name], wants)));
-      // Project skills listed now and not installed; one the registry lacked at this ref stays skipped.
+      // Read first: a name the project removed (spec #178) is not added, and one no longer removed is added again.
       const project = await readProjectSkills(state.project, log);
+      const excluded = new Set(project?.excluded ?? []);
+      const stillOut = (name) => state.skipped[name]?.reason !== 'project-excluded' || excluded.has(name);
+      const missing = [...needs].filter(([name, wants]) => !higher.has(name)
+        && !(Object.hasOwn(state.skipped, name) && stillOut(name) && stillSkipped(state.skipped[name], wants)));
+      // Project skills listed now and not installed; one the registry lacked at this ref stays skipped.
       const projectMissing = (project?.skills ?? []).filter((name) => !higher.has(name) && !needs.has(name)
-        && !(state.skipped[name]?.repos.length === 0));
+        && !(state.skipped[name]?.repos.length === 0 && stillOut(name)));
       // Opt-in rules a repo or the Project's list switches on and not installed; one the registry lacked at this ref stays skipped.
       // A core rule is never a file of its own, and an opt-in rule the Project sets off stays off; top-up composes nothing.
       const projectInputs = projectRuleInputs(project);
@@ -1198,7 +1227,7 @@ async function runTopUp(args) {
       if (missing.length > 0 || projectMissing.length > 0 || rulesMissing.length > 0) {
         // The source is the environment's (SKF_BASE) or the public registry, never state.json's.
         const decl = {
-          ref: state.ref, base: process.env.SKF_BASE || DEFAULT_BASE, rules: '', agents: '', skills: [], projectRulesFile: '', project: projectMissing,
+          ref: state.ref, base: process.env.SKF_BASE || DEFAULT_BASE, rules: '', agents: '', skills: [], projectRulesFile: '', project: projectMissing, excluded: [...excluded],
           optIn: rulesMissing.length > 0 ? new Map(rulesMissing.filter((name) => ruleNeeds.has(name)).map((name) => [name, ruleNeeds.get(name)])) : null,
           projectRules: rulesMissing.filter((name) => projectRuleNames.includes(name))
         };
@@ -1227,11 +1256,11 @@ async function runTopUp(args) {
         for (const [name, source] of Object.entries(skillSources)) {
           if (source !== 'env' && needs.has(name)) skillSources[name] = needs.get(name).map((want) => want.repo);
         }
-        // Skips are kept only for names still declared (by a repo, or for a Project skill by the list); a name added now
-        // is no longer skipped.
+        // Skips are kept only for names still declared (by a repo, or for a Project skill by the list) or still removed
+        // for the project; a name added now is no longer skipped.
         const listed = new Set(project?.skills ?? []);
         const skipped = Object.fromEntries(Object.entries({ ...state.skipped, ...plan.skipped })
-          .filter(([name, skip]) => (skip.repos.length === 0 ? listed.has(name) : needs.has(name)) && !added.includes(name)));
+          .filter(([name, skip]) => (skip.reason === 'project-excluded' ? excluded.has(name) : skip.repos.length === 0 ? listed.has(name) : needs.has(name)) && !added.includes(name)));
         const earlier = state.failed.filter((entry) => !added.some((name) => failedFor(entry, name)));
         next = {
           ...next,
@@ -1250,6 +1279,9 @@ async function runTopUp(args) {
       // Top-up removes nothing: a name dropped from the list goes at the next refresh or setup, which read the list again.
       if (project) next.project = project;
       else delete next.project;
+      // A project-excluded skip for a name no longer removed is dropped even when nothing was added.
+      const staleSkips = Object.keys(next.skipped ?? {}).filter((name) => next.skipped[name]?.reason === 'project-excluded' && !excluded.has(name));
+      for (const name of staleSkips) delete next.skipped[name];
       if (missing.length > 0 || projectMissing.length > 0 || rulesMissing.length > 0 || JSON.stringify(project) !== JSON.stringify(state.project)) {
         writeAtomic(statePath(), `${JSON.stringify(next, null, 2)}\n`);
         skillsAdded = addedSkills.length > 0;
@@ -1536,7 +1568,7 @@ async function runRefresh(args) {
       const deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS);
       const project = await readProjectSkills(previous.project, log, deadline);
       projectRecord = project;
-      const names = (record) => (record ? `${[...record.skills].sort().join(',')}|${[...(record.rules ?? [])].sort().join(',')}` : null);
+      const names = (record) => (record ? `${[...record.skills].sort().join(',')}|${[...(record.rules ?? [])].sort().join(',')}|${[...(record.excluded ?? [])].sort().join(',')}` : null);
       if (ref === previous.ref && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
         refresh = { at, from: previous.ref, to: ref, result: 'current', kept: Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [] };
@@ -1748,8 +1780,16 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   const stale = new Map();
   // A pin no published version fits (spec #145, section 7) leads the line as a WARNING, not among the other skips.
   const warnings = [];
+  // Skills the project removed in SKF Cloud (spec #178), with who declares them: named so the agent knows why.
+  const removed = [];
   for (const [name, skip] of Object.entries(state.skipped)) {
     if (skip.reason === 'workstation-only') continue;
+    if (skip.reason === 'project-excluded') {
+      const owners = [...skip.repos, ...(state.skills.includes(name) ? ['environment'] : [])];
+      const notes = [...(owners.length > 0 ? [`declared by ${owners.join(', ')}`] : []), ...(installed(name) ? ['edited copy kept'] : [])];
+      removed.push(`${name}${notes.length > 0 ? ` (${notes.join('; ')})` : ''}`);
+      continue;
+    }
     const why = clip(skip.detail || skip.reason);
     if (skip.reason === 'range') {
       warnings.push(installed(name)
@@ -1809,6 +1849,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
       return `${name} ${entry.version} (${wants ? `${wants}; ` : ''}latest ${entry.latest})`;
     }).join('; ')}`);
   }
+  if (removed.length > 0) lines.push(`Removed for this project: ${removed.join('; ')}`);
   // Opt-in rules on (docs/RULES.md): named so the agent knows the rule came from a switch; nothing when none is on.
   const rulesOn = rulesOnIn(state.optIn).filter(([name, entry]) => entry.version !== null && isFile(ruleDest(name, root)));
   if (rulesOn.length > 0) {
@@ -1867,7 +1908,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: [...new Set([...previous.skills, ...(defaults ? DEFAULT_SKILLS : [])])],
     // One deadline for every fetch: the registry, the files and the script.
     projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: reposDirOf(previous), deadline, reuseLocal: true, project: project?.skills ?? [],
-    projectRules: project?.rules ?? []
+    projectRules: project?.rules ?? [], excluded: project?.excluded ?? []
   };
   // A refresh an earlier run started but did not record: files whose bytes are what it was writing count as ours,
   // not as edits, so a kill between the writes and the state write never freezes a package.
@@ -1927,14 +1968,16 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   // satisfies) is kept: a refresh updates repo skills and adds newly declared ones, but never removes one.
   // A Project skill the list (or a failed read's cached list) no longer names is not kept: it goes like an env name.
   for (const [name, source] of Object.entries(previous.skillSources)) {
-    if (source === 'env' || source === 'project' || plan.skillSources[name] !== undefined) continue;
+    // A skill the project removed (spec #178) goes too, like an env name.
+    if (source === 'env' || source === 'project' || plan.skillSources[name] !== undefined || plan.skipped[name]?.reason === 'project-excluded') continue;
     keepSkill(name);
     plan.skillSources[name] = needs.has(name) ? needs.get(name).map((want) => want.repo) : source;
     if (previous.versions[`skill:${name}`] !== undefined) plan.versions[`skill:${name}`] = previous.versions[`skill:${name}`];
   }
-  // Skips of names no cloned repo declares right now are kept too; a Project skill's skip (no repos) is planned again.
+  // Skips of names no cloned repo declares right now are kept too; a Project skill's skip (no repos) and a project
+  // exclusion are planned again.
   for (const [name, entry] of Object.entries(previous.skipped)) {
-    if (entry.repos.length > 0 && !needs.has(name) && !Object.hasOwn(plan.skipped, name)) plan.skipped[name] = entry;
+    if (entry.repos.length > 0 && entry.reason !== 'project-excluded' && !needs.has(name) && !Object.hasOwn(plan.skipped, name)) plan.skipped[name] = entry;
   }
   // A skill with any edited or foreign file is kept whole, never half updated, at its recorded version.
   const kept = [];
@@ -3544,6 +3587,8 @@ function checkRepos(findings, repos, state, localHooks = []) {
     const skip = recorded && stillSkipped(recorded, wants.get(name) || []) ? recorded : undefined;
     // Recorded as installed but absent: the install failed, and D-setup-failed already says so.
     if (state.fromRepos && !skip && Object.hasOwn(state.skillSources, name)) continue;
+    // Removed for this project in SKF Cloud: checkProjectSkills reports it.
+    if (skip?.reason === 'project-excluded') continue;
     if (skip?.reason === 'workstation-only') {
       const key = owners.join(', ');
       if (!workstationOnly.has(key)) workstationOnly.set(key, []);
@@ -3902,8 +3947,9 @@ async function runDoctor(args) {
     checkContextBase(findings, context, repos, offline);
   }
   if (inThread()) checkThreadPrompts(findings, repos, Boolean(context));
-  // `project` (issue #124, additive): the Project skills last read from SKF Cloud, or null when the read is off.
-  const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, rules: state.project.rules ?? [], fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
+  // `project` (issue #124, additive): the Project skills last read from SKF Cloud, or null when the read is off;
+  // `excluded` (spec #178, additive) the names the project removed.
+  const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, rules: state.project.rules ?? [], excluded: state.project.excluded ?? [], fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
   // `optIn` (issue #142, additive): the opt-in rules on, available and unknown, or null when none were recorded.
   // `rules` (spec #157, additive): every rule's state and what set it, or null before rule switches.
   const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state), rules: rulesReport(state) };
@@ -4669,13 +4715,13 @@ async function readProjectSkills(cached, log, deadline = null) {
   const at = new Date().toISOString();
   const keep = (why) => {
     log(`FAILED reading Project skills from SKF Cloud (kept ${cached?.skills.length ?? 0} cached): ${why}`);
-    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
+    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, excluded: cached?.excluded ?? null, etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
   };
   let response;
   try {
     response = await cloudRequest(`${config.url}/ingest/v1/project-skills`, {
-      // A cache without `rules` or `ruleStates` (an older script's) never sends its ETag: SKF Cloud's ETag covers them too.
-      headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates ? { 'if-none-match': cached.etag } : {}) },
+      // A cache without `rules`, `ruleStates` or `excluded` (an older script's) never sends its ETag: SKF Cloud's ETag covers them too.
+      headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates && Array.isArray(cached.excluded) ? { 'if-none-match': cached.etag } : {}) },
       timeoutMs: PROJECT_SKILLS_TIMEOUT_MS, maxBytes: 64 * 1024, deadline
     });
   } catch (error) {
@@ -4683,11 +4729,11 @@ async function readProjectSkills(cached, log, deadline = null) {
   }
   if (response.status === 304 && cached) {
     log(`Project skills unchanged: ${cached.skills.join(', ') || 'none'}`);
-    return { ...cached, rules: cached.rules ?? [], ruleStates: cached.ruleStates ?? {}, fetchedAt: at, error: null };
+    return { ...cached, rules: cached.rules ?? [], ruleStates: cached.ruleStates ?? {}, excluded: cached.excluded ?? [], fetchedAt: at, error: null };
   }
   if (response.status === 404) {
     log('Project skills: SKF Cloud does not serve them (404), so none');
-    return { skills: [], rules: [], ruleStates: {}, rulesChosen: false, etag: null, fetchedAt: at, id: null, name: null, error: null };
+    return { skills: [], rules: [], ruleStates: {}, rulesChosen: false, excluded: [], etag: null, fetchedAt: at, id: null, name: null, error: null };
   }
   let body = null;
   try {
@@ -4698,7 +4744,7 @@ async function readProjectSkills(cached, log, deadline = null) {
   if (response.status !== 200) return keep(classifyCloud(null, response.status, body).reason);
   const project = body?.project;
   if (body?.v !== 1 || !Array.isArray(body.skills) || (body.rules !== undefined && !Array.isArray(body.rules))
-    || (body.rule_states !== undefined && !Array.isArray(body.rule_states)) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
+    || (body.rule_states !== undefined && !Array.isArray(body.rule_states)) || (body.excluded !== undefined && body.excluded !== null && !Array.isArray(body.excluded)) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
     return keep('the answer is not a Project skills list');
   }
   const names = body.skills.map((entry) => entry?.name).filter((name) => typeof name === 'string' && isSafeName(name));
@@ -4718,9 +4764,14 @@ async function readProjectSkills(cached, log, deadline = null) {
     for (const name of rules) ruleStates[name] = 'on';
   }
   const rulesChosen = body.rules_chosen === true;
+  // excluded (spec #178): names the project removed, whatever declares them; an SKF Cloud from before it sends none, and
+  // null (a Go nil slice) means none too.
+  const excludedNames = (body.excluded ?? []).map((entry) => entry?.name).filter((name) => typeof name === 'string' && isSafeName(name));
+  if (excludedNames.length < (body.excluded ?? []).length) log(`Project exclusions: ${body.excluded.length - excludedNames.length} unsafe name(s) ignored`);
+  const excluded = [...new Set(excludedNames)].slice(0, PROJECT_SKILLS_MAX);
   const off = Object.keys(ruleStates).filter((name) => ruleStates[name] === 'off');
-  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}${rules.length > 0 ? `; Project rules: ${rules.join(', ')}` : ''}${off.length > 0 ? `; rules set off: ${off.join(', ')}` : ''}${rulesChosen ? '; rules chosen' : ''}`);
-  return { skills, rules, ruleStates, rulesChosen, etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
+  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}${rules.length > 0 ? `; Project rules: ${rules.join(', ')}` : ''}${off.length > 0 ? `; rules set off: ${off.join(', ')}` : ''}${rulesChosen ? '; rules chosen' : ''}${excluded.length > 0 ? `; removed for this project: ${excluded.join(', ')}` : ''}`);
+  return { skills, rules, ruleStates, rulesChosen, excluded, etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
 }
 
 /** GitHub owner/name of a clone's origin remote, or null. */
@@ -5073,6 +5124,12 @@ async function reportInstalls(trigger, log) {
   });
   for (const [name, skip] of Object.entries(state.skipped)) {
     if (state.skillSources[name]) continue;
+    if (skip.reason === 'project-excluded') {
+      // Removed for this project (spec #178): who declares it, so the Console shows this environment applied it.
+      const declaredBy = skip.repos.map((repo) => slugs.get(repo)).find(Boolean);
+      skills.push({ name, origin: skip.repos.length > 0 ? 'repo' : state.skills.includes(name) ? 'home' : 'project', ...(declaredBy ? { declared_by: declaredBy } : {}), state: 'excluded' });
+      continue;
+    }
     // A skip with no repos is a Project skill the registry lacks. Why, and who pins what (spec #145, section 7):
     // optional fields of the same v 1 report, which SKF Cloud shows on the project and repository pages.
     const wanted = (needs.get(name) ?? []).map((want) => ({ repo: slugs.get(want.repo), range: want.range })).filter((want) => want.repo).slice(0, 20);
@@ -5107,7 +5164,7 @@ async function reportInstalls(trigger, log) {
   return { ok: false, kind: sent.kind, reason: sent.reason };
 }
 
-/** Doctor: the Project skills read (docs/PROJECT-SKILLS.md): a stale list, a skill or rule name the registry lacks, an unplaced environment. */
+/** Doctor: the Project skills read (docs/PROJECT-SKILLS.md): a stale list, a skill or rule name the registry lacks, an unplaced environment, a repo skill the project removed. */
 function checkProjectSkills(findings, state) {
   const project = state?.project;
   if (!project || !projectSkillsOn()) return;
@@ -5124,6 +5181,12 @@ function checkProjectSkills(findings, state) {
       findings.push(finding('D-project-rule-unknown', 'issue', 'owner-account', `Project rule ${name} is not an opt-in rule in the registry at ${String(state.ref).slice(0, 7)}, so it is not installed`,
         'On the Console Project page (or with update_project_rules), correct the name or switch it off; node ~/.claude/skill-forge/skf-cloud.mjs installed lists the rules available.'));
     }
+  }
+  for (const name of project.excluded ?? []) {
+    const skip = state.skipped[name];
+    if (skip?.reason !== 'project-excluded' || skip.repos.length === 0) continue;
+    findings.push(finding('D-project-skill-excluded', 'note', 'owner-account', `skill ${name} declared by ${skip.repos.join(', ')} is removed for this project in SKF Cloud, so it is not installed`,
+      `Nothing to fix if that is intended. To use it again, undo the removal on the Console Project page (or with update_project_skills); it installs at the next thread start. ${skip.repos.join(', ')} keep${skip.repos.length === 1 ? 's' : ''} declaring it for other projects and local sessions.`));
   }
   for (const name of project.skills) {
     if (state.skipped[name]?.repos.length === 0 && state.skipped[name].reason === 'not-in-registry') {

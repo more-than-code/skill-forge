@@ -126,8 +126,8 @@ Report doctor's and the checklist's findings together, grouped by who fixes them
 Every report, a clean one too, ends with what it covers: this machine and environment only
 (name the environment id). Name the two hooks that enforce the rest: each repo's ensure hook
 for local sessions on other machines, and the home refresh hook for new threads. List each
-repo's ensure hook from doctor's `localHooks` as present (with its pin), missing or not needed,
-even though threads never run it. A missing one (`D-repo-hook-missing`) is a recommendation
+repo's ensure hook from doctor's `localHooks` as present (with its pin), pending release,
+missing or not needed, even though threads never run it. A missing one (`D-repo-hook-missing`) is a recommendation
 for section 3, and a missing refresh hook (`D-refresh-hook-missing`) is the owner's re-save of
 the setup script, whether or not anything is behind yet.
 
@@ -337,7 +337,12 @@ One PR per repo, into the base the Project instructions name, on your own branch
 - the SessionStart hook and the one `AGENTS.md` line that section 5 relies on are **opt-in**:
   recommend them for every repo that declares skills and has none (doctor's
   `D-repo-hook-missing`), because local sessions on other machines (a collaborator's laptop,
-  any OS) otherwise never install or update the declared skills. Say what they do, and add them
+  any OS) otherwise never install or update the declared skills. Doctor reads only the
+  checked-out default branch: when the PR base differs from it, check the base first (fetch it,
+  then `git show origin/<base>:.claude/settings.json`). If the base already has the hook (a
+  SessionStart command that runs `skf-cloud.mjs` `ensure`), recommend nothing and report the repo
+  as "pending release: hook merged on <base>, reaches <default> at the next release", as for
+  skills declared on the base (diagnose.md item 4). Say what they do, and add them
   only when the owner says yes; never as part of another fix. The owner may skip a repo nobody
   works on locally. Say in the PR that
   the hook changes nothing for the Project's own threads (repo hooks do not run there): run

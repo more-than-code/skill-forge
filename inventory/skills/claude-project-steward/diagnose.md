@@ -207,8 +207,8 @@ Offer high and medium for declaring; list low in one line as considered.
 
 **Opt-in rules that fit** (`SD-rule-fit`, `note`, owner `thread-pr`). From `node "$DOCTOR"
 installed --json` `optIn.available`: suggest `mcp-first` when a repo of this Project serves an MCP
-server (an `/mcp` route, an MCP SDK dependency, or an MCP tools doc) and no cloned repo switches it
-on. Once per report, as a suggestion with the rule's one-line description; switch nothing on
+server (an `/mcp` route, an MCP SDK dependency, or an MCP tools doc) and neither a cloned repo nor
+the Project's list in SKF Cloud switches it on. Once per report, as a suggestion with the rule's one-line description; switch nothing on
 (SKILL.md section 9 does that on the owner's ask).
 
 **Unused declared skills** (`SD-skill-unused`). For each skill a repo declares, look for the

@@ -557,18 +557,18 @@
     },
     "inventory/skills/local-to-cloud-migration": {
       "name": "local-to-cloud-migration",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-08NodpH5hvw/w2zJ1MO31odj9toqLGAesEa9bTjbwt4=",
+      "integrity": "sha256-m2IHaJWqKVqV+/T1Bxg/cnHzWcr0gQVE06VdtmMlR54=",
       "files": {
         "adapters/claude-code.md": "sha256-VYyFxUvDlY9PUWPryumlhSM1m1aR+vtMOfkouF+EsZI=",
         "adapters/defect-drainer.md": "sha256-E5pAeUSNmy7pP93CKGAIcIa6HeLYBxxPMgzeIEvNn04=",
         "adapters/github.md": "sha256-BnLno7aSh+1wI8/QkCZkIVQVLUviszNepQxGF4UR9oM=",
         "RUNS.md": "sha256-8bod+LLdXIvqcrB4A4Sfs43YGMySaSDIcqiojFJvAbY=",
         "scripts/secret-scan.mjs": "sha256-jGc0oPx0pcdphdY8VbFbML6SxA3Op8/jfGngtcy7KE0=",
-        "SKILL.md": "sha256-eRd8E8XVtaJMbLvGMSLhQLD96MHw1JRgv0bYiFzfeH8="
+        "SKILL.md": "sha256-IO04oe09zds4VXsaZckbduUt+TLrlzpWZECCdZCpTxY="
       }
     },
     "inventory/skills/migration-deprecation": {

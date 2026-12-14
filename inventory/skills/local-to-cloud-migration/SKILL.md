@@ -178,6 +178,16 @@ Then, still read-only:
   `Get-NetTCPConnection -State Listen` with `Get-Process -Id`; `docker ps` or `podman ps`).
 - **Sizes**: `du -sh <path>`; PowerShell
   `(Get-ChildItem -LiteralPath <path> -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB`.
+  On a large tree (many GB or 100k+ files), above all over a mounted folder, one `du` over the
+  scope can outrun the tool's time limit and return nothing. Measure subfolder by subfolder,
+  each with its own limit, and few enough per command that the whole stays under the tool's
+  limit (`perl` is on macOS and Linux; `timeout` is not on macOS):
+  `for d in <path>/*/; do perl -e 'alarm 25; exec @ARGV' du -sh "$d" || echo "not measured: $d"; done`.
+  A folder that runs out is a **not measured** line, never a dropped one; measure it again on
+  its own, one level down. Count files by extension to tell media from metadata
+  (`find <path> -type f | sed -n 's/.*\.//p' | sort | uniq -c | sort -rn | head -20`, under the
+  same limit), and put regenerable job output (build, cache, render and model output folders)
+  in its own group early, so the plan can leave it behind.
 
 Report one table per clone and worktree (unpushed commits, stashes, uncommitted and
 untracked files, local-only files with sizes, submodules, LFS) and one list each for

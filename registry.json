@@ -286,7 +286,8 @@
         "design",
         "svelte",
         "claude-design"
-      ]
+      ],
+      "requires": "Claude Design"
     },
     {
       "type": "skill",
@@ -299,7 +300,8 @@
         "design",
         "flutter",
         "claude-design"
-      ]
+      ],
+      "requires": "Claude Design"
     },
     {
       "type": "skill",
@@ -373,7 +375,8 @@
         "triage",
         "human-in-the-loop",
         "harness"
-      ]
+      ],
+      "requires": "Defect Drainer"
     },
     {
       "type": "skill",
@@ -393,7 +396,7 @@
     {
       "type": "skill",
       "name": "skill-forge-authoring",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "scope": "custom",
       "path": "inventory/skills/skill-forge-authoring",
       "installable": true,
@@ -449,7 +452,8 @@
         "simulator",
         "human-in-the-loop",
         "harness"
-      ]
+      ],
+      "requires": "Defect Drainer"
     },
     {
       "type": "skill",
@@ -623,7 +627,8 @@
         "workflow",
         "mcp",
         "claude-projects"
-      ]
+      ],
+      "requires": "Defect Drainer connector"
     },
     {
       "type": "skill",
@@ -1334,7 +1339,8 @@
       "tags": [
         "notes",
         "productivity"
-      ]
+      ],
+      "requires": "Briefed connector"
     },
     {
       "type": "skill",
@@ -1347,7 +1353,8 @@
         "language",
         "study",
         "tutored"
-      ]
+      ],
+      "requires": "Tutored connector"
     }
   ],
   "managedAgents": [

@@ -133,6 +133,12 @@ async function readStdin() {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+const REQUIRES_MAX = 60;
+
+function isValidRequires(value) {
+  return typeof value === 'string' && value === value.trim() && value.length > 0 && value.length <= REQUIRES_MAX && !/[\r\n]/.test(value);
+}
+
 function splitTags(value) {
   return value.split(',').map((tag) => tag.trim()).filter(Boolean);
 }
@@ -143,6 +149,7 @@ function toSkillSummary(skill) {
     version: skill.version,
     scope: skill.scope,
     tags: skill.tags || [],
+    requires: skill.requires,
     installable: skill.installable,
     path: skill.path
   };
@@ -528,6 +535,11 @@ async function validateRegistry() {
 
     for (const finding of await findHardcodedSkillPaths(skill.name, path.join(REPO_ROOT, skill.path))) {
       reportValidationError(errors, `${key} ${finding}`);
+    }
+
+    // A product or connector the skill needs to work (docs/DESIGN.md, 2026-12-14); general skills leave it out.
+    if (skill.requires !== undefined && !isValidRequires(skill.requires)) {
+      reportValidationError(errors, `${key} requires must be one line of 1 to ${REQUIRES_MAX} characters, such as "Briefed connector"`);
     }
 
     // Third-party skills (docs/DESIGN.md, 2026-11-30): provenance and licence travel with the copy.
@@ -2310,6 +2322,7 @@ skillCommand
   .description("Create or update a skill's SKILL.md and companion files, optionally remove companion files, and sync the registry (auto-runs lock + validate)")
   .option('--set-version <semver>', 'Registry version, e.g. 0.2.0 (required when creating a new skill; named --set-version to avoid colliding with the global -V/--version flag)')
   .option('--tags <list>', 'Comma-separated tags; replaces existing tags when provided')
+  .option('--requires <text>', 'Product or connector the skill needs to work, e.g. "Briefed connector"; an empty value removes it')
   .option('--installable <bool>', '"true" or "false"; defaults to "true" for new skills, unchanged on update')
   .option('--file <assignment>', 'Additional file to write, formatted <relative-path>=<local-source-path>; repeatable. Use "SKILL.md=<path>" instead of stdin, or any other relative path for a companion file', (value, previous) => [...previous, value], [])
   .option('--remove-file <relativePath>', 'Companion file to delete from the skill directory; repeatable. Cannot remove "SKILL.md" — use "skill delete" to remove the whole skill', (value, previous) => [...previous, value], [])
@@ -2325,6 +2338,9 @@ skillCommand
       }
       if (options.installable !== undefined && !['true', 'false'].includes(options.installable)) {
         throw new Error('--installable must be "true" or "false".');
+      }
+      if (options.requires !== undefined && options.requires.trim() && !isValidRequires(options.requires.trim())) {
+        throw new Error(`--requires must be one line of at most ${REQUIRES_MAX} characters, e.g. "Briefed connector".`);
       }
 
       const fileAssignments = options.file.map(parseFileAssignment);
@@ -2436,6 +2452,10 @@ skillCommand
           if (options.setVersion) entry.version = options.setVersion;
           if (options.tags) entry.tags = splitTags(options.tags);
           if (options.installable !== undefined) entry.installable = options.installable === 'true';
+        }
+        if (options.requires !== undefined) {
+          if (options.requires.trim()) entry.requires = options.requires.trim();
+          else delete entry.requires;
         }
 
         if (isNew) registry.skills.push(entry);

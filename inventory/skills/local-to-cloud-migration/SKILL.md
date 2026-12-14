@@ -354,6 +354,10 @@ servers now name the cloud location, or drop the pointer. Lines in a repo's inst
 only the old machine can follow are fixed by pull request from the cloud session, not from the
 session on the machine (the harness adapter names any checker for them).
 
+Then add the run's row to [RUNS.md](RUNS.md) by the same kind of pull request: the project,
+the date, this skill's version, and what was moved, deleted and fed back, with no paths or
+secrets.
+
 ## Related
 
 - `security-baseline`: its secrets, input and logging checks; this skill's scan list is

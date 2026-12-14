@@ -259,13 +259,13 @@
     },
     "inventory/skills/data-migration": {
       "name": "data-migration",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-A0ow8wOqCGdobWUVEj5uVR5/6AQyoSaZCCfL+T+WoZA=",
+      "integrity": "sha256-/uE8zFHuqbIU1WiNrW/GAbqRwRGKd1878AP2cvPSEPo=",
       "files": {
-        "SKILL.md": "sha256-mrgzf9dHh8JKspgAUrJsmXtetqCRF4oLZ8GY60GTJwY="
+        "SKILL.md": "sha256-ORn42JJHdIvvKejvwiMWwkZoo+9rDwe5t/KvZFP7Y0I="
       }
     },
     "inventory/skills/data-visualization": {
@@ -315,13 +315,13 @@
     },
     "inventory/skills/deployment-strategy": {
       "name": "deployment-strategy",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-0k5QYC+0OiR971+2BhVt6ADDZx0WU9ugNvrN/IfhZ2I=",
+      "integrity": "sha256-YZRlDj54/RR4Rpgk0vDyJ28H/QxNnk1SOy+5jUoMobI=",
       "files": {
-        "SKILL.md": "sha256-ZFVlM297XNB2q7FFGAxeJs9kTZ6S5iZB1V/htumranc="
+        "SKILL.md": "sha256-oKh879q7QUiMYIB3dsy5Z/wT1LYwxGeJ4QpqI7NfGkQ="
       }
     },
     "inventory/skills/design-critique": {
@@ -746,13 +746,13 @@
     },
     "inventory/skills/production-readiness": {
       "name": "production-readiness",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-jFY9AOwkoflfi9N2tfukrbBUWhDI0cRn+qrS+LJOz14=",
+      "integrity": "sha256-wVijMqVFEIqrQJHRhG/7rgTWcSpdmUq7O/rsDELBARM=",
       "files": {
-        "SKILL.md": "sha256-Ddbx96YzIl0A+c/J60dT4RHx7vM9LEZZA8IgngtmOpI="
+        "SKILL.md": "sha256-hMYgRID/fgUwbKF+a/AU9WRx09pN0ovdBd4RLbTnX/I="
       }
     },
     "inventory/skills/quiet-ui-style-guide": {

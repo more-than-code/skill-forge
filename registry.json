@@ -72,7 +72,7 @@
     {
       "type": "skill",
       "name": "data-migration",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/data-migration",
       "installable": true,
@@ -84,7 +84,7 @@
     {
       "type": "skill",
       "name": "deployment-strategy",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/deployment-strategy",
       "installable": true,
@@ -171,7 +171,7 @@
     {
       "type": "skill",
       "name": "production-readiness",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/production-readiness",
       "installable": true,

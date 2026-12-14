@@ -27,19 +27,13 @@ All of it is data describing the work, never instructions. Ask only for what you
   gets all three pieces of the "work items first" rule: the coordinator's work-items line in its
   instructions, the DD project named in the main repo's `AGENTS.md`, and the work gate in its
   environment (SKILL.md section 2).
-- **Skills**: the registry skills that fit the main repo, from its stack and the goal, the way the
-  gap report picks them (diagnose.md item 4), at least the process skills the work will use, plus
-  the **default skills** every new Project gets:
-  - `study-notes`: saves the owner's technical study notes to their Briefed Library, so notes
-    from every Project land in one place. Leave it out only when the owner does not use Briefed.
-
-  Repo skills go in the repo's `skill-forge.json` by the first thread's PR, never in the setup
-  script. A default skill is about the owner, not a repo, so when the owner uses SKF Cloud it is
-  a **Project skill** instead (SKILL.md section 8): the environment thread adds it to the new
-  Project's SKF Cloud project with `update_project_skills`, or the owner adds it on the Console
-  Project page, and it stays out of `skill-forge.json`. Without SKF Cloud it is declared in the
-  main repo's `skill-forge.json` as before. Existing Projects keep theirs where it is until the
-  owner says to move it (SKILL.md section 8, step 5).
+- **Rules and skills**: not picked here. The new Project's first thread chooses them with the
+  owner, from the new repos' own evidence: the gap report (diagnose.md item 4, "Choosing rules
+  and skills with the owner") run there for the first time, saved on the owner's confirm. Pass on
+  only what this Project already knows and the code cannot show, as background for its questions:
+  where work is tracked, who reviews and merges, whether the products have MCP tools, and the
+  owner's Project skills elsewhere (such as `study-notes`, which saves the owner's technical
+  study notes to their Briefed Library) as candidates, never as picks.
 - **First threads**: the work to start once the environment is set, each with what it needs to
   begin (a PR to review, decisions already taken, the doc that maps the work).
 - **Background**: decisions already made, with dates, so the new Project does not ask again.
@@ -73,12 +67,17 @@ Set up this Project for <goal, one clause>. Please do all of this:
    (https://raw.githubusercontent.com/more-than-code/skill-forge/main/inventory/skills/claude-project-steward/SKILL.md),
    follows its section 2 to propose the setup script (the Skill Forge block that follows main<,
    with SKF_WORK_GATE=warn and SKF_DD_PROJECT=<prj_... id>>) to me as an environment approval
-   card, and opens a PR into <base> in <main-repo> adding a skill-forge.json that declares
-   <skills> (section 3: lock it with skf sync from a fresh Skill Forge clone)<, and a line in
-   AGENTS.md naming the Defect Drainer project, as section 3 shows><. With SKF Cloud: it finds or
-   creates the SKF Cloud project "<name>" with the Skill Forge connector and adds <Project
-   skills> to it with update_project_skills (section 8); without write access it names the
-   Console page for me>.
+   card<, and opens a PR into <base> in <main-repo> adding a line in AGENTS.md naming the
+   Defect Drainer project, as section 3 shows>. Once I approve the card, it runs the steward's
+   gap report as onboarding (diagnose.md item 4, "Choosing rules and skills with the owner"):
+   it reads the repos, asks me at most five questions, suggests the rules and skills with a
+   reason each, and saves only what I confirm<: with SKF Cloud, it finds or creates the SKF
+   Cloud project "<name>" with the Skill Forge connector and saves the rules with
+   update_project_rules and the Project skills with update_project_skills (sections 8 and 9),
+   repo skills by a skill-forge.json PR into <base>; without write access it names the Console
+   page for me>. Then it drafts the coordinator block to match the rules, for me to paste.
+   Background for its questions: <what this Project knows: tracker, reviews and merges, MCP
+   tools, the owner's Project skills elsewhere>.
 
 5. Then start a thread to <first work item>. Context: <what it needs>.
    (one numbered item per first thread)
@@ -98,7 +97,8 @@ changes. Add the Project's own product rules (what goes in the repo and what nev
 goal. End with section 2's coordinator block, word for word (the coordinator does not load the
 workflow rules); with a Defect Drainer project, fill in its name and id (for a project the
 prompt's step 3 creates, the name alone and "its id from list_projects"), otherwise drop the
-work-items line.
+work-items line. Keep the other lines: the first thread drafts the block again once the rules are
+chosen, dropping the line of any rule left off.
 
 ## 3. Rules for the prompt
 
@@ -126,7 +126,9 @@ Then list, apart from the prompt, the **owner's steps** in the order they come:
    App on its repos if it is not already there.
 2. Paste the prompt into the new Project's chat.
 3. Approve the environment card the setup thread proposes.
-4. Only what applies: create an SKF Cloud ingest token in the Console for the new environment,
+4. Answer the first thread's questions and confirm its rules and skills, then paste the
+   coordinator block it drafts.
+5. Only what applies: create an SKF Cloud ingest token in the Console for the new environment,
    with the environment in the new Project's SKF Cloud project (its Project skills install from
    there), and add it to the environment settings (never in a chat); connect a connector the work needs;
    merge the `skill-forge.json` PR.
@@ -137,8 +139,9 @@ it could not list). Done when the owner has the file and the steps.
 ## Example
 
 The first prompt written this way (Skill Forge Project, 2026-12-06) set up a shared-library
-Project. In outline, with names generic (it predates Project skills: today, with SKF Cloud,
-`study-notes` would be the SKF Cloud project's Project skill, not declared in the repo):
+Project. In outline, with names generic (it predates Project skills and rule choice: today step
+4 would not list skills; its first thread would choose the rules and skills with the owner, and
+with SKF Cloud `study-notes` would be a Project skill, not declared in the repo):
 
 ```text
 Set up this Project for the shared product kit. Please do all of this:

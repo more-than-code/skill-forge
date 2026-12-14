@@ -147,16 +147,16 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.26.3",
+      "version": "0.27.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-8vX4QsIcE1Km8oj5J2PMduRj3joXfH8XsCxJ+I8Bs4Y=",
+      "integrity": "sha256-x3PFYkuKpHcoaMHBZTP+DgK57gg+vmM9D1kc7ELtnzs=",
       "files": {
-        "bootstrap.md": "sha256-VpX0aQSmdxxOb6kNdk2347CGv9ewv6qKu+jqoaPMRy8=",
-        "diagnose.md": "sha256-oXhydvTAahhc9XLehb5PQpP4wwc2HpKX/P2kGv4Zp3o=",
+        "bootstrap.md": "sha256-XaNaf7bBF7dj3V0gbH1pTfPtfTE+lS3auJ7hksF6JrA=",
+        "diagnose.md": "sha256-UzULVdhtCYE/9qQhRy/oxSKuzmmMzKofRedu57qgaBQ=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
-        "SKILL.md": "sha256-hHfGBaQpGsfw3/9XwDTcF8C1/LgHlP980FZScDidte8="
+        "SKILL.md": "sha256-F66Ix/+xbzlwmtUqZlBii7TII/sgriS9MSNe6IwTJOI="
       }
     },
     "inventory/skills/code-quality": {

@@ -61,7 +61,44 @@ block. See "Opt-in rules" in [CLI.md](CLI.md) for the block format and the
 checks. `skf project status` shows the variant and the rules that are on beside
 the skills.
 
+## In cloud threads (`skf-cloud`, with or without SKF Cloud)
+
+`install`, `install --refresh` and `install --top-up` read `instructions.rules`
+from the `skill-forge.json` of every cloned repository, in the same pass that
+reads `skills.dependencies` (`SKF_FROM_REPOS=0` turns both off). No new
+declaration variable.
+
+- Each rule that any cloned repo switches on is written once to
+  `~/.claude/rules/skill-forge-<name>.md`, from the registry at the script's ref.
+  It applies to the whole thread, as a repo-declared skill does: a rule file
+  cannot follow which repo a step touches.
+- At thread start the refresh follows the repos' switches, also when main has
+  not moved: a rule switched on after the snapshot was built is added, and one
+  no repo switches on any more is removed (an edited copy is kept). With no repo
+  cloned at all, the recorded rules stay. `install --top-up` adds a rule
+  switched on mid-thread and removes nothing.
+- `state.json` gains optional `optIn`: every rule the registry had at the
+  install's ref, `{ "<name>": { "version": "0.1.0", "repos": ["repo"] } }`, where
+  `repos` lists the repos that switch it on (empty: available, off). A name the
+  registry lacks is recorded with `version: null` and skipped. Older states
+  without the field read as none.
+- The thread-start skills line gains `Opt-in rules on: mcp-first 0.1.0
+  (<repos>)` when any is on, and nothing when none is
+  ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)).
+- `node ~/.claude/skill-forge/skf-cloud.mjs installed [--json]` answers "what is
+  installed here" from local files only: the rules variant and version, the
+  opt-in rules on (with their repos), available and unknown, the subagents, and
+  the skills with their source.
+- Doctor: `D-rule-unknown` (issue: a manifest names a rule the registry lacks)
+  and `D-rule-twice` (note: a repo also carries the rule's block in a committed
+  `AGENTS.md`, so threads load it twice). The doctor JSON gains `optIn` (`on`,
+  `available`, `unknown`; null when none was recorded); `version` stays 1.
+
 ## Rollback
 
-Set the switch to `false` or remove it: the next `sync` removes the block. An
-older `skf` ignores `instructions.rules` and syncs as before.
+Set the switch to `false` or remove it: the next `sync` removes the block, and
+the next thread start removes the rule file. An older `skf` ignores
+`instructions.rules` and leaves an existing rule block in `AGENTS.md` as it is:
+after a revert, remove the block by hand, or with `skf project rules off <name>`
+on a current `skf`. An older `skf-cloud` ignores the field and `optIn`, and
+removes the rule files as no longer declared at its next refresh to a new ref.

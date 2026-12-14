@@ -63,6 +63,10 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      the user says yes. A declared name the registry no longer has (the stub deleted) gets the
      same offer. Once per thread, until the declaration changes; cloud threads only.
      (Issue #74, approved by Joe 2026-11-30.)
+   - `Opt-in rules on: <name> <version> (<repos>); …` when any cloned repo switches an opt-in
+     rule on and its file is installed (spec issue #142, approved by Joe 2026-12-14;
+     [OPT-IN-RULES.md](OPT-IN-RULES.md)); nothing when none is. It tells the agent where a rule
+     came from and asks nothing of it.
    - `Usage: <reason>. <fix>` when usage cannot reach SKF Cloud (spec issue #107, approved by
      Joe 2026-12-06): one of `SKF_CLOUD_URL` / `SKF_CLOUD_TOKEN` set without the other or
      malformed (`not sent to SKF Cloud`), or the thread-start install report failed (`not

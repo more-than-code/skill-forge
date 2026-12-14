@@ -120,6 +120,10 @@ no API for Project settings. What each line does:
   `SKF_CLOUD_READ_TOKEN` (a separate read token) as well, `skf-cloud.mjs usage --cloud` reads the environment's
   per-skill usage back and `usage --cloud --gaps` the install gaps the steward's gap report uses. See
   [CLOUD-USAGE.md](CLOUD-USAGE.md).
+- Opt-in rules: each rule a cloned repo switches on in `skill-forge.json` `instructions.rules`
+  is written to `~/.claude/rules/skill-forge-<name>.md` for the whole thread, and named on the
+  skills line; `skf-cloud.mjs installed` lists what is on and available, from local files
+  ([OPT-IN-RULES.md](OPT-IN-RULES.md)).
 - `install --top-up [--repos-dir <dir>]` (default `SKF_REPOS_DIR`, then `/home/user`, like
   `doctor`) runs inside a thread when a repository declared a skill
   after the environment snapshot was built (it is rebuilt when the setup script changes or

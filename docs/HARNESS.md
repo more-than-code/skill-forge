@@ -106,7 +106,8 @@ flowchart LR
 
 - **Problem:** a repo declared a skill after the snapshot was built.
 - **When:** run in a thread, by the agent or the steward (doctor's `D-skill-missing`).
-- **On its own:** adds only missing skills at the recorded commit; replaces nothing.
+- **On its own:** adds only missing skills, and opt-in rules a repo switched on, at the recorded
+  commit; replaces nothing.
 
 ## Detect
 
@@ -116,7 +117,8 @@ flowchart LR
   ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)).
 - **When:** every thread start, from the refresh hook, from local files only.
 - **On its own:** adds a short summary to the agent's context: skills in use, `Not updated`,
-  `Declared but not installed`, `Retired`, a `Snapshot` rebuild hint and a `Usage` failure. The
+  `Declared but not installed`, `Retired`, `Opt-in rules on`, a `Snapshot` rebuild hint and a
+  `Usage` failure. The
   agent tells the user in its first reply only what needs them, and says nothing about skills
   that are fine.
 - **Limits:** the agent is the messenger; the hook cannot speak to the user (see
@@ -132,7 +134,8 @@ flowchart LR
   `/home/user` (no `CLAUDE.md`, a managed block, restated rules, personal or workstation-only
   lines, size, shadowed skills or agents), the Project instructions given with `--context`, the
   setup script's Skill Forge block given with `--setup-script`, usage push failures, unclaimed
-  changes and waivers from the work gate, and registry skills nothing declares
+  changes and waivers from the work gate, opt-in rules a repo switches on that the registry
+  lacks or that also sit in a committed `AGENTS.md` block, and registry skills nothing declares
   (`D-skill-suggest`).
 - **Output:** findings as text or JSON (`version: 1`), each naming who fixes it: the owner
   pasting text, a PR, or the thread. A clean report still says what it does not cover: other

@@ -18,7 +18,7 @@ description: >
 - [ ] Current and new schema documented (before/after diff)
 - [ ] Volume assessed (data size, migration duration estimate)
 - [ ] Migration script written and version-controlled
-- [ ] Dry run executed in non-production environment
+- [ ] Dry run executed outside production (a staging host, or a restored copy of a production backup)
 - [ ] Rollback-for-data plan defined (not just rollback-for-code)
 - [ ] Backfill strategy defined for existing records
 
@@ -61,10 +61,7 @@ description: >
 ## Plan-Validate-Execute
 
 1. **Plan:** Write migration script. Document before/after schema diff and rollback-for-data strategy.
-2. **Validate:** Dry-run on non-production with production-sized data:
-   ```bash
-   python scripts/migrate_data.py --dry-run --limit 100
-   ```
+2. **Validate:** Run the repo's own migration command, as a dry run where it has one, outside production with production-sized data (a staging host, or a restored copy of a production backup), and time it.
 3. **Execute:** Take backup. Run migration. Verify:
    ```bash
    psql -c "SELECT COUNT(*) FROM old_table;"

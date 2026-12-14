@@ -497,6 +497,16 @@
         "SKILL.md": "sha256-BPlyUhoWHKl8Fb50Fw3Npu5vRxy8chGcX5UOTkA7N3A="
       }
     },
+    "inventory/skills/go-engineering": {
+      "name": "go-engineering",
+      "version": "0.1.0",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-7p+ve157LumLv6V/dkyUHTxwWDbCM6jnzQmAw1etHtQ=",
+      "files": {
+        "SKILL.md": "sha256-2TNiBFd14B+/4B0OyN3R+hxdlgbqKxqSjgkR897WaUE="
+      }
+    },
     "inventory/skills/grok-build-harness": {
       "name": "grok-build-harness",
       "version": "0.5.14",

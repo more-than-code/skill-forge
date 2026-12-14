@@ -47,8 +47,10 @@ Doctor itself detects no stack and installs nothing. Matching is the agent's jud
     > nothing that only loosely fits. If the repo belongs to another Project, or the
     > thread's task does not cover repo changes, tell the owner instead of opening the PR.
 
-    with `<base>`, `<ref>`, each candidate's `<path>` and `<version>` filled in, so the
-    agent has everything it needs without the skf CLI.
+    followed by `Skills (name, range): <name> ^<version>; ...` and one URL pattern,
+    `<base>/<ref>/inventory/skills/<name>/SKILL.md`, with `<base>` and `<ref>` filled in, so
+    the agent has everything it needs without the skf CLI. (Until 2026-12-14 the fix carried a
+    full URL per skill, about 9 KB for 50 skills; DD ch57.)
   - Owner is `thread`, not `thread-pr`: the first step is the agent's own analysis in the
     thread; a PR follows only for a clear fit.
 - `--offline` or no install state: the check is skipped with no finding. A failed fetch

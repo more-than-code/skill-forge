@@ -14,6 +14,34 @@ steps and rules there still apply.
 | Project thread with folder access only (it reads and writes files in folders the owner shared, but runs no commands there) | Step 1 by reading files, and step 4. Folder access is the "shared folder access" path in step 3: the thread reads staged files with its device staging tool |
 | Project thread with folder access and a device shell (`device_bash`) | The shell runs in a Linux VM on the owner's machine with the shared folders mounted, not on the machine itself: the core's "mounted in a shell that is not the machine" row. `git` and file audits work against the mounted clones. `lsof`, `ss`, `ps` and `docker ps` list only the VM's own processes and proxies, and its network goes through its own proxy, so it reaches neither the machine's `127.0.0.1` (a local database, `pg_dump`) nor every destination. Report running things, local databases, containers, the Claude app's sessions and scheduled tasks, and every network move as **not run** and start a Remote Control session for them |
 
+**The secrets scanner on a Remote Control session.** The skill, and its fallback scanner
+`scripts/secret-scan.mjs`, sit in the thread's container, not on the machine, and the machine
+session rightly refuses to download and run code that a relayed brief names. So before step 3
+reaches a machine without `gitleaks`, the thread asks the owner to pick one, in their own
+message in the thread (which the Remote Control session receives as given directly):
+
+1. **Fetch the fallback at a pinned commit.** The thread shows the exact command and the
+   file's SHA-256 from its own copy (`shasum -a 256`, on Linux `sha256sum`). The commit is the
+   one its copy came from: `ref` in the `.skf-session-install` file in the skill's folder (where
+   the thread loaded it) for a session install, otherwise `ref` in
+   `~/.claude/skill-forge/state.json` (the registry commit the thread installed from).
+
+   ```bash
+   d=$(mktemp -d) && curl -fsSL -o "$d/secret-scan.mjs" \
+     https://raw.githubusercontent.com/more-than-code/skill-forge/<commit>/inventory/skills/local-to-cloud-migration/scripts/secret-scan.mjs \
+     && shasum -a 256 "$d/secret-scan.mjs"
+   ```
+
+   The machine session runs it only if the hash matches the one the owner saw; on a mismatch it
+   stops and reports. Then `node "$d/secret-scan.mjs" ...` as the core says, and the scan report
+   names this scanner and the commit.
+2. **Install `gitleaks`** once, the core's setup step (`brew install gitleaks` on a Mac), and
+   scan with it.
+
+Until one of them runs, the scan is **not run** and the line is not cleared. The machine
+session's own grep or ripgrep pattern scan is never a stand-in (core step 3), however close
+its patterns look.
+
 ## Where things live
 
 - **Session data**: `~/.claude/projects/` (on Windows `%USERPROFILE%\.claude\projects\`, or under

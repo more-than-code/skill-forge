@@ -147,16 +147,16 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.26.1",
+      "version": "0.26.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-qX0y5h+Mmw59SueKQ8unax4RvpsZqb+JPmUaKYRPrIc=",
+      "integrity": "sha256-MKbC/PoEwQjvFOXs+N0xygEdsFlaPlS9xuOHUlA6rSM=",
       "files": {
         "bootstrap.md": "sha256-VpX0aQSmdxxOb6kNdk2347CGv9ewv6qKu+jqoaPMRy8=",
         "diagnose.md": "sha256-oXhydvTAahhc9XLehb5PQpP4wwc2HpKX/P2kGv4Zp3o=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
-        "SKILL.md": "sha256-wwIRMfbIIF6KVZK4adym3utXnVfgn6ye+A41+QmRs4s="
+        "SKILL.md": "sha256-3p4jTmtE5NmKYgM/NNT3oPbKRLJFcq6yf7RK4EA4uqM="
       }
     },
     "inventory/skills/code-quality": {
@@ -557,18 +557,18 @@
     },
     "inventory/skills/local-to-cloud-migration": {
       "name": "local-to-cloud-migration",
-      "version": "0.5.2",
+      "version": "0.5.4",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-08NodpH5hvw/w2zJ1MO31odj9toqLGAesEa9bTjbwt4=",
+      "integrity": "sha256-xfLGZEiNvStaAUWaa2IEtpgwyqyAVbpzEHkCxjPqJEg=",
       "files": {
-        "adapters/claude-code.md": "sha256-VYyFxUvDlY9PUWPryumlhSM1m1aR+vtMOfkouF+EsZI=",
+        "adapters/claude-code.md": "sha256-NpY0AyNLlPMljvr5QqjiYJmwHbTqOqvvetcuJgN9Jto=",
         "adapters/defect-drainer.md": "sha256-E5pAeUSNmy7pP93CKGAIcIa6HeLYBxxPMgzeIEvNn04=",
         "adapters/github.md": "sha256-BnLno7aSh+1wI8/QkCZkIVQVLUviszNepQxGF4UR9oM=",
         "RUNS.md": "sha256-8bod+LLdXIvqcrB4A4Sfs43YGMySaSDIcqiojFJvAbY=",
         "scripts/secret-scan.mjs": "sha256-jGc0oPx0pcdphdY8VbFbML6SxA3Op8/jfGngtcy7KE0=",
-        "SKILL.md": "sha256-eRd8E8XVtaJMbLvGMSLhQLD96MHw1JRgv0bYiFzfeH8="
+        "SKILL.md": "sha256-IO04oe09zds4VXsaZckbduUt+TLrlzpWZECCdZCpTxY="
       }
     },
     "inventory/skills/migration-deprecation": {
@@ -638,14 +638,14 @@
     },
     "inventory/skills/phone-usability": {
       "name": "phone-usability",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-8n3nVPha94HVUZtPRPOqujj1wK8mJyVSLGmNQat7WVQ=",
+      "integrity": "sha256-kJESGfUtGbmii0wqMKu3FbuiddOuEV7FeIs+/4osraw=",
       "files": {
         "RULES.md": "sha256-0KE3Zonk145SZc1aIExZq5faKAR7G1YJv7I37+thVIo=",
-        "scripts/phone-measure.mjs": "sha256-9WbKPSQE7PfXOaj3dScT8sFfOYIVnsMo8BcxNXZC71E=",
+        "scripts/phone-measure.mjs": "sha256-eoxdKNL4qSOx0N4shc6Wq0kXm6ATWv/1O+CJ1ok67aw=",
         "SKILL.md": "sha256-iMsUcX8zAXdJjuVKgJsB93Vt086T44czTAjbuBDLK/c="
       }
     },

@@ -85,6 +85,9 @@ test('a bottom tab bar of five passes; six fail; a sheet of places does not coun
   assert.match(f[0].detail, /6 tabs .* four and a More tab/);
   const sheet = await findings(`<div role="dialog" style="position:fixed;left:0;right:0;bottom:0">${bar(7, 'list').replace('position:fixed;', '')}</div>`);
   assert.ok(!kinds(sheet, 'fail').includes('bottom-bar-too-many'));
+  // A fixed full-width wrapper that holds only the fixed bar is the same bar: one finding, not two (DD 2oa6).
+  const nested = await findings(`<div style="position:fixed;left:0;right:0;bottom:0;height:56px">${bar(6, 'inner')}</div>`);
+  assert.equal(nested.filter((x) => x.kind === 'bottom-bar-too-many').length, 1);
 });
 
 test('a tab row that does not scroll inside itself still makes the page scroll sideways', { skip }, async () => {

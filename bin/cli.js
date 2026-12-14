@@ -38,7 +38,10 @@ import {
   findBlock,
   hasBlockMarker,
   isOwnedExclude,
-  mergeExcludes
+  mergeExcludes,
+  ruleBlockBegin,
+  ruleMarkers,
+  ruleNamesInText
 } from '../lib/managed-instructions.js';
 import {
   HOSTS_SCHEMA,
@@ -386,6 +389,19 @@ async function buildLock(registry) {
     };
   }
 
+  // An opt-in rule is locked by the text a consumer receives, like a variant.
+  for (const rule of registry.optInRules || []) {
+    const text = await renderOptInRule(rule);
+    const files = { [path.basename(rule.file)]: await hashBytes(text) };
+    packages[`rule:${rule.name}`] = {
+      name: rule.name,
+      version: rule.version,
+      type: 'rule',
+      integrity: await hashBytes(Object.entries(files).map(([file, hash]) => `${file}\0${hash}`).join('\n')),
+      files
+    };
+  }
+
   return {
     name: registry.name,
     version: registry.version,
@@ -604,6 +620,7 @@ async function validateRegistry() {
   }
 
   await validateInstructionVariants(registry, errors);
+  await validateOptInRules(registry, errors);
 
   const showcaseSkills = new Set((registry.skills || []).filter((skill) => skill.type === 'skill' && skill.installable !== false).map((skill) => skill.name));
   for (const error of validateShowcases(REPO_ROOT, showcaseSkills)) reportValidationError(errors, error);
@@ -950,6 +967,53 @@ async function renderInstructionVariant(variant) {
   };
 }
 
+// --- Opt-in rules (a few lines a repo switches on in its manifest; off by default) ---
+
+const OPT_IN_RULE_MAX_LINES = 15;
+
+function getOptInRule(registry, name) {
+  return (registry.optInRules || []).find((rule) => rule.name === name) ?? null;
+}
+
+function optInRuleNames(registry) {
+  return (registry.optInRules || []).map((rule) => rule.name).join(', ') || 'none';
+}
+
+/** The block body a consumer receives. */
+async function renderOptInRule(rule) {
+  return (await fs.readFile(path.join(REPO_ROOT, rule.file), 'utf8')).replace(/\r\n/g, '\n').trimEnd();
+}
+
+async function validateOptInRules(registry, errors) {
+  if (registry.optInRules === undefined) return;
+  if (!Array.isArray(registry.optInRules)) {
+    reportValidationError(errors, 'registry.json optInRules must be an array');
+    return;
+  }
+  const seen = new Set();
+  for (const rule of registry.optInRules) {
+    const label = `opt-in rule ${rule?.name ?? '(unnamed)'}`;
+    if (!isPlainObject(rule) || !rule.name || !rule.version || !rule.description || !rule.file) {
+      reportValidationError(errors, `${label} needs name, version, description and file`);
+      continue;
+    }
+    if (!SKILL_NAME_PATTERN.test(rule.name)) reportValidationError(errors, `${label} has an invalid name (lowercase letters, digits and hyphens)`);
+    if (seen.has(rule.name)) reportValidationError(errors, `${label} is declared twice`);
+    seen.add(rule.name);
+    if (!SEMVER_PATTERN.test(rule.version)) reportValidationError(errors, `${label} has invalid version "${rule.version}"`);
+    if (typeof rule.description !== 'string' || /[\r\n]/.test(rule.description)) reportValidationError(errors, `${label} needs a one-line description`);
+    const filePath = path.join(REPO_ROOT, rule.file);
+    if (path.relative(path.join(REPO_ROOT, 'inventory'), filePath).startsWith('..') || !await fs.pathExists(filePath)) {
+      reportValidationError(errors, `${label} missing file at ${rule.file}`);
+      continue;
+    }
+    const lines = (await renderOptInRule(rule)).split('\n').length;
+    if (lines > OPT_IN_RULE_MAX_LINES) {
+      reportValidationError(errors, `${label} is ${lines} lines; an opt-in rule is at most ${OPT_IN_RULE_MAX_LINES} (anything longer is a skill)`);
+    }
+  }
+}
+
 async function validateInstructionVariants(registry, errors) {
   const seen = new Set();
   for (const variant of registry.instructionVariants || []) {
@@ -1177,6 +1241,33 @@ function readManagedInstructions(manifest) {
     throw new Error(`${PROJECT_MANIFEST_NAME} "instructions.version" must be a range like "^0.1.0"; got ${JSON.stringify(config.version)}.`);
   }
   return { variant: config.variant, range: config.version };
+}
+
+/**
+ * `instructions.rules`: rule name to true (on) or false (off, declining one a wider level
+ * switches on). Returns the names that are on, sorted; an unknown name is refused, so sync
+ * stops before writing anything.
+ */
+function readOptInRuleSwitches(manifest) {
+  const config = manifest.instructions;
+  if (!isPlainObject(config) || config.rules === undefined) return {};
+  if (!isPlainObject(config.rules)) throw new Error(`${PROJECT_MANIFEST_NAME} "instructions.rules" must be an object of rule name to true or false.`);
+  for (const [name, value] of Object.entries(config.rules)) {
+    if (typeof value !== 'boolean') throw new Error(`${PROJECT_MANIFEST_NAME} "instructions.rules.${name}" must be true or false.`);
+  }
+  return config.rules;
+}
+
+/** The opt-in rules this manifest switches on, checked against the registry, with their blocks. */
+async function resolveOptInRules(registry, manifest) {
+  const switches = readOptInRuleSwitches(manifest);
+  const rules = [];
+  for (const name of Object.keys(switches).sort()) {
+    const rule = getOptInRule(registry, name);
+    if (!rule) throw new Error(`Unknown opt-in rule "${name}" in ${PROJECT_MANIFEST_NAME}. Known: ${optInRuleNames(registry)}.`);
+    if (switches[name]) rules.push({ name, version: rule.version, begin: ruleBlockBegin(name, rule.version), content: await renderOptInRule(rule) });
+  }
+  return rules;
 }
 
 function variantNames(registry) {
@@ -1651,6 +1742,16 @@ async function managedLockEntry(managed, writesClaude) {
   return { variant: managed.variant, version: managed.version, sha256 };
 }
 
+/** The lock's `instructions`: the variant's entry, plus `rules` when any opt-in rule is on; null when neither. */
+async function instructionsLockEntry(managed, rules, writesClaude) {
+  const entry = managed ? await managedLockEntry(managed, writesClaude) : {};
+  if (rules.length > 0) {
+    entry.rules = {};
+    for (const rule of rules) entry.rules[rule.name] = { version: rule.version, sha256: await hashBytes(rule.content) };
+  }
+  return Object.keys(entry).length > 0 ? entry : null;
+}
+
 const CLAUDE_LOCAL_SETTINGS = path.join('.claude', 'settings.local.json');
 
 /** Directories above this root (nearest first) that hold a skill-forge.json; $HOME's profile never counts. */
@@ -1707,12 +1808,47 @@ async function planInstructionFile({ label, text, base, block, storedSha, isLeft
 }
 
 /**
+ * The opt-in rule blocks in AGENTS.md: each rule that is on is written or refreshed, and each
+ * block found for a rule that is off (or only recorded in the lock) is removed. Issues compare
+ * `text` (the file as it is); the blocks are spliced into `base` (the file after the variant pass).
+ */
+async function planRuleBlocks({ label, text, base, rules, storedRules }) {
+  const plan = { issues: [], warnings: [], next: base, removedAny: false };
+  for (const rule of rules) {
+    const markers = ruleMarkers(rule.name);
+    const existing = findBlock(text, label, markers);
+    const what = `the skill-forge rule ${rule.name} block`;
+    if (!existing) {
+      plan.issues.push(`${label}: ${what} is missing; run "${CLI_NAME} sync".`);
+    } else if (existing.beginLine !== rule.begin || existing.inner !== rule.content) {
+      const storedSha = storedRules?.[rule.name]?.sha256;
+      const edited = storedSha !== undefined && await hashBytes(existing.inner) !== storedSha;
+      plan.issues.push(edited
+        ? `${label}: ${what} was edited; sync replaces it, so move your text outside the markers first.`
+        : `${label}: ${what} is stale; run "${CLI_NAME} sync".`);
+      if (edited) plan.warnings.push(`${label}: replaced an edited skill-forge rule ${rule.name} block.`);
+    }
+    plan.next = applyBlock(plan.next, { begin: rule.begin, content: rule.content }, label, markers);
+  }
+  const on = new Set(rules.map((rule) => rule.name));
+  for (const name of ruleNamesInText(text)) {
+    if (on.has(name)) continue;
+    const markers = ruleMarkers(name);
+    if (!findBlock(text, label, markers)) continue;
+    plan.issues.push(`${label}: the skill-forge rule ${name} block is no longer switched on; run "${CLI_NAME} sync" to remove it.`);
+    plan.next = applyBlock(plan.next, null, label, markers);
+    plan.removedAny = true;
+  }
+  return plan;
+}
+
+/**
  * What sync would write for managed instructions, and what --check reports. Every refusal
  * throws here, before sync writes anything. A root with no variant, none recorded in its lock
  * and no marker in its instruction files is inactive: nothing there is touched, so roots that
  * never opted in sync exactly as before.
  */
-async function computeManagedState(projectRoot, { manifest, managed, storedLock }) {
+async function computeManagedState(projectRoot, { manifest, managed, rules = [], storedLock }) {
   const state = { active: false, files: [], warnings: [], settings: null, excludes: [], issues: [] };
   if (managed?.requiresClaude && !hasClaudeShim(manifest)) {
     throw new Error(`Instructions variant "${managed.variant}" is for Claude Code sessions and needs the ${CLAUDE_SHIM} shim; run "${CLI_NAME} project instructions use ${managed.variant}" to add it.`);
@@ -1720,15 +1856,20 @@ async function computeManagedState(projectRoot, { manifest, managed, storedLock 
   const agentsPath = path.join(projectRoot, 'AGENTS.md');
   const claudePath = path.join(projectRoot, 'CLAUDE.md');
   const stored = storedLock?.instructions?.sha256;
-  if (!managed && !stored) {
+  const storedRules = storedLock?.instructions?.rules;
+  if (!managed && !stored && rules.length === 0 && !storedRules) {
     // A block whose lock entry never got written (an interrupted "use") is still ours to remove.
     const peeked = [await peekManagedFile(agentsPath, 'AGENTS.md'), await peekManagedFile(claudePath, 'CLAUDE.md')];
-    if (!peeked.some((text) => text !== null && hasBlockMarker(text))) return state;
+    if (!peeked.some((text) => text !== null && (hasBlockMarker(text) || ruleNamesInText(text).length > 0))) return state;
   }
   state.active = true;
   const homeReal = await fs.realpath(os.homedir()).catch(() => null);
-  if (managed && homeReal && await fs.realpath(projectRoot) === homeReal) {
+  const atHome = homeReal && await fs.realpath(projectRoot) === homeReal;
+  if (managed && atHome) {
     throw new Error('Managed instructions never go in $HOME: a ~/AGENTS.md or ~/CLAUDE.md would load in every project under it. Remove "instructions.variant" from the $HOME profile.');
+  }
+  if (rules.length > 0 && atHome) {
+    throw new Error('Opt-in rules never go in $HOME: a ~/AGENTS.md would load in every project under it. Remove "instructions.rules" from the $HOME profile.');
   }
   const blockFor = (content) => (content === null ? null : { begin: managed.begin, content });
   const record = (filePath, plan) => {
@@ -1739,7 +1880,7 @@ async function computeManagedState(projectRoot, { manifest, managed, storedLock 
 
   // AGENTS.md is read by every tool, Claude Code through the CLAUDE.md import. Deleted only
   // when this pass removed its block and nothing else is left.
-  const agentsText = managed ? await readManagedFile(agentsPath, 'AGENTS.md') : await peekManagedFile(agentsPath, 'AGENTS.md');
+  const agentsText = managed || rules.length > 0 ? await readManagedFile(agentsPath, 'AGENTS.md') : await peekManagedFile(agentsPath, 'AGENTS.md');
   const agentsPlan = await planInstructionFile({
     label: 'AGENTS.md',
     text: agentsText,
@@ -1748,6 +1889,16 @@ async function computeManagedState(projectRoot, { manifest, managed, storedLock 
     storedSha: stored?.agents,
     isLeftover: (rest, removedBlock) => removedBlock && rest === ''
   });
+  // Opt-in rule blocks follow the variant's, in the same file.
+  const afterVariant = agentsPlan.write === undefined ? agentsText : agentsPlan.write;
+  const rulesPlan = await planRuleBlocks({ label: 'AGENTS.md', text: agentsText, base: afterVariant, rules, storedRules });
+  state.issues.push(...rulesPlan.issues);
+  state.warnings.push(...rulesPlan.warnings);
+  if (rulesPlan.next !== afterVariant) {
+    const removedAll = (agentsPlan.removedBlock || rulesPlan.removedAny) && rulesPlan.next !== null && rulesPlan.next.trim() === '';
+    agentsPlan.write = removedAll ? null : rulesPlan.next;
+  }
+  if (agentsPlan.write === agentsText) agentsPlan.write = undefined;
   record(agentsPath, agentsPlan);
   const agentsGone = agentsPlan.write === null;
 
@@ -1859,11 +2010,12 @@ async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HO
   const { realDir, linkDirs } = projectSkillLayout(manifest);
   const targetDirs = [realDir, ...linkDirs];
   const managed = await resolveManagedInstructions(registry, manifest);
-  const instructionsLock = managed ? await managedLockEntry(managed, hasClaudeShim(manifest)) : null;
+  const rules = await resolveOptInRules(registry, manifest);
+  const instructionsLock = await instructionsLockEntry(managed, rules, hasClaudeShim(manifest));
   const expectedLock = await buildProjectLock(projectRoot, registry, resolution, 'registry', instructionsLock);
   const lockPath = projectLockPath(projectRoot);
   const storedLock = await fs.pathExists(lockPath) ? await fs.readJson(lockPath) : null;
-  const managedState = await computeManagedState(projectRoot, { manifest, managed, storedLock });
+  const managedState = await computeManagedState(projectRoot, { manifest, managed, rules, storedLock });
   const ignoredMode = generatedMode(manifest) === 'ignored';
   if (ignoredMode) assertGeneratedShim(manifest);
   const home = ignoredMode ? await homeProvidedSkills(projectRoot, resolution, noHome) : { provided: new Map(), conflicts: [] };
@@ -2061,7 +2213,7 @@ async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HO
 
   return {
     registry, manifest, resolution, realDir, linkDirs, targetDirs, expectedLock, storedLock, staleNames, orphaned, inactiveLinks, vendored, issues,
-    overlay, overlayResolved, expectedOverlayLock, storedOverlayLock, overlayStaleNames, overlayExclude, git, managed, managedState,
+    overlay, overlayResolved, expectedOverlayLock, storedOverlayLock, overlayStaleNames, overlayExclude, git, managed, rules, managedState,
     ignoredMode, home, gitignore, notices
   };
 }
@@ -3166,6 +3318,10 @@ function buildProjectStatusJson(state) {
     skills,
     staleNames: state.staleNames,
     ...(state.overlay ? { overlay: { file: PROJECT_OVERLAY_NAME, skills: state.overlayResolved.map(({ name }) => name) } } : {}),
+    instructions: {
+      variant: state.managed ? { name: state.managed.variant, version: state.managed.version } : null,
+      rules: state.rules.map(({ name, version }) => ({ name, version }))
+    },
     issues: state.issues
   };
 }
@@ -3204,6 +3360,10 @@ async function runProjectStatus(projectRoot, options) {
   if (state.resolution.resolved.length === 0 && state.resolution.locals.length === 0) {
     console.log(chalk.yellow(`No skills declared. Use "${CLI_NAME} project add <skills...>".`));
   }
+
+  console.log(chalk.blue.bold('\nInstructions'));
+  console.log(`- variant: ${state.managed ? `${state.managed.variant}@${state.managed.version}` : 'none'}`);
+  console.log(`- opt-in rules on: ${state.rules.map(({ name, version }) => `${name}@${version}`).join(', ') || `none (see "${CLI_NAME} project rules")`}`);
 
   console.log();
   if (state.issues.length === 0) {
@@ -3435,6 +3595,96 @@ async function runInstructionsUse(projectRoot, spec) {
     ? `Instructions: ${chosen}@${getInstructionVariant(registry, chosen).version} (${next.instructions.version}).`
     : 'Instructions: none (managed blocks removed).'));
 }
+
+/** Every opt-in rule in the registry and whether this root switches it on, below the variant in use. */
+async function computeRulesListing(projectRoot) {
+  const registry = await readRegistry();
+  const manifest = await readProjectManifest(projectRoot);
+  const switches = readOptInRuleSwitches(manifest);
+  const declared = readManagedInstructions(manifest);
+  const variant = declared ? getInstructionVariant(registry, declared.variant) : null;
+  return {
+    instructions: declared ? { variant: declared.variant, range: declared.range, version: variant?.version ?? null } : null,
+    rules: (registry.optInRules || []).map((rule) => ({
+      name: rule.name,
+      version: rule.version,
+      description: rule.description,
+      on: switches[rule.name] === true
+    })),
+    unknown: Object.keys(switches).filter((name) => !getOptInRule(registry, name))
+  };
+}
+
+/**
+ * `on <name>` sets instructions.rules.<name> to true and syncs; `off <name>` removes the entry
+ * (absent means off) and syncs. A failed sync restores the manifest, as "instructions use" does.
+ */
+async function runRulesSwitch(projectRoot, action, name) {
+  if (!name) throw new Error(`Name a rule: "${CLI_NAME} project rules ${action} <rule>".`);
+  await assertNotHome(projectRoot, `rules ${action}`, 'opt-in rules never go in $HOME: a ~/AGENTS.md would load in every project under it.');
+  const registry = await readRegistry();
+  const manifest = await readProjectManifest(projectRoot);
+  if (manifest.instructions !== undefined && !isPlainObject(manifest.instructions)) {
+    throw new Error(`${PROJECT_MANIFEST_NAME} "instructions" must be an object; fix it by hand first.`);
+  }
+  readOptInRuleSwitches(manifest);
+  const rule = getOptInRule(registry, name);
+  if (!rule && (action === 'on' || manifest.instructions?.rules?.[name] === undefined)) {
+    throw new Error(`Unknown opt-in rule "${name}". Known: ${optInRuleNames(registry)}.`);
+  }
+  const before = await fs.readFile(projectManifestPath(projectRoot), 'utf8');
+  const next = { ...manifest, instructions: { ...manifest.instructions, rules: { ...manifest.instructions?.rules } } };
+  if (action === 'on') next.instructions.rules[name] = true;
+  else delete next.instructions.rules[name];
+  if (Object.keys(next.instructions.rules).length === 0) delete next.instructions.rules;
+  if (Object.keys(next.instructions).length === 0) delete next.instructions;
+
+  const changed = JSON.stringify(next) !== JSON.stringify(manifest);
+  if (changed) await writeProjectManifest(projectRoot, next);
+  try {
+    await syncProject(projectRoot);
+  } catch (error) {
+    if (changed) await fs.writeFile(projectManifestPath(projectRoot), before);
+    throw error;
+  }
+  console.log(chalk.green(action === 'on'
+    ? `Opt-in rule ${name}@${rule.version} is on (a block in AGENTS.md).`
+    : `Opt-in rule ${name} is off (its block removed).`));
+}
+
+async function runProjectRules(projectRoot, action, name, options) {
+  if (action === 'on' || action === 'off') return runRulesSwitch(projectRoot, action, name);
+  if (action !== undefined) throw new Error(`Unknown action "${action}"; use "on <rule>" or "off <rule>", or no action to list.`);
+  const listing = await computeRulesListing(projectRoot);
+  if (options.json) {
+    console.log(JSON.stringify(listing, null, 2));
+    return;
+  }
+  const { instructions } = listing;
+  console.log(chalk.blue.bold('\nInstructions'));
+  console.log(instructions
+    ? `variant: ${instructions.variant}@${instructions.version ?? '?'} (${instructions.range})`
+    : 'variant: none');
+  console.log(chalk.blue.bold('\nOpt-in rules'));
+  if (listing.rules.length === 0) console.log(chalk.gray('The registry has no opt-in rules.'));
+  for (const rule of listing.rules) {
+    console.log(`- ${rule.name}@${rule.version} ${rule.on ? chalk.green('on') : chalk.gray('off')}: ${rule.description}`);
+  }
+  for (const unknown of listing.unknown) console.log(chalk.yellow(`! ${PROJECT_MANIFEST_NAME} names "${unknown}", which the registry does not have; sync refuses it.`));
+  console.log(chalk.gray(`\nSwitch one with "${CLI_NAME} project rules on <rule>" or "off <rule>".`));
+}
+
+projectCommand
+  .command('rules [action] [name]')
+  .description('List the opt-in rules and which are on here (read-only), or "on <rule>" / "off <rule>" to switch one and sync')
+  .option('--json', 'Output structured JSON (listing only)')
+  .action(async (action, name, options) => {
+    try {
+      await runProjectRules(process.cwd(), action, name, options);
+    } catch (error) {
+      printSkillError(options, `Error with opt-in rules: ${error.message}`);
+    }
+  });
 
 projectCommand
   .command('instructions [action] [spec]')

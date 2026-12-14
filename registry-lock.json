@@ -1247,6 +1247,15 @@
         "AGENTS.md": "sha256-HQnWnXuYZOX/dlcDLHPVVaZVS4MVXgQgw3lBAYFtY+M=",
         "CLAUDE.md": "sha256-n+BCpqmGhu0T5tYS/UcnllCmAe1fzUaXgyF2EQvY3zc="
       }
+    },
+    "rule:mcp-first": {
+      "name": "mcp-first",
+      "version": "0.1.0",
+      "type": "rule",
+      "integrity": "sha256-LWuw97itDiC4bbSpko2fBznnFq2zJ2/OynWAd2cc6DY=",
+      "files": {
+        "mcp-first.md": "sha256-ULTs3x8bdryrka/+8rN68lLcVTajXTD94ZK+9+SGdOo="
+      }
     }
   }
 }

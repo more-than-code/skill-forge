@@ -260,13 +260,14 @@ const rulesOnIn = (optIn) => Object.entries(optIn ?? {}).filter(([, entry]) => e
 /** Who switched a rule on, for the thread-start line and `installed`: `project`, then the repo names. */
 const ruleSources = (entry) => [...(entry.project ? ['project'] : []), ...entry.repos].join(', ');
 
-/** state.json `project`, checked: names only, at most PROJECT_SKILLS_MAX skills and PROJECT_RULES_MAX rules; anything else is dropped. */
+/** state.json `project`, checked: names only, at most PROJECT_SKILLS_MAX skills and PROJECT_RULES_MAX rules (null when not recorded); anything else is dropped. */
 function readProjectCache(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : null);
   return {
     skills: [...new Set(Array.isArray(raw.skills) ? raw.skills.filter((name) => typeof name === 'string' && isSafeName(name)) : [])].slice(0, PROJECT_SKILLS_MAX),
-    rules: [...new Set(Array.isArray(raw.rules) ? raw.rules.filter((name) => typeof name === 'string' && RULE_NAME.test(name)) : [])].slice(0, PROJECT_RULES_MAX),
+    // null: a cache written before Project rules, whose ETag may already cover rules it never stored (so it is not reused).
+    rules: Array.isArray(raw.rules) ? [...new Set(raw.rules.filter((name) => typeof name === 'string' && RULE_NAME.test(name)))].slice(0, PROJECT_RULES_MAX) : null,
     etag: text(raw.etag, 200),
     fetchedAt: text(raw.fetchedAt, 40),
     id: text(raw.id, 100),
@@ -3437,7 +3438,7 @@ async function runDoctor(args) {
   }
   if (inThread()) checkThreadPrompts(findings, repos, Boolean(context));
   // `project` (issue #124, additive): the Project skills last read from SKF Cloud, or null when the read is off.
-  const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, rules: state.project.rules, fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
+  const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, rules: state.project.rules ?? [], fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
   // `optIn` (issue #142, additive): the opt-in rules on, available and unknown, or null when none were recorded.
   const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state) };
 
@@ -4168,7 +4169,8 @@ async function readProjectSkills(cached, log, deadline = null) {
   let response;
   try {
     response = await cloudRequest(`${config.url}/ingest/v1/project-skills`, {
-      headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(cached?.etag ? { 'if-none-match': cached.etag } : {}) },
+      // A cache without `rules` (an older script's) never sends its ETag: SKF Cloud's ETag covers the rules too.
+      headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(cached?.etag && Array.isArray(cached.rules) ? { 'if-none-match': cached.etag } : {}) },
       timeoutMs: PROJECT_SKILLS_TIMEOUT_MS, maxBytes: 64 * 1024, deadline
     });
   } catch (error) {
@@ -4176,7 +4178,7 @@ async function readProjectSkills(cached, log, deadline = null) {
   }
   if (response.status === 304 && cached) {
     log(`Project skills unchanged: ${cached.skills.join(', ') || 'none'}`);
-    return { ...cached, fetchedAt: at, error: null };
+    return { ...cached, rules: cached.rules ?? [], fetchedAt: at, error: null };
   }
   if (response.status === 404) {
     log('Project skills: SKF Cloud does not serve them (404), so none');

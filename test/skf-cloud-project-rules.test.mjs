@@ -87,9 +87,9 @@ async function fakeCloud(answer) {
         return res.end('{"status":"applied"}');
       }
       reads.push(req.url);
-      const out = answer();
-      res.writeHead(out.status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(out.body ?? { error: 'nope' }));
+      const out = answer(req);
+      res.writeHead(out.status, { 'content-type': 'application/json', ...(out.etag ? { etag: out.etag } : {}) });
+      res.end(out.status === 304 ? undefined : JSON.stringify(out.body ?? { error: 'nope' }));
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -209,4 +209,26 @@ test('Project rules apply with SKF_FROM_REPOS=0, and top-up adds one listed afte
   assert.equal(await exists(ruleFile(homeDir, 'be-brief')), true);
   assert.deepEqual((await stateOf(homeDir)).optIn['be-brief'], { version: '0.2.0', repos: [], project: true });
   assert.doesNotMatch((await cloud(env, ['install', '--top-up'])).stdout, /added:/, 'nothing left to add');
+});
+
+test('a cache from before Project rules (an ETag, no rules key) is read in full, not answered 304', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-pr-home-');
+  // SKF Cloud's ETag already covers the rules; an older script stored that ETag without them.
+  const sf = await fakeCloud((req) => (req.headers['if-none-match'] === '"E"' ? { status: 304, etag: '"E"' } : { status: 200, etag: '"E"', body: listing(['ask-first']) }));
+  const env = envFor(mirror, homeDir, await reposWith({ one: undefined }), { SKF_CLOUD_URL: sf.url });
+  await cloud(env, ['install']);
+  const statePath = path.join(homeDir, '.claude/skill-forge/state.json');
+  const old = await stateOf(homeDir);
+  delete old.project.rules;
+  delete old.optIn;
+  await fs.rm(ruleFile(homeDir, 'ask-first'));
+  await fs.writeFile(statePath, JSON.stringify(old));
+
+  assert.match(await context(env), /\nOpt-in rules on: ask-first 0\.1\.0 \(project\)\n/);
+  assert.equal(await exists(ruleFile(homeDir, 'ask-first')), true);
+  assert.deepEqual((await stateOf(homeDir)).project.rules, ['ask-first']);
+  // With rules cached, the ETag is sent again and a 304 keeps them.
+  assert.match(await context(env), /\nOpt-in rules on: ask-first 0\.1\.0 \(project\)\n/);
+  assert.deepEqual((await stateOf(homeDir)).project.rules, ['ask-first']);
 });

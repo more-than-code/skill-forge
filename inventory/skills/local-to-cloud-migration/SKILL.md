@@ -79,9 +79,16 @@ credentials. Step 4 always runs from a cloud session.
 | Local agent session on the machine | Steps 1, 2, 3, 5; the owner opens a cloud session for step 4 |
 | Cloud session that drives a session on the machine (the harness adapter names how) | Every step: the cloud session gives the machine session one step at a time and keeps the plan and the lists. Before a step 3 push, a task pause or the step 5 delete, the lines are shown and the owner types their yes and the line numbers as their own message where the machine session receives it; a yes relayed by another session does not count |
 | Cloud session with read access to the owner's folders only (no commands there) | Step 1 by reading files, and step 4. No `git`, so no rescue push, and no deletes: without a shell it cannot re-audit, stop processes or show the command, so step 5 needs a local or driven session, or the owner deletes by hand from the confirmed list |
+| Cloud session with the owner's folders mounted in a shell that is not the machine (a VM or sandbox on it, with its own network) | The git and file parts of step 1, run against the mounted clones, and step 4. Everything that needs the machine itself is out of its reach: its processes, listening ports, local databases, containers, scheduled tasks and keychain, and any move over the network (a push, an upload, a dump), since its network is not the machine's. Those need a local or driven session |
 
 A cloud session is the better driver when one is available: it already reaches the
 repositories and the cloud workspace, which are the destinations.
+
+**A shell is not always the machine.** Before a step 1 check, confirm the shell runs on the
+machine itself: its host name and OS match what the owner named, and `uname` on a Mac says
+`Darwin`, not `Linux`. Report every check the session could not run on the machine as **not
+run**, with the reason and the session that can run it; never as clean, empty or nothing
+found. An empty process list from a VM says nothing about the machine.
 
 ## Scope first
 
@@ -174,8 +181,9 @@ Then, still read-only:
 
 Report one table per clone and worktree (unpushed commits, stashes, uncommitted and
 untracked files, local-only files with sizes, submodules, LFS) and one list each for
-outside files, links, session assets, machine-level setup and running things. Stop and
-give the report to the owner.
+outside files, links, session assets, machine-level setup and running things. Each check
+the session could not run on the machine (Where it runs) is a **not run** line with its
+reason, never an empty list. Stop and give the report to the owner.
 
 ## 2. Harvest plan (owner confirms)
 

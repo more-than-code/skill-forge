@@ -633,7 +633,7 @@
     {
       "type": "skill",
       "name": "local-to-cloud-migration",
-      "version": "0.5.4",
+      "version": "0.6.0",
       "scope": "custom",
       "path": "inventory/skills/local-to-cloud-migration",
       "installable": true,

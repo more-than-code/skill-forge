@@ -1,0 +1,329 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { composeRuleSections, parseRuleSections } from '../lib/rule-sections.js';
+
+// Every rule has a default and a switch (docs/RULES.md, issue #157): core rules are marked
+// sections of the cloud variant, and instructions.rules turns any of them off for a repo.
+
+const run = promisify(execFile);
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI = path.join(REPO, 'bin', 'cli.js');
+const GIT_ENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const MARKER = /^<!-- (rule [a-z0-9-]+|\/rule) -->$/;
+const stripMarkers = (text) => text.split('\n').filter((line) => !MARKER.test(line)).join('\n');
+
+const tempDirs = [];
+async function tempDir(prefix) {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
+  tempDirs.push(dir);
+  return dir;
+}
+after(async () => {
+  await Promise.all(tempDirs.map((dir) => fs.rm(dir, { recursive: true, force: true }).catch(() => {})));
+});
+
+async function writeFiles(root, files) {
+  for (const [rel, content] of Object.entries(files)) {
+    await fs.mkdir(path.dirname(path.join(root, rel)), { recursive: true });
+    await fs.writeFile(path.join(root, rel), content);
+  }
+}
+
+// --- composeRuleSections and parseRuleSections ---
+
+const SOURCE = [
+  '# Rules',
+  '',
+  'Opening line.',
+  '',
+  '<!-- rule alpha -->',
+  '## 1) Alpha',
+  '',
+  'Alpha text.',
+  '<!-- /rule -->',
+  '',
+  '## 2) Shared',
+  '',
+  '<!-- rule beta -->',
+  '- Beta one.',
+  '<!-- /rule -->',
+  '<!-- rule gamma -->',
+  '- Gamma one.',
+  '<!-- /rule -->',
+  '',
+  '## 3) Plain',
+  '',
+  'Not a rule.'
+].join('\n');
+
+test('compose with every rule on is the source without marker lines', () => {
+  assert.equal(composeRuleSections(SOURCE, () => true), stripMarkers(SOURCE));
+});
+
+test('compose cuts a rule that is off and closes the gap', () => {
+  assert.equal(composeRuleSections(SOURCE, (name) => name !== 'alpha'),
+    '# Rules\n\nOpening line.\n\n## 2) Shared\n\n- Beta one.\n- Gamma one.\n\n## 3) Plain\n\nNot a rule.');
+  assert.equal(composeRuleSections(SOURCE, (name) => name !== 'gamma'),
+    '# Rules\n\nOpening line.\n\n## 1) Alpha\n\nAlpha text.\n\n## 2) Shared\n\n- Beta one.\n\n## 3) Plain\n\nNot a rule.');
+});
+
+test('a shared heading goes only when every rule under it is off; a plain heading always stays', () => {
+  const composed = composeRuleSections(SOURCE, (name) => name === 'alpha');
+  assert.equal(composed, '# Rules\n\nOpening line.\n\n## 1) Alpha\n\nAlpha text.\n\n## 3) Plain\n\nNot a rule.');
+  assert.equal(composeRuleSections('# Title\n\n## Empty heading\n', () => false), '# Title\n\n## Empty heading\n');
+});
+
+test('with every rule off the text is empty; text without markers comes back unchanged', () => {
+  assert.equal(composeRuleSections(SOURCE, () => false), '');
+  assert.equal(composeRuleSections('# Plain\n\nText.\n', () => false), '# Plain\n\nText.\n');
+});
+
+test('parse lists the marked rules and refuses unclosed, nested, stray, doubled and malformed markers', () => {
+  assert.deepEqual(parseRuleSections(SOURCE).map(({ name }) => name), ['alpha', 'beta', 'gamma']);
+  assert.equal(parseRuleSections(SOURCE)[0].text, '## 1) Alpha\n\nAlpha text.');
+  assert.throws(() => parseRuleSections('<!-- rule a -->\ntext'), /rule a is not closed/);
+  assert.throws(() => parseRuleSections('<!-- rule a -->\n<!-- rule b -->\n<!-- /rule -->'), /opens inside rule a/);
+  assert.throws(() => parseRuleSections('text\n<!-- /rule -->'), /closes no rule/);
+  assert.throws(() => parseRuleSections('<!-- rule a -->\n<!-- /rule -->\n<!-- rule a -->\n<!-- /rule -->'), /marked twice/);
+  assert.throws(() => parseRuleSections('<!-- rule A_b -->\n<!-- /rule -->'), /malformed rule marker/);
+});
+
+// --- the shipped registry ---
+
+test('the shipped cloud variant marks every core rule, and with no setting composes to its text without markers', async () => {
+  const registry = JSON.parse(await fs.readFile(path.join(REPO, 'registry.json'), 'utf8'));
+  const cloud = registry.instructionVariants.find((variant) => variant.name === 'cloud');
+  const core = await fs.readFile(path.join(REPO, cloud.core), 'utf8');
+  const claude = await fs.readFile(path.join(REPO, cloud.claude), 'utf8');
+  const marked = [...parseRuleSections(core), ...parseRuleSections(claude)].map(({ name }) => name);
+  const coreRules = registry.rules.filter((rule) => rule.default === 'on');
+  assert.equal(coreRules.length, 20);
+  assert.deepEqual(marked, coreRules.map((rule) => rule.name));
+  assert.ok(coreRules.every((rule) => rule.in.includes('cloud') && !rule.file));
+  assert.equal(composeRuleSections(core.trimEnd(), () => true), stripMarkers(core.trimEnd()));
+  assert.doesNotMatch(core, /§\d/, 'cross-references name the rule, not a section number');
+
+  const optIn = registry.rules.filter((rule) => rule.default === 'off');
+  assert.deepEqual(optIn.map((rule) => rule.name), ['mcp-first']);
+  assert.deepEqual(registry.optInRules.map((rule) => rule.name), ['mcp-first']);
+  for (const name of ['gates', 'bug-fix', 'independent-review']) {
+    assert.deepEqual(registry.rules.find((rule) => rule.name === name).needs, ['risk-tiers']);
+  }
+  assert.deepEqual(registry.rules.filter((rule) => rule.coordinator).map((rule) => rule.name).sort(),
+    ['mcp-first', 'model-choice', 'no-match-skill', 'project-memory', 'work-items-first']);
+});
+
+// --- the CLI, on a fixture registry ---
+
+const CORE = [
+  '# Cloud rules',
+  '',
+  'Opening.',
+  '',
+  '<!-- rule tiers -->',
+  '## 1) Tiers',
+  '',
+  'Classify first.',
+  '<!-- /rule -->',
+  '',
+  '<!-- rule gates -->',
+  '## 2) Gates',
+  '',
+  'Run the gates by tier.',
+  '<!-- /rule -->',
+  ''
+].join('\n');
+const CLAUDE = '<!-- rule agents -->\n## Claude Code\n\nSubagents.\n<!-- /rule -->\n';
+const BEGIN = '<!-- >>> skill-forge instructions cloud@0.1.0 >>> -->';
+const END = '<!-- <<< skill-forge instructions <<< -->';
+
+const coreRule = (name, extra = {}) => ({
+  name, version: '0.1.0', description: `${name} rule.`, default: 'on', why: `Why ${name}.`, turnOff: `When ${name} is covered.`, ...extra, in: ['cloud']
+});
+
+async function registryFixture() {
+  const root = await tempDir('skf-rules-reg-');
+  await writeFiles(root, {
+    'inventory/skills/.keep': '',
+    'inventory/agents/variants/cloud/core.md': CORE,
+    'inventory/agents/variants/cloud/CLAUDE.md': CLAUDE,
+    'inventory/agents/opt-in/ask-first.md': 'Ask first.\n'
+  });
+  const optIn = { name: 'ask-first', version: '0.1.0', description: 'Ask first.', file: 'inventory/agents/opt-in/ask-first.md' };
+  const registry = {
+    name: 'skill-forge-test',
+    version: '0.0.0',
+    schemaVersion: 1,
+    skills: [],
+    managedAgents: [],
+    managedSubagents: [],
+    managedHooks: [],
+    instructionVariants: [{
+      name: 'cloud', version: '0.1.0', description: 'Cloud.', core: 'inventory/agents/variants/cloud/core.md',
+      claude: 'inventory/agents/variants/cloud/CLAUDE.md', requiresClaude: true, maxLines: 20
+    }],
+    optInRules: [optIn],
+    rules: [
+      coreRule('tiers'),
+      coreRule('gates', { needs: ['tiers'] }),
+      coreRule('agents'),
+      { ...optIn, default: 'off', why: 'Few want it.', turnOff: 'You want it.' }
+    ]
+  };
+  const env = { ...process.env, ...GIT_ENV, SKILL_FORGE_ROOT: root };
+  const fx = {
+    root,
+    registry,
+    cli: (cwd, args) => run('node', [CLI, ...args], { cwd, env }),
+    async writeRegistry(next) {
+      await fs.writeFile(path.join(root, 'registry.json'), `${JSON.stringify(next, null, 2)}\n`);
+      await fx.cli(root, ['lock']);
+    }
+  };
+  await fx.writeRegistry(registry);
+  return fx;
+}
+
+async function cloudProject(fx, rules) {
+  const dir = await tempDir('skf-rules-');
+  const manifest = { schemaVersion: 2, extends: [], skills: { dependencies: {}, shims: ['claude-code'] }, instructions: { variant: 'cloud', version: '^0.1.0' } };
+  if (rules) manifest.instructions.rules = rules;
+  await writeFiles(dir, { 'skill-forge.json': `${JSON.stringify(manifest, null, 2)}\n`, 'AGENTS.md': '# Mine\n' });
+  await fx.cli(dir, ['sync']);
+  return dir;
+}
+
+const read = (dir, rel) => fs.readFile(path.join(dir, rel), 'utf8');
+const readJson = async (dir, rel) => JSON.parse(await read(dir, rel));
+const failsWith = async (promise, pattern) => {
+  const error = await promise.then(() => null, (caught) => caught);
+  assert.ok(error, 'expected a non-zero exit');
+  assert.match(`${error.stdout}\n${error.stderr}`, pattern);
+};
+
+test('lock records a core rule by its marked text per variant, and the variant by its whole source', async () => {
+  const fx = await registryFixture();
+  const lock = JSON.parse(await fs.readFile(path.join(fx.root, 'registry-lock.json'), 'utf8'));
+  assert.deepEqual(Object.keys(lock.packages['rule:gates'].files), ['cloud']);
+  assert.deepEqual(Object.keys(lock.packages['rule:ask-first'].files), ['ask-first.md']);
+  assert.ok(lock.packages['instructions:cloud'].files['AGENTS.md']);
+  await fx.cli(fx.root, ['validate']);
+});
+
+test('with no setting the block holds every rule without markers; listing shows defaults and help lines', async () => {
+  const fx = await registryFixture();
+  const dir = await cloudProject(fx);
+  assert.equal(await read(dir, 'AGENTS.md'), `# Mine\n\n${BEGIN}\n${stripMarkers(CORE).trimEnd()}\n${END}\n`);
+  assert.equal(await read(dir, 'CLAUDE.md'), `@AGENTS.md\n\n${BEGIN}\n${stripMarkers(CLAUDE).trimEnd()}\n${END}\n`);
+
+  const listed = JSON.parse((await fx.cli(dir, ['project', 'rules', '--json'])).stdout);
+  const gates = listed.rules.find((rule) => rule.name === 'gates');
+  assert.deepEqual({ kind: gates.kind, default: gates.default, setting: gates.setting, state: gates.state, applies: gates.applies, needs: gates.needs },
+    { kind: 'core', default: 'on', setting: null, state: 'on', applies: true, needs: ['tiers'] });
+  assert.equal(gates.why, 'Why gates.');
+  assert.equal(listed.rules.find((rule) => rule.name === 'ask-first').state, 'off');
+  const text = (await fx.cli(dir, ['project', 'rules'])).stdout;
+  assert.match(text, /gates@0\.1\.0 on \(default on\)/);
+  assert.match(text, /turn it off when: When gates is covered\./);
+});
+
+test('off cuts a core rule from the block and records it; default restores AGENTS.md and the manifest byte for byte', async () => {
+  const fx = await registryFixture();
+  const dir = await cloudProject(fx);
+  const agentsBefore = await read(dir, 'AGENTS.md');
+  const manifestBefore = await read(dir, 'skill-forge.json');
+  const lockBefore = await read(dir, 'skill-forge.lock.json');
+
+  await fx.cli(dir, ['project', 'rules', 'off', 'gates']);
+  const agents = await read(dir, 'AGENTS.md');
+  assert.doesNotMatch(agents, /Gates/);
+  assert.match(agents, /## 1\) Tiers/);
+  assert.equal((await readJson(dir, 'skill-forge.json')).instructions.rules.gates, false);
+  const lock = await readJson(dir, 'skill-forge.lock.json');
+  assert.deepEqual(lock.instructions.rules, { gates: { version: '0.1.0', state: 'off' } });
+  await fx.cli(dir, ['sync', '--check']);
+
+  await fx.cli(dir, ['project', 'rules', 'default', 'gates']);
+  assert.equal(await read(dir, 'AGENTS.md'), agentsBefore);
+  assert.equal(await read(dir, 'skill-forge.json'), manifestBefore);
+  assert.equal(await read(dir, 'skill-forge.lock.json'), lockBefore);
+});
+
+test('turning off a rule others lean on warns and goes on; the listing names them', async () => {
+  const fx = await registryFixture();
+  const dir = await cloudProject(fx);
+  const { stdout } = await fx.cli(dir, ['project', 'rules', 'off', 'tiers']);
+  assert.match(stdout, /gates leans on tiers/);
+  assert.doesNotMatch(await read(dir, 'AGENTS.md'), /Tiers/);
+  const tiers = JSON.parse((await fx.cli(dir, ['project', 'rules', '--json'])).stdout).rules.find((rule) => rule.name === 'tiers');
+  assert.deepEqual(tiers.neededBy, ['gates']);
+});
+
+test('every core rule off removes both blocks; sync --check flags a block that does not match the settings', async () => {
+  const fx = await registryFixture();
+  const dir = await cloudProject(fx, { tiers: false, gates: false, agents: false });
+  assert.equal(await read(dir, 'AGENTS.md'), '# Mine\n');
+  assert.equal(await read(dir, 'CLAUDE.md'), '@AGENTS.md\n');
+
+  const on = await cloudProject(fx);
+  const manifest = await readJson(on, 'skill-forge.json');
+  manifest.instructions.rules = { gates: false };
+  await fs.writeFile(path.join(on, 'skill-forge.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  await failsWith(fx.cli(on, ['sync', '--check']), /instructions block is stale/);
+  await fx.cli(on, ['sync']);
+  await fx.cli(on, ['sync', '--check']);
+});
+
+test('a core rule setting in a repo without the variant changes nothing there and says so', async () => {
+  const fx = await registryFixture();
+  const dir = await tempDir('skf-rules-');
+  await writeFiles(dir, { 'skill-forge.json': `${JSON.stringify({ schemaVersion: 2, extends: [], skills: { dependencies: {}, shims: [] } }, null, 2)}\n`, 'AGENTS.md': '# Mine\n' });
+  const { stdout } = await fx.cli(dir, ['project', 'rules', 'off', 'gates']);
+  assert.match(stdout, /changes nothing here yet/);
+  assert.equal(await read(dir, 'AGENTS.md'), '# Mine\n');
+  assert.equal(JSON.parse((await fx.cli(dir, ['project', 'rules', '--json'])).stdout).rules.find((rule) => rule.name === 'gates').applies, false);
+});
+
+test('validate checks rule entries against the markers, needs, help lines and optInRules', async () => {
+  const fx = await registryFixture();
+  const variants = async (next, pattern) => {
+    await fs.writeFile(path.join(fx.root, 'registry.json'), `${JSON.stringify(next, null, 2)}\n`);
+    await fx.cli(fx.root, ['lock']);
+    await failsWith(fx.cli(fx.root, ['validate']), pattern);
+  };
+  let next = structuredClone(fx.registry);
+  next.rules = next.rules.filter((rule) => rule.name !== 'agents');
+  await variants(next, /marks rule agents, which registry\.json rules does not have/);
+
+  next = structuredClone(fx.registry);
+  next.rules.push(coreRule('ghost'));
+  await variants(next, /rule ghost is not marked in variant cloud/);
+
+  next = structuredClone(fx.registry);
+  next.rules[1].needs = ['nope'];
+  await variants(next, /rule gates needs "nope", which is not another rule/);
+
+  next = structuredClone(fx.registry);
+  next.rules[0].why = 'x'.repeat(201);
+  await variants(next, /rule tiers why is 201 characters; at most 200/);
+
+  next = structuredClone(fx.registry);
+  next.optInRules = [];
+  await variants(next, /optInRules must list exactly the rules whose default is "off"/);
+
+  next = structuredClone(fx.registry);
+  next.rules[3].default = 'on';
+  await variants(next, /rule ask-first has its own file, so its default is "off"/);
+
+  // Lock refuses an unclosed marker outright, and validate names it.
+  await fx.writeRegistry(fx.registry);
+  await fs.writeFile(path.join(fx.root, 'inventory/agents/variants/cloud/core.md'), `${CORE}<!-- rule open -->\n`);
+  await failsWith(fx.cli(fx.root, ['lock']), /rule open is not closed/);
+  await failsWith(fx.cli(fx.root, ['validate']), /rule open is not closed/);
+});

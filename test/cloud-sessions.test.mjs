@@ -150,7 +150,9 @@ test('the shipped cloud variant fits its budget and carries no workstation-only 
   assert.equal(cloud.requiresClaude, true);
   const core = await fs.readFile(path.join(REPO, cloud.core), 'utf8');
   const claude = await fs.readFile(path.join(REPO, cloud.claude), 'utf8');
-  const lines = core.trimEnd().split('\n').length + claude.trimEnd().split('\n').length;
+  // The budget counts what a session loads: the rule marker lines are not part of it (docs/RULES.md).
+  const loaded = (text) => text.trimEnd().split('\n').filter((line) => !/^<!-- (rule [a-z0-9-]+|\/rule) -->$/.test(line));
+  const lines = loaded(core).length + loaded(claude).length;
   assert.ok(lines <= 150, `cloud blocks are ${lines} lines`);
   for (const banned of [/tasks\/todo\.md/, /tasks\/lessons\.md/, /podman/i, /grok/i, /external[- ]worker/i, /~\//]) {
     assert.doesNotMatch(`${core}\n${claude}`, banned);

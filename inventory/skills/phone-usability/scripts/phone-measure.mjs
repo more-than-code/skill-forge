@@ -122,11 +122,15 @@ export async function measure(page, { min = 44, ignore = [], allowScroll = [] } 
       if (tabRow(el)) add('fail', 'tabs-scroll-sideways', el, `${items(el).length} tabs in a row that scrolls (${el.scrollWidth} px in ${el.clientWidth} px): show the tabs that fit and put the rest under a More tab`);
       else add('fail', 'scrolls-sideways-inside', el, `content ${el.scrollWidth} px in a ${el.clientWidth} px box`);
     }
-    // A bottom tab bar: a fixed box along the bottom edge, holding only links or buttons.
+    // A bottom tab bar: a fixed box along the bottom edge, holding only links or buttons. A bar
+    // inside a bar already counted (a fixed wrapper around the fixed nav) is the same bar.
+    const bars = [];
     for (const el of all) {
       if (getComputedStyle(el).position !== 'fixed' || el.closest('[role=dialog]')) continue;
       const r = rectOf(el);
       if (r.width < vw * 0.9 || Math.abs(r.bottom - vh) > 1 || r.height > vh * 0.25 || !tabRow(el)) continue;
+      if (bars.some((bar) => bar.contains(el))) continue;
+      bars.push(el);
       const n = items(el).length;
       if (n > 5) add('fail', 'bottom-bar-too-many', el, `${n} tabs in a bottom bar: show four and a More tab that opens a sheet with the rest`);
     }

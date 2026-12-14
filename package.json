@@ -11,7 +11,7 @@
     "skf": "./bin/cli.js"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test test/*.test.mjs"
   },
   "keywords": [
     "cli",

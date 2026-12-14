@@ -36,14 +36,19 @@ only whether it is present and well formed. It can only add records to its own e
   (`~/.claude/skill-forge/usage-cursor.json`, lines read per file), and posts `POST /ingest/v1/usage` in batches of at
   most 2,000 records and about 200 KB, 5 s per request. The cursor moves only when every batch was accepted; a failed
   push is retried whole by the next `Stop`, which is safe because the server keeps each record once. One push runs at a
-  time (`usage-push.lock`). Records older than 7 days are not sent.
-- **Install state:** after `install` (`trigger: setup`) and each `install --refresh` (`trigger: refresh`), one
+  time (`usage-push.lock`). Records older than a year are not sent (SKF Cloud keeps 400 days), so usage held back by a lapsed token goes once a new one is in place.
+- **Install state:** after `install` (`trigger: setup`), each `install --refresh` (`trigger: refresh`) and a change in a running thread (`trigger: topup`, below), one
   `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `project` from the SKF Cloud Project record
   ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)), `repo`
   with `declared_by` as the clone's GitHub `owner/name`), and state (`current`, `edited` when its files differ from what
-  was installed, `missing`). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
-  left (one request, 5 s cap), else it runs detached (`usage --report-installs refresh`). A failure is logged and never
-  fails the install.
+  was installed, `missing`, `excluded` when the project removed a declared skill in SKF Cloud: `skipped` reason
+  `project-excluded`, [PROJECT-SKILLS.md](PROJECT-SKILLS.md)), plus `rules` when rule states are recorded: each rule's name, version, kind, state (`on`,
+`off`, `new`), source (`variant`, `project` or the repos' names, at most 300 characters) and its registry text
+([RULES.md](RULES.md)). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
+  left (one request, 5 s cap), else it runs detached (`usage --report-installs refresh`). A change in a running thread
+  sends it too, with `trigger: topup`: an `install --top-up` that added a skill, and an `ensure --upgrade` of the
+  environment's own `~/.claude` copy (not a repo-level copy) (spec issue #165). A failure is logged and never fails the
+  install, the top-up or `ensure`.
 - **Failures reach the thread** (spec issue #107): when the thread-start report fails, or only one of the two variables
   is set (or the token or URL is malformed), the thread-start context gets a `Usage:` line with the reason and the fix,
   and the agent tells the user in its first reply ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)). A push that starts
@@ -55,8 +60,19 @@ only whether it is present and well formed. It can only add records to its own e
 |---|---|---|
 | Turn | `id` (message id), `at`, `model`, `effort`, `sidechain`, tokens by type, `repo`, `work_ref`, `stage` | Assistant lines, de-duplicated by message id. `repo` is the GitHub `owner/name` of the line's working directory's clone. `work_ref` (`dd:<item>`) and `stage` only inside a DD claim (claim to resolving call); stage is the latest `report_progress` mark, else `diagnose` |
 | Head (each body) | `v`, `session`, `agent`, `harness` | `agent` is `claude-code`: this script reads Claude Code transcripts only. `harness` is `skf@<ref>` from `state.json` |
-| Skill load | `id` (tool_use id), `at` (the loading turn), `skill`, `origin`, `version`, `load_bytes`, `source`, `sidechain` | `Skill` calls. Plugin prefixes are dropped. `registry` with its version when Skill Forge installed it, `account` when another copy is under `~/.claude/skills`, else `other`. `load_bytes` is the installed `SKILL.md` size. `source`, first match wins: `declared` when `state.json` `skillSources` names the skill and its copy is installed; `session` when its folder holds a session-install marker (below), sent with `origin: registry` and the marker's version; else `external`. `sidechain` is `true` for a load read from a `subagents/` transcript |
+| Skill load | `id` (tool_use id), `at` (the loading turn), `skill`, `origin`, `version`, `load_bytes`, `source`, `sidechain` | `Skill` calls. Plugin prefixes are dropped. `registry` with its version when Skill Forge installed it, `account` when another copy is under `~/.claude/skills`, else `other`. `load_bytes` is the installed `SKILL.md` size. `source`, first match wins: `declared` when `state.json` `skillSources` names the skill and its copy is installed; `session` when its folder holds a session-install marker (below), sent with `origin: registry` and the marker's version; else `external`. `version` is left out when the text the load served is not the installed copy (below). `sidechain` is `true` for a load read from a `subagents/` transcript |
 | Boundary | `id` (line uuid), `at`, `kind`, `trigger` | `ask`: a user line that is not meta, a tool result or a compaction summary (in a Project thread, every wake). `compact`: a `compact_boundary` system line, with `trigger` (`manual` or `auto`) from its `compactMetadata.trigger` when the line gives one. `end`: `SessionEnd` |
+
+**A version only for the text served** (spec issue #165). After a `Skill` call, Claude Code writes a meta user line
+whose `sourceToolUseID` is the call's id and whose text is `Base directory for this skill: <dir>`, a blank line, the
+`SKILL.md` body without its front matter, then any arguments (`ARGUMENTS: …`); a `subagents/` transcript has the same
+line. Before a load is sent with a version (from `state.json` or a session-install marker), the push checks that this
+text holds the installed `SKILL.md` body (after front matter, trimmed; an empty body is not checked). When it does not (a copy swapped mid-session, or
+the first load after a swap serving the text the session had cached), the load is sent with no `version`; every other
+field is unchanged, and SKF Cloud keeps it under an empty version, on neither side of a version comparison. With no
+such line for the call, or a body Claude Code rewrites before serving (`$ARGUMENTS`, `${CLAUDE_`, or a line starting
+``!` ``), the load is sent as labelled: the check only ever removes a version. It runs on the machine; no skill text,
+hash or path is sent.
 
 **Session-install marker.** A session install (`skill-forge-import` section 9) writes
 `~/.claude/skills/<name>/.skf-session-install`, `{"version", "ref", "at"}`. The push reads it only as a regular file

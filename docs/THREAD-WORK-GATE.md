@@ -17,14 +17,31 @@ that one the active item.
 Changing actions:
 
 - `Edit`, `Write`, `MultiEdit` and `NotebookEdit` on a file inside a git checkout (a folder on the way up holds `.git`);
-- `Bash` that runs `git commit`, `git push`, `git merge` or `git tag` (not `git tag` alone or `-l`/`--list`);
+- `Bash` that runs `git commit`, `git push`, `git merge` or `git tag` (not `git tag` alone or `-l`/`--list`, and not
+  `git merge-base`, `git merge-tree` or `git merge-file`, which read or work outside the branch);
 - `Bash` that runs `gh pr create`, `gh pr merge`, or `gh api` that creates a PR (`.../pulls` with `-f`/`-F`/`--input`
   or `-X POST`) or merges one (`.../pulls/<n>/merge`, `.../pulls/<n>/ccr/auto_merge`);
+- `Bash` that changes a repository itself: `gh repo rename`, `delete`, `archive`, `unarchive`, `edit` or `transfer`,
+  or `gh api` with `-X PATCH` or `-X DELETE` on `repos/<owner>/<name>` (rename, default branch, visibility, archive,
+  delete) or a write to `repos/<owner>/<name>/transfer` (DD `1lsu`);
 - an MCP tool named `..._create_pull_request` or `..._merge_pull_request`.
+
+Text a command feeds through a heredoc (`<<EOF` ... `EOF`) is not read as commands, so a report or commit message that
+names `git push` does not trigger the gate. A heredoc still counts when its line runs `bash`, `sh`, `zsh`, `dash` or
+`ssh` (`bash <<EOF`, `cat <<EOF | sh`, `ssh host <<EOF`), because a shell runs the text.
 
 Everything else is free: reads, searches, questions, research, DD calls, GitHub issues and comments, memory, project
 files and the scratchpad. A shell write that is not a commit is not caught; the commit and push are the choke point.
 The gate guards against forgetting; it is not a security boundary.
+
+## Where it runs: cloud threads only
+
+`skf-cloud install` writes the hooks into the cloud environment's `~/.claude/settings.json`, so the gate runs only in
+Claude Project threads and cloud sessions built from an environment with `SKF_WORK_GATE` set. A Remote Control
+session or a local Claude Code session runs on the owner's machine, where nothing installs the gate: work there is
+checked only by the rule text ("work items first", core §13), which local sessions load from `~/.claude/CLAUDE.md` or
+the repo's `AGENTS.md`. A coordinator that sends fix or feature work into such a session finds or files the item first
+and names it in the message (steward coordinator block, work-items line). A local gate would need its own requirement.
 
 ## Modes
 
@@ -50,6 +67,7 @@ A lapsed claim gets "call get_claim_status, and claim it again if it lapsed" ins
 | Setup script | `export SKF_WORK_GATE=warn` (or `block`, `off`) | the mode, recorded in `state.json` `work.gate` |
 | Setup script | `export SKF_DD_PROJECT=prj_...` | the Project's DD project, recorded in `state.json` `work.ddProject`; without it the gate is off |
 | Thread environment | `SKF_WORK_GATE`, `SKF_DD_PROJECT` | override the recorded values; `SKF_WORK_GATE=off` turns it off there |
+| SKF Cloud Project or a repo's `skill-forge.json` | rule `work-items-first` off ([RULES.md](RULES.md)) | the gate is quiet: the rule it enforces does not apply, so the hooks are removed and `work --status` says `quiet (rule work-items-first is off)` (JSON `ruleOff`) |
 
 Rollback: `SKF_WORK_GATE=off` in the environment, or the release default. The thread-start refresh removes the hooks.
 

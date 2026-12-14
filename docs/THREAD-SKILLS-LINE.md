@@ -49,6 +49,10 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      records in `state.skipped` and `state.failed`. That includes a name from `SKF_SKILLS`
      (or a default skill) with no copy on disk, such as one the registry does not have.
      Workstation-only skips are left out: they are not installed in threads by design.
+   - `Removed for this project: <name> (declared by <repos or environment>[; edited copy kept])`
+     for each declared skill the project removed in SKF Cloud (`skipped` reason
+     `project-excluded`, [PROJECT-SKILLS.md](PROJECT-SKILLS.md), spec issue #178, approved by
+     Joe 2026-12-14). Not a problem: it asks the agent to tell the user nothing.
    - `Snapshot: <why>. Ask the user to save the setup script once unchanged (Project settings,
      Environment), which rebuilds the snapshot.` when the refresh failed, or when it had to
      catch up (`updated`) from a snapshot more than 7 days old. The age comes from the install
@@ -63,6 +67,16 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      the user says yes. A declared name the registry no longer has (the stub deleted) gets the
      same offer. Once per thread, until the declaration changes; cloud threads only.
      (Issue #74, approved by Joe 2026-11-30.)
+   - `Opt-in rules on: <name> <version> (<sources>); …` when any cloned repo, or the Project's
+     list in SKF Cloud, switches an opt-in rule on and its file is installed (spec issue #142,
+     approved by Joe 2026-12-14; Project rules: platform issue #50;
+     [RULES.md](RULES.md)). The sources are `project`, then the repo names;
+     nothing when none is. It tells the agent where a rule
+     came from and asks nothing of it.
+   - `Rules off: <name> (<source>); …` when a core rule is off in this thread, and `New rules to
+     consider (off until set; rules chosen by <the Project or repo names>): <names>` when the rules are chosen and the registry has a rule with no setting
+     (spec issue #157 revision 2, approved by Joe 2026-12-14; [RULES.md](RULES.md)). Sources:
+     `project`, or the repo names. Nothing when neither applies; neither asks anything of the agent.
    - `Usage: <reason>. <fix>` when usage cannot reach SKF Cloud (spec issue #107, approved by
      Joe 2026-12-06): one of `SKF_CLOUD_URL` / `SKF_CLOUD_TOKEN` set without the other or
      malformed (`not sent to SKF Cloud`), or the thread-start install report failed (`not
@@ -71,6 +85,12 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      least 10 s of the hook's 30 s budget are left; otherwise it runs detached and no line is
      added. The closing instruction then also asks the agent to tell the user in one sentence,
      with the fix. Nothing is stored in `state.json`.
+   - `Usage: this environment's SKF Cloud ingest token expires on <date> (in <n> days); …` when
+     that awaited install report's answer says the token expires within 30 days (`token.state`
+     `expiring`, DD chkb). The closing instruction asks the agent to tell the user in one
+     sentence, with the fix: a replacement token from the Console's Tokens page, pasted into the
+     environment's settings. An expired token is refused (`401`), so it gets the `not reaching`
+     line above. Nothing is stored in `state.json`.
    - A closing instruction to the agent: "If a Declared but not installed or Not updated line
      is present, tell the user in your first reply which skills are missing or could not be
      updated, and why. Otherwise do

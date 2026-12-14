@@ -1,6 +1,6 @@
 ---
 name: claude-project-steward
-description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; also when a thread notices its workflow rules, skills or subagents missing or duplicated, when the owner asks which skills a Project's repos are missing or no longer use, or when a local session finds a repo's declared skills missing; also when the owner asks which skills fit a task, or asks for a skill check before work starts; also when the owner wants to start a new Claude Project (a bootstrap prompt to paste into it); also when the owner asks to opt the Project into a skill or out of one, or which skills the Project itself has (Project skills, such as study notes).
+description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check its setup or context, why threads miss rules or skills, or why rules load twice; when a thread notices its workflow rules, skills or subagents missing or duplicated; when the owner asks which skills a Project's repos are missing or no longer use, or a local session finds a repo's declared skills missing; when the owner asks which skills fit a task, or for a skill check before work starts; for a new Claude Project's bootstrap prompt; to opt the Project into a skill or out of one, or list its Project skills (such as study notes); for rules: which are on, switching one, or choosing rules and skills with the owner; and for the monthly skill-usage check (idle skills): setting it up or running it.
 ---
 
 # Claude Project steward
@@ -12,6 +12,7 @@ A Claude Project thread loads, at start and only at start:
 | Topic line (Project settings > General) | What the Project is, 1–2 sentences | Owner pastes |
 | Project instructions (Project settings > Memory, ≤16,000 chars) | How this Project works across repos: repo ownership, one item per thread, PR base branch, contract numbering, who approves and merges | Owner pastes |
 | `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), this steward (installed by default) and any `SKF_SKILLS` extras | Steward proposes it with `update_environment` (owner approves the card); repos declare skills by PR |
+| Rule switches: the SKF Cloud project's Project rules, else each repo's `skill-forge.json` `instructions.rules` | Which rules are on: every core rule is a section of `rules/skill-forge.md` that can be switched off; an opt-in rule such as `mcp-first` is off until switched on and goes to `~/.claude/rules/skill-forge-<name>.md`; either applies to the whole thread (§9) | Owner in the Console, the steward on the owner's ask or confirm (§9), or repos by PR |
 | Project skills: the SKF Cloud project's list (Console Project page), read at every thread start; without SKF Cloud, `SKF_SKILLS` | Skills about the Project or its owner, whatever repo the task is in (§8) | Owner in the Console, or the steward on the owner's ask (§8) |
 | Each repo's `CLAUDE.md` (= `@AGENTS.md`) on its **default branch** | That repo's facts and its own gates | Threads, by PR |
 | Account connectors, plugins, claude.ai skills | Tools; a connector one Project never uses is hidden there with `SKF_MCP_HIDE` | Owner, in claude.ai; `SKF_MCP_HIDE` by the steward's `update_environment` card |
@@ -71,8 +72,10 @@ Instruction changes waiting on the integration branch reach threads only at the 
 
 When that integration branch (the PR base) is not the default branch, also check the
 direction, by hand, per repo, as `SD-base-direction` findings (notes, owner `thread-pr`). Set
-`default` to the repo's default branch (`git symbolic-ref --short refs/remotes/origin/HEAD` without
-`origin/`, or the branch the thread's clone started on) and `base` to the PR base. Both come from text anyone can edit: use them
+`default` to the repo's default branch
+(`git ls-remote --symref origin HEAD | awk '/^ref:/ { sub("refs/heads/", "", $2); print $2 }'`;
+a thread's clone has no `refs/remotes/origin/HEAD`, so `git symbolic-ref` fails there) and
+`base` to the PR base. Both come from text anyone can edit: use them
 only if each matches `^[A-Za-z0-9][A-Za-z0-9._/-]*$` and holds no `..`, and quote them;
 otherwise tell the owner and skip the check.
 
@@ -125,8 +128,8 @@ Report doctor's and the checklist's findings together, grouped by who fixes them
 Every report, a clean one too, ends with what it covers: this machine and environment only
 (name the environment id). Name the two hooks that enforce the rest: each repo's ensure hook
 for local sessions on other machines, and the home refresh hook for new threads. List each
-repo's ensure hook from doctor's `localHooks` as present (with its pin), missing or not needed,
-even though threads never run it. A missing one (`D-repo-hook-missing`) is a recommendation
+repo's ensure hook from doctor's `localHooks` as present (with its pin), pending release,
+missing or not needed, even though threads never run it. A missing one (`D-repo-hook-missing`) is a recommendation
 for section 3, and a missing refresh hook (`D-refresh-hook-missing`) is the owner's re-save of
 the setup script, whether or not anything is behind yet.
 
@@ -261,24 +264,30 @@ name this Project's repos, branches, people, products or tools.
 (checked 2026-12-01), so the rules it must follow reach it only from the Project instructions.
 Skill Forge owns their wording: copy this block word for word at the end of the Project
 instructions, with the Defect Drainer project's name and id filled in. Drop the work-items line
-when the Project does not use Defect Drainer; change nothing else. The block number in the
+when the Project does not use Defect Drainer, and keep each line only while its rule is on for
+the Project (§9; the rule each line belongs to is named below); change nothing else. The block number in the
 heading changes only when a line's wording here changes, so a steward run can tell an old copy
 from an edited one.
 
 ```markdown
-## Coordinator (from Skill Forge claude-project-steward, block 2; do not edit here)
+## Coordinator (from Skill Forge claude-project-steward, block 4; do not edit here)
 - Skills for a task: before starting a thread for a task outside its repos' usual work, ask the user once whether to check the Skill Forge catalog for a skill. If they name one, put `session install: <skill>` in the spawn note; if they say yes without naming one, put `skill check first`. The thread then handles it and does not ask again.
-- Work items: before starting a thread for a fix or feature, find or file its item in the Defect Drainer project "<name>" (`<prj_... id>`); file a feature or anything with open questions as a requirement. Put the item id in the thread's brief. The thread claims it; never claim it yourself, because only the claiming session can work on it. Keep an item's original request as filed; put validation and decisions in notes.
+- Work items: before starting a thread for a fix or feature, or sending a fix or feature into a thread or session that is already running, find or file its item in the Defect Drainer project "<name>" (`<prj_... id>`); file a feature or anything with open questions as a requirement. Put the item id in the thread's brief or in the message. The thread claims it; never claim it yourself, because only the claiming session can work on it. Keep an item's original request as filed; put validation and decisions in notes.
 - Models: threads run on the default model (Opus) for builds, fixes, routine reviews, merges and releases. Planning, design and evaluation or review questions may go to a Fable thread; Fable never builds.
 - Project memory: put a note in its subject's file and only a pointer in the index; no status of work (the work item and PR hold it); no copy of a rule.
+- MCP first: operate products only through their MCP tools. When a tool is missing, do not use a browser: file the gap in that product's Defect Drainer project and tell the user.
 ```
 
-Why each line: the skills line is the coordinator's half of the workflow rules' no-match
-question; the work-items line is its half of "work items first" (the coordinator files or finds
-the item and the thread claims it, because Defect Drainer lets only the claiming session work on
-it); the models line is its half of the workflow rules' model rule, since the coordinator picks the
-model a thread starts on; the memory line is its half of the workflow rules' project-memory rule
-(memory.md), since the coordinator writes most of the memory. When one of those rules changes, change its line here and bump the
+Why each line, with the rule it belongs to: the skills line is the coordinator's half of the
+workflow rules' no-match question (`no-match-skill`); the work-items line is its half of "work
+items first" (`work-items-first`: the coordinator files or finds the item and the thread claims
+it, because Defect Drainer lets only the claiming session work on it); the models line is its half
+of the model rule (`model-choice`), since the coordinator picks the model a thread starts on; the
+memory line is its half of the project-memory rule (`project-memory`, memory.md), since the
+coordinator writes most of the memory; the MCP-first line is its half of the `mcp-first` opt-in
+rule, which threads load from `~/.claude/rules` and the coordinator never sees. A line whose rule
+is off for the Project is dropped from the copy (§9), since the threads no longer follow that
+rule either. When one of those rules changes its wording, change its line here and bump the
 block number in the same PR.
 
 ## 3. Fix repositories by PR
@@ -332,7 +341,12 @@ One PR per repo, into the base the Project instructions name, on your own branch
 - the SessionStart hook and the one `AGENTS.md` line that section 5 relies on are **opt-in**:
   recommend them for every repo that declares skills and has none (doctor's
   `D-repo-hook-missing`), because local sessions on other machines (a collaborator's laptop,
-  any OS) otherwise never install or update the declared skills. Say what they do, and add them
+  any OS) otherwise never install or update the declared skills. Doctor reads only the
+  checked-out default branch: when the PR base differs from it, check the base first (fetch it,
+  then `git show origin/<base>:.claude/settings.json`). If the base already has the hook (a
+  SessionStart command that runs `skf-cloud.mjs` `ensure`), recommend nothing and report the repo
+  as "pending release: hook merged on <base>, reaches <default> at the next release", as for
+  skills declared on the base (diagnose.md item 4). Say what they do, and add them
   only when the owner says yes; never as part of another fix. The owner may skip a repo nobody
   works on locally. Say in the PR that
   the hook changes nothing for the Project's own threads (repo hooks do not run there): run
@@ -430,7 +444,9 @@ mechanically and never matches tasks. It proposes and installs nothing on its ow
    - Nothing fits: say so in one line and stop.
 5. **On the owner's yes** to a suggestion: for this task only (a one-off, such as competitor
    research), do a session install: this thread only, not declared (skill-forge-import section
-   9, SKF catalog skills only: a need outside the registry is imported first; in a local
+   9, SKF catalog skills only: a need outside the registry is imported first; where
+   skill-forge-import is not installed, read it at
+   https://raw.githubusercontent.com/more-than-code/skill-forge/main/inventory/skills/skill-forge-import/SKILL.md; in a local
    session, read its `SKILL.md` at doctor's URL and follow it). To keep it for the repo, make it
    a declared install by PR exactly as the
    gap report does (diagnose.md item 4, "Then ask the owner"), and `install --top-up` after the
@@ -446,8 +462,9 @@ Run it when the owner wants to start a new Claude Project, for example for a new
 product split off from this Project's work. It runs here, in a Project already set up, and writes
 one prompt, as a file in this Project's shared files, whose text the owner pastes into the new
 Project's chat: the repos to add, the Project
-instructions, a first thread that sets up the environment (section 2's block as an approval card,
-plus the main repo's `skill-forge.json` by PR), a Defect Drainer project when the owner uses one
+instructions, a first thread that sets up the environment (section 2's block as an approval card)
+and then chooses the Project's rules and skills with the owner (the gap report, diagnose.md item
+4, run in the new Project and saved on the owner's confirm), a Defect Drainer project when the owner uses one
 (named in the Project instructions and `AGENTS.md`, with the work gate in the environment),
 and the first work threads, followed by the owner's own steps. It drafts from this Project's
 context when the work started here. It proposes text only and changes nothing in either Project.
@@ -495,3 +512,138 @@ in Skill Forge.
    a skill in, draft that line from the skill's own text, filled in for this Project, and give it
    to the owner to paste (the steward never edits Project instructions). Opting out: name the
    line to delete. If the skill has a setup step of its own (the Tutored chat feed), offer it once.
+
+When the gap report's confirm (diagnose.md item 4) picks Project skills, it saves them by steps 3
+and 4 in one call, with the confirm as the approval.
+
+## 9. Rules: what is on, and switching a rule on or off for the Project
+
+Every rule is a few lines of the workflow rules with its own switch. A core rule (a section of
+`rules/skill-forge.md`, such as `work-items-first` or `independent-review`) is on unless something
+switches it off; an opt-in rule (`mcp-first`: operate products only through their MCP tools, CLI
+or API; when a tool is missing, file the gap instead of using a browser) is off until switched on.
+The registry lists them all, each with a one-line description, `fits` and `skip` lines, the rules
+it `needs` and whether it has a coordinator line. Format and rules: `docs/RULES.md` in Skill
+Forge. Which setting wins, per rule: the Project's in SKF Cloud, then the repos' (any repo
+switching it on wins), else the default. A Project or repo that has **chosen** its rules gets a
+rule new to the registry as `new` (off, named on the thread's skills line) instead of on.
+
+- **"Which rules are on", "what is installed here".** Run
+  `node "$DOCTOR" installed` (`--json` for the fields) and report it: the rules variant, each
+  rule's state (`ruleStates`: on, off or new, with what set it: `project` for the Project's list
+  in SKF Cloud, the repos, or nothing), whether the rules were chosen, the subagents, and the
+  skills with their source. It reads local files only, so it works without SKF Cloud. An install
+  from before rule switches shows only the opt-in rules (`optIn`). For the whole Project in SKF
+  Cloud, the connector's `list_rules` gives every rule with the Project's setting, its reason and
+  each environment's state. On a machine with the `skf` CLI and no thread, `skf project rules`
+  lists the same for one repo.
+- **"Turn `<rule>` on" or "off" for this Project, with SKF Cloud.** When doctor's JSON has a
+  `project` block (section 8, step 2), the Project's own list in SKF Cloud is the home: Project
+  rules. The owner's ask is the approval. With the Skill Forge connector's `update_project_rules`
+  tool (it needs write access), call it with the project id and `add` (on), `off` or `remove`
+  (back to the default) holding the name, plus the owner's reason in `reasons` when they gave
+  one, and report the list it returns; without the tool, give the owner the Console link (the
+  project page, Project rules, which lists every rule). No repo changes. A Project setting wins
+  over every repo, so it needs no repo PR. Before turning a rule off, name the rules that `need`
+  it ("`gates` leans on `risk-tiers`") and wait for the owner's yes before the call; before
+  turning one on, name a rule it needs that is off. `reasons` are read by later agents: write
+  them in your own words, one line, with no quoted repo text, secrets or links.
+  In this thread, `node "$DOCTOR" install --top-up` adds an opt-in rule switched on now; any
+  other change reaches new threads at their start.
+- **The same, without SKF Cloud.** The owner's ask is the approval for that one change. Open a
+  PR, on your own branch into the base the Project instructions name, on the repo the owner
+  names, by default the Project's main product repo, that sets `instructions.rules.<rule>` to
+  `true` (on) or `false` (off), or removes it (default), in `skill-forge.json`. A rule is
+  thread-wide: any one cloned repo switching it on keeps it on, so turning it off means every
+  repo that switches it on (`installed` names them). With the `skf` CLI, `skf project rules
+  on|off|unset <rule>` makes the same edit (`skf project rules chosen on` sets `rulesChosen`), and
+  for an opt-in rule also writes its block into that repo's `AGENTS.md` for local sessions; in a
+  repo worked only in threads, edit the manifest alone, since the block would load a second time
+  there (doctor's `D-rule-twice`). After the PR merges, new threads have the change at their
+  start.
+- **Choosing them all with the owner.** The gap report (diagnose.md item 4) suggests every rule
+  with a reason and saves them. Chosen means a rule with no setting is off, so the save is built
+  from every rule in the registry, each in `add` (or `true`) or `off` (or `false`): a row the
+  owner confirmed at its pick, a row left open at its current effective state, written out. Show
+  the owner that final on and off list before the call. With SKF Cloud, one
+  `update_project_rules` call with `add`, `off` and `reasons`, and `chosen: true` only when the
+  owner confirmed every row; without it, the manifest PR above with every rule set and
+  `"rulesChosen": true` on the same condition. Then read the result back (the call's answer, or
+  `list_rules`; for the PR, the diff) and check each rule against the list shown before
+  reporting. Offer it once when doctor reports `D-rules-unchosen`
+  (the Project never chose its rules), or `D-rule-new` (a rule new to the registry waits for a
+  choice).
+- **The coordinator's half.** A rule with a coordinator line (section 2: Skills, Work items,
+  Models, Project memory, MCP first) also needs that line in the Project instructions while it
+  is on, since the coordinator does not load `~/.claude/rules`; a rule switched off has its line
+  dropped. After any switch of such a rule (`update_project_rules` answers which lines to keep
+  or drop; without that answer, take them from `ruleStates` and the rule each line belongs to in
+  section 2), draft section 2's block to match and give it to the owner to paste. You never edit Project instructions.
+- **"Rules look missing."** When a thread misses a rule, read `installed --json` `ruleStates`
+  first: a rule that is `off` or `new` there was switched off or awaits a choice, and its source
+  says where. Only a rule that is on and still absent from `rules/skill-forge.md` (or
+  `~/.claude/rules`) is a setup fault for section 1's checks. Doctor's `D-rule-kept` means the
+  rules file was edited by hand and kept, so it can disagree with `ruleStates`.
+- **Suggesting one.** Never switch a rule unasked. Outside the confirm above, the gap report names
+  a rule whose evidence changed once, as a suggestion.
+
+## 10. Scheduled skill-usage check
+
+A monthly run of the real-use half of the gap report, so idle skills surface without anyone
+asking. It reads, files work items and reports; it changes no manifest, description or setting.
+
+**Each run** (a scheduled task wakes the Project's check thread; owner's word sets it up, below):
+
+1. **The check.** When the Skill Forge connector lists `skill_check`, call it with `project` set
+   to the doctor `project` block's id and `days` 30 (90 for a quarterly Project). SKF Cloud works
+   out this step and the next with these same rules, so a run here and the Console's Skill check
+   card give one answer (spec skill-forge-platform#78): its `sessions`, `idle`, `too_new` (report
+   them as "too new to judge") and `used` are the check, and you only add step 2's on-ask
+   judgement. `sessions` 0: report that in one line and stop. Without the tool, work it out as
+   below.
+   **Usage.** Real use for the last 30 days, as diagnose.md item 4 *Real use* reads it (read
+   token, else the Skill Forge connector's `skill_usage` for the doctor `project` block's id).
+   No data, or `headline.sessions` 0: report that in one line and stop.
+2. **Idle skills.** Every installed skill (repo-declared, Project and environment skills, not
+   this steward) with no load in the window, or loaded in under one in ten sessions. Leave out
+   a skill declared within the window (diagnose.md item 4, "too new to judge") and an on-ask
+   skill whose trigger never came up (its description names a request nobody made, such as a
+   study-notes ask): list those as "not judged". With `skill_check`, take its `idle` list and
+   move only such on-ask skills to "not judged".
+3. **Two windows, description first.** For each idle skill, find its open and recently resolved
+   items in the Project's Defect Drainer project (`list_defects`, by the skill's name in the
+   title).
+   - *No item*: file one (`report_defect`), titled `Idle skill <name>: sharpen when it loads`,
+     with the window's loads and sessions and two or three merged PRs of its kind (diagnose.md
+     `SD-skill-idle`). The fix is the skill's description, or the rules' pointer to it, in
+     whatever repo owns the skill: a registry skill's item goes to Skill Forge's DD project when
+     the connector reaches it; otherwise name it to the owner.
+   - *Open item*: add a note with this window's numbers; file nothing new.
+   - *Description fixed* (its item resolved) *at least one full window ago and still idle*: file
+     a requirement (`needs_direction`) `Drop <name> from <repo>'s manifest?` with both windows'
+     numbers. The owner decides; a yes is a PR as in diagnose.md item 4.
+   - *Loaded again since the fix*: note it on the resolved item; nothing else.
+4. **Report** in the check thread, short: window, sessions, idle skills with their item links,
+   "not judged", and anything filed. Nothing filed and nothing idle: one line.
+
+**Cadence.** Monthly is the default: a 30-day window needs a month of sessions to mean anything,
+and one description fix per window needs that long to show. A Project with few sessions a
+month (under about 20) goes quarterly with `days` 90.
+
+**Adopting it in a Project** (the owner's ask is the approval):
+
+1. A thread in that Project is its check thread (one that already runs this steward is fine).
+   Name it in the Project instructions' `Recurring threads:` line so nothing resolves it; draft
+   the line for the owner to paste.
+2. From that thread, create a scheduled task that wakes it (the thread's own session, not a new
+   one, since only a thread can post to the owner): monthly, outside busy hours, for example
+   cron `17 2 1 * *` (UTC), with this prompt:
+
+   ```text
+   Monthly skill-usage check: run the claude-project-steward scheduled check (SKILL.md section 10)
+   for this Project over the last 30 days, file or update its Defect Drainer items, and report
+   in this thread.
+   ```
+
+3. Without SKF Cloud (no `project` block and no read token) there is no usage to read: say so
+   and do not schedule it.

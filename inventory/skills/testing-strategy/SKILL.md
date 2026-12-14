@@ -1,9 +1,11 @@
 ---
 name: testing-strategy
 description: >
-  Verify test coverage, test quality, and edge case identification. Activate during
-  Tier 2/3 test coverage review lens, when writing specs that define test strategy,
-  or when adding tests to code with no existing coverage.
+  Load when writing or changing tests, when fixing a bug (reproduce it with a failing
+  test first, then report with the Bug Fix Protocol template), when a spec needs a test plan,
+  and in every review's test-coverage lens. Covers what to test and at which level, edge
+  cases people miss, test quality (no assertion-free or order-dependent tests), and why a
+  skipped or environment-gated test is not a pass.
 ---
 
 # Testing Strategy

@@ -52,12 +52,49 @@ test('shellChange catches commits, pushes, merges, tags and PR create or merge, 
   };
   for (const [command, expected] of Object.entries(changes)) assert.equal(shellChange(command), expected, command);
   const free = [
-    'git status', 'git log --oneline -5', 'git diff origin/dev', 'git fetch origin dev', 'git tag', 'git tag -l "v*"', 'git tag --list',
+    'git status', 'git merge-base --is-ancestor HEAD origin/dev', 'git merge-base HEAD HEAD', 'git merge-tree --write-tree a b', 'git merge-file a base b', 'git log --oneline -5', 'git diff origin/dev', 'git fetch origin dev', 'git tag', 'git tag -l "v*"', 'git tag --list',
     'npm test', 'grep -rn "git commit" docs', 'gh api repos/o/r/pulls', 'gh api repos/o/r/pulls/12/comments -f body=x',
     'gh api repos/o/r/issues -f title=x', 'gh api repos/o/r/pulls/12/requested_reviewers -X POST -f reviewers[]=x', 'cat .git/HEAD', ''
   ];
   for (const command of free) assert.equal(shellChange(command), null, command);
   assert.equal(shellChange(undefined), null);
+});
+
+test('shellChange catches repository admin: gh repo rename and friends, gh api PATCH or DELETE on a repo, transfer', () => {
+  const changes = {
+    'gh repo rename ttd-pack-schema -R o/ttd-ops-pack-schema': 'repo admin',
+    'gh repo delete o/r --yes': 'repo admin',
+    'gh repo archive o/r -y': 'repo admin',
+    'gh repo edit o/r --default-branch dev': 'repo admin',
+    'gh api -X PATCH repos/o/r -f name=new-name': 'repo admin',
+    'gh api repos/o/r --method PATCH -f default_branch=dev': 'repo admin',
+    "gh api --method=patch '/repos/o/r' -F archived=true": 'repo admin',
+    'gh api -X DELETE repos/o/r': 'repo admin',
+    'gh api repos/o/r/transfer -f new_owner=x': 'repo admin',
+    'gh api -X POST repos/o/r/transfer --input t.json': 'repo admin'
+  };
+  for (const [command, expected] of Object.entries(changes)) assert.equal(shellChange(command), expected, command);
+  const free = [
+    'gh api repos/o/r', 'gh api repos/o/r --jq .default_branch', 'gh repo view o/r', 'gh repo list o', 'gh repo clone o/r',
+    'gh api repos/o/r/transfer', 'gh api -X DELETE repos/o/r/git/refs/heads/old', 'gh api -X PATCH repos/o/r/issues/3 -f state=closed'
+  ];
+  for (const command of free) assert.equal(shellChange(command), null, command);
+});
+
+test('shellChange ignores text fed through a heredoc, unless a shell runs it (DD 1lsu)', () => {
+  const report = "cat > /tmp/report.md <<'EOF'\n# Gate\nThe gate sees git commit/push/merge/tag and\ngit push origin dev\nEOF\necho done";
+  assert.equal(shellChange(report), null, 'a Markdown report naming git commands');
+  assert.equal(shellChange('python3 - <<PY\nprint("git commit")\n git push\nPY'), null, 'a script whose text names git');
+  assert.equal(shellChange('cat <<-EOF > x\n\tgit commit -m x\n\tEOF\ngit push'), 'git push', 'the command after the heredoc still counts');
+  assert.equal(shellChange('git commit -F - <<EOF\nfix: thing\nEOF'), 'git commit', 'the command that takes the heredoc counts');
+  assert.equal(shellChange('bash <<EOF\ngit push origin dev\nEOF'), 'git push', 'a heredoc a shell runs is commands');
+  assert.equal(shellChange('ssh host sh -s <<EOF\ngit tag v1\nEOF'), 'git tag');
+  assert.equal(shellChange('ssh host <<EOF\ncd repo && git push\nEOF'), 'git push', 'ssh runs the text remotely');
+  assert.equal(shellChange('cat <<EOF | bash\ngit push origin dev\nEOF'), 'git push', 'piped to a shell after the delimiter');
+  assert.equal(shellChange("cat <<'EOF' | sh -s\ngit commit -m x\nEOF"), 'git commit');
+  assert.equal(shellChange("cat > notes.md <<'EOF'\nWe ssh in and git push.\nEOF"), null, 'a word inside the text does not count');
+  assert.equal(shellChange('grep -c x <<< "git push"'), null, 'a here-string is not a heredoc and its quoted text is not a command');
+  assert.equal(shellChange('cat <<EOF\nunterminated\n git push'), null, 'an unterminated heredoc runs to the end');
 });
 
 test('workChange: edits inside a checkout and PR tools change; edits elsewhere and reads do not', async () => {

@@ -90,3 +90,12 @@ test('CLI exits 2 on bad input, including a range that looks like a git option',
   const opt = await run(process.execPath, [SCRIPT, '--git', '.', '--output=/tmp/x']).then(() => null, (e) => e);
   assert.equal(opt.code, 2);
 });
+
+test('skill moves product data to its own private store, checked and cut over before any delete', async () => {
+  const skill = await fs.readFile(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
+  assert.match(skill, /\| Product data the owner asks to move .*\*\*private\*\* bucket/);
+  assert.match(skill, /\| Database dumps, exports, user-data backups the owner did not name as product data \| Nowhere/);
+  assert.match(skill, /Write a manifest before the upload/);
+  assert.match(skill, /\*\*cut over\*\*/);
+  assert.match(skill, /A product data set goes on the list only after its step 4 count and cutover/);
+});

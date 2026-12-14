@@ -17,7 +17,8 @@ Skill Forge's registry is the single source of truth for shared rules, skills an
 somewhere else. So:
 
 - **Workflow rules** live only in `inventory/agents/` and reach threads as
-  `~/.claude/rules/skill-forge.md`.
+  `~/.claude/rules/skill-forge.md`, with only the rules that are on for the Project
+  ([RULES.md](RULES.md)).
 - **Project instructions** hold only what is specific to that Project (its repos, branches,
   people, products and tools), plus one block the steward owns, the **Coordinator block**,
   copied word for word (see [Enforce](#enforce)).
@@ -74,7 +75,7 @@ flowchart LR
 - **When:** each time the environment's snapshot is built: after the setup script is saved, and
   about weekly. Threads do not run the setup script; they start from that snapshot.
 - **On its own:** downloads `skf-cloud.mjs` at main's commit and installs the cloud rules variant
-  (`~/.claude/rules/skill-forge.md`), any Project rules file, the subagents, the steward (a
+  (`~/.claude/rules/skill-forge.md`, the rules that are on), any Project rules file, the subagents, the steward (a
   default skill), `SKF_SKILLS` extras, the Project skills SKF Cloud lists for the environment's
   project ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)) and every skill a cloned repo declares in
   `skill-forge.json` (once each, at a version every declaring range accepts). Every file must match its SHA-256 in
@@ -106,7 +107,8 @@ flowchart LR
 
 - **Problem:** a repo declared a skill after the snapshot was built.
 - **When:** run in a thread, by the agent or the steward (doctor's `D-skill-missing`).
-- **On its own:** adds only missing skills at the recorded commit; replaces nothing.
+- **On its own:** adds only missing skills, and opt-in rules a repo switched on, at the recorded
+  commit; replaces nothing.
 
 ## Detect
 
@@ -116,7 +118,8 @@ flowchart LR
   ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)).
 - **When:** every thread start, from the refresh hook, from local files only.
 - **On its own:** adds a short summary to the agent's context: skills in use, `Not updated`,
-  `Declared but not installed`, `Retired`, a `Snapshot` rebuild hint and a `Usage` failure. The
+  `Declared but not installed`, `Removed for this project`, `Retired`, `Opt-in rules on`, a `Snapshot` rebuild hint and a
+  `Usage` failure. The
   agent tells the user in its first reply only what needs them, and says nothing about skills
   that are fine.
 - **Limits:** the agent is the messenger; the hook cannot speak to the user (see
@@ -132,7 +135,8 @@ flowchart LR
   `/home/user` (no `CLAUDE.md`, a managed block, restated rules, personal or workstation-only
   lines, size, shadowed skills or agents), the Project instructions given with `--context`, the
   setup script's Skill Forge block given with `--setup-script`, usage push failures, unclaimed
-  changes and waivers from the work gate, and registry skills nothing declares
+  changes and waivers from the work gate, opt-in rules a repo switches on that the registry
+  lacks or that also sit in a committed `AGENTS.md` block, and registry skills nothing declares
   (`D-skill-suggest`).
 - **Output:** findings as text or JSON (`version: 1`), each naming who fixes it: the owner
   pasting text, a PR, or the thread. A clean report still says what it does not cover: other

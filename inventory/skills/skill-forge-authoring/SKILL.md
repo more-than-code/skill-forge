@@ -85,12 +85,17 @@ CLI.
 ```bash
 skf skill list [--all] [--json]
 skf skill read <name> [--json]
-skf skill write <name> [--set-version <semver>] [--tags a,b] [--installable true|false] \
+skf skill write <name> [--set-version <semver>] [--tags a,b] [--requires <text>] [--installable true|false] \
   [--file <relpath>=<localpath>]... [--remove-file <relpath>]... [--skip-skill-md] [--json]
 skf skill set-version <name> <semver> [--update-pins] [--json]
 skf skill bump <name> [--patch|--minor|--major] [--update-pins] [--json]   # default --patch
 skf skill delete <name> --yes [--json]
 ```
+
+Set `--requires` only when the skill cannot work without a product or connector
+(`--requires "Briefed connector"`); it shows as "Requires" in the catalog. Leave it out for
+general skills, for agent tools (Claude Code, Codex) and for subjects such as Vercel, which
+are tags. An empty value removes it.
 
 ### Recipes
 

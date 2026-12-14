@@ -150,7 +150,9 @@ test('the shipped cloud variant fits its budget and carries no workstation-only 
   assert.equal(cloud.requiresClaude, true);
   const core = await fs.readFile(path.join(REPO, cloud.core), 'utf8');
   const claude = await fs.readFile(path.join(REPO, cloud.claude), 'utf8');
-  const lines = core.trimEnd().split('\n').length + claude.trimEnd().split('\n').length;
+  // The budget counts what a session loads: the rule marker lines are not part of it (docs/RULES.md).
+  const loaded = (text) => text.trimEnd().split('\n').filter((line) => !/^<!-- (rule [a-z0-9-]+|\/rule) -->$/.test(line));
+  const lines = loaded(core).length + loaded(claude).length;
   assert.ok(lines <= 150, `cloud blocks are ${lines} lines`);
   for (const banned of [/tasks\/todo\.md/, /tasks\/lessons\.md/, /podman/i, /grok/i, /external[- ]worker/i, /~\//]) {
     assert.doesNotMatch(`${core}\n${claude}`, banned);
@@ -197,4 +199,39 @@ test('claude-project-steward uses only frontmatter a claude.ai account skill acc
   const allowed = ['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'];
   assert.deepEqual(keys.filter((key) => !allowed.includes(key)), []);
   assert.match(text, /skf-cloud\.mjs/);
+});
+
+test('claude-project-steward carries the Rules section, coordinator block 4 with the MCP-first line and work items sent into running threads, and a description claude.ai accepts', async () => {
+  const text = await fs.readFile(path.join(REPO, 'inventory/skills/claude-project-steward/SKILL.md'), 'utf8');
+  const description = /^description: (.*)$/m.exec(text)[1];
+  assert.ok(description.length <= 1024, `description is ${description.length} characters; claude.ai accepts at most 1024`);
+  assert.match(text, /## Coordinator \(from Skill Forge claude-project-steward, block 4; do not edit here\)/);
+  assert.doesNotMatch(text, /block [23]; do not edit here/);
+  assert.match(text, /\n- Work items: before starting a thread for a fix or feature, or sending a fix or feature into a thread or session that is already running, find or file its item/, 'DD 1lsu');
+  assert.match(text, /\n- MCP first: operate products only through their MCP tools\. When a tool is missing, do not use a browser: file the gap in that product's Defect Drainer project and tell the user\.\n```/);
+  assert.match(text, /## 9\. Rules: what is on, and switching a rule on or off for the Project/);
+  assert.match(text, /skf-cloud|"\$DOCTOR" installed/);
+  const diagnose = await fs.readFile(path.join(REPO, 'inventory/skills/claude-project-steward/diagnose.md'), 'utf8');
+  assert.match(diagnose, /`SD-rule-coordinator`/);
+  assert.match(diagnose, /`SD-rule-fit`/);
+});
+
+test('claude-project-steward chooses rules and skills with the owner without switching every rule off by mistake (DD ri9g)', async () => {
+  const flat = async (file) => (await fs.readFile(path.join(REPO, 'inventory/skills/claude-project-steward', file), 'utf8')).replace(/\s+/g, ' ');
+  const skill = await flat('SKILL.md');
+  const diagnose = await flat('diagnose.md');
+  const bootstrap = await flat('bootstrap.md');
+  assert.match(diagnose, /\*\*Choosing rules and skills with the owner\.\*\*/, 'onboarding is the gap report');
+  assert.match(diagnose, /Ask\*\* at most five questions/);
+  assert.match(diagnose, /\*\*Confirm\.\*\* The owner accepts the lists or changes rows\. Nothing is saved before that\./, 'confirm before save');
+  assert.match(diagnose, /the save is built from every rule in the registry, each in `add` or `off` \(`true` or `false`\), not only the changes/);
+  assert.match(diagnose, /Mark the rules chosen only when the owner confirmed every rule row; with rows left open, save without the mark/);
+  assert.match(diagnose, /`security`, `execution`, `gates` and `work-items-first` are never suggested off on repo text alone/);
+  assert.match(diagnose, /Skills to `no-match-skill`, Work items to `work-items-first`, Models to `model-choice`, Project memory to `project-memory`, MCP first to `mcp-first`\. A line is kept only while its rule is on for the Project\./, 'each coordinator line follows its rule');
+  assert.match(skill, /keep each line only while its rule is on/);
+  assert.match(skill, /One `update_project_rules` call with `add`, `off` and `reasons`, and `chosen: true` only when the owner confirmed every row/i);
+  assert.match(skill, /Then read the result back/);
+  assert.match(skill, /Before turning a rule off, name the rules that `need` it \("`gates` leans on `risk-tiers`"\) and wait for the owner's yes before the call/);
+  assert.match(bootstrap, /Choosing rules and skills with the owner/, 'the first thread chooses rules and skills');
+  assert.doesNotMatch(bootstrap, /\*\*default skills\*\* every new Project gets/, 'no fixed skill list');
 });

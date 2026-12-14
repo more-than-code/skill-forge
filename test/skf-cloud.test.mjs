@@ -770,6 +770,9 @@ test('install --top-up adds a newly declared skill and leaves every other file u
   const before = await treeHashes(path.join(homeDir, '.claude'));
   const { stdout } = await topUp(['--repos-dir', reposDir]);
   assert.match(stdout, /added: beta/);
+  // Sink off (no SKF_CLOUD_URL): no install report and no line about one (spec #165).
+  assert.doesNotMatch(stdout, /SKF Cloud/);
+  assert.ok(!(await exists(path.join(homeDir, '.claude/skill-forge/usage.log'))), 'nothing tried, nothing logged');
   const after = await treeHashes(path.join(homeDir, '.claude'));
   for (const [rel, hash] of Object.entries(before)) {
     if (rel !== 'skill-forge/state.json') assert.equal(after[rel], hash, `${rel} unchanged`);
@@ -1273,7 +1276,9 @@ test('doctor lists the installable registry skills nothing installs or declares 
   const found = await suggestions();
   assert.deepEqual(found.map((entry) => [entry.id, entry.severity, entry.owner]), [['D-skill-suggest', 'note', 'thread']]);
   assert.equal(found[0].evidence, '2 registry skill(s) are neither installed nor declared by a repo: beta 0.1.0, gamma 0.2.0 [frontend, workflow]');
-  assert.ok(found[0].fix.endsWith(`Skills (name, range, description): beta ^0.1.0 ${mirror.base}/${REF}/inventory/skills/beta/SKILL.md; gamma ^0.2.0 ${mirror.base}/${REF}/inventory/skills/gamma/SKILL.md`));
+  // One URL pattern for every skill, not a URL each (DD ch57).
+  assert.ok(found[0].fix.endsWith(`Skills (name, range): beta ^0.1.0; gamma ^0.2.0. Description: ${mirror.base}/${REF}/inventory/skills/<name>/SKILL.md`));
+  assert.equal(found[0].fix.split(mirror.base).length, 2, 'the base URL appears once');
   assert.match(found[0].fix, /skill-forge\.json skills\.dependencies/);
   assert.match(found[0].fix, /install --top-up/);
   // Propose first: a declaration PR only for the skills the owner says yes to.

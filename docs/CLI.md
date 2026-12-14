@@ -266,6 +266,61 @@ from `full` or from nothing; `use none` removes the blocks but keeps the shim
 (it also links `.claude/skills`), and, as with `full`, deletes a `CLAUDE.md`
 left holding only its import.
 
+### Rules (switched per repo)
+
+A rule is a named piece of instructions a repo has on or off: a **core rule**
+is a marked section of the `cloud` variant (tiers, gates, review, git,
+security and the rest), and an **opt-in rule** (today `mcp-first`) has its own
+file and its own block. The registry's `rules` list every rule with a line on
+the projects it fits and one on when to leave it off; see
+[RULES.md](RULES.md) for the model and the cloud path.
+
+```bash
+node bin/cli.js project rules                  # read-only: the variant, every rule, on / off / new, fits and skip
+node bin/cli.js project rules --json
+node bin/cli.js project rules off gates        # set it off here and sync
+node bin/cli.js project rules on mcp-first     # set it on here and sync
+node bin/cli.js project rules unset gates      # remove the setting and sync
+node bin/cli.js project rules chosen on        # the rules set on here are exactly the rules on
+node bin/cli.js project rules chosen off       # back to "not chosen": core rules on, opt-in rules off unless set
+```
+
+`on` and `off` record `"instructions": {"rules": {"<name>": true|false}}` in
+`skill-forge.json` (a variant and role are kept); `unset` removes the entry;
+`chosen on` adds `"rulesChosen": true` and `chosen off` removes it. Each runs
+`sync`, and a failed sync restores the manifest. Until the rules are chosen, a
+core rule with no setting is on and an opt-in rule off; once chosen, a rule
+with no setting is **new** and off. Turning off a rule that rules still on
+lean on (`needs`) prints a warning and goes on. A core rule setting changes
+nothing in a repo whose variant does not mark it, and `on`/`off` say so.
+
+`sync` then:
+
+- writes the variant block with only the core rules that are on and no marker
+  lines. A section heading goes when every rule under it is off, and the block
+  goes when no rule is on. With no setting anywhere, the block is the variant's
+  text as before.
+- writes each opt-in rule that is on into `AGENTS.md` between
+  `<!-- >>> skill-forge rule mcp-first@0.1.0 >>> -->` and
+  `<!-- <<< skill-forge rule mcp-first <<< -->`, one block per rule, appended at
+  the end of the file when it is new (so a variant chosen after a rule lands
+  below it; either order syncs and round-trips), with the same safeguards (text outside the markers is never
+  changed, symlinks refused, line endings kept, malformed markers refused).
+  Turning it off removes the block and its blank line, so the file comes back
+  byte for byte, and an `AGENTS.md` left empty is deleted. Claude Code reads
+  the block when the repo's `CLAUDE.md` imports `AGENTS.md` (`@AGENTS.md`; the
+  `claude-code` shim checks it); a rule-only repo without that import reaches
+  only tools that read `AGENTS.md`.
+- records in `skill-forge.lock.json` the blocks as written, `instructions.rules`
+  (`{version, sha256}` for an opt-in rule that is on, `{version, state}` for a
+  core rule this repo sets) and `instructions.rulesChosen`.
+
+`sync` refuses a rule name the registry does not have, a switch or
+`rulesChosen` that is not `true` or `false`, and opt-in rules in the `$HOME`
+profile, before writing anything. `sync --check` and `project doctor` report a
+block that is missing, stale, edited or does not match the settings. `project
+status` shows the variant and the opt-in rules that are on beside the skills.
+
 One read-only gate for a session root, composing the other checks:
 
 ```bash
@@ -479,7 +534,7 @@ version no longer satisfies.
 ```bash
 skf skill list [--all] [--json]
 skf skill read <name> [--json]
-skf skill write <name> [--set-version <semver>] [--tags <a,b,c>] [--installable <true|false>] \
+skf skill write <name> [--set-version <semver>] [--tags <a,b,c>] [--requires <text>] [--installable <true|false>] \
   [--file <relpath>=<localpath>]... [--remove-file <relpath>]... [--skip-skill-md] [--json]
 skf skill set-version <name> <semver> [--update-pins] [--json]
 skf skill bump <name> [--patch|--minor|--major] [--update-pins] [--json]
@@ -488,7 +543,13 @@ skf skill delete <name> --yes [--json]
 
 `write` reads the full `SKILL.md` body (including its `name`/`description`
 frontmatter) from stdin and upserts it; `--set-version` is required when
-creating a new skill. Companion files (e.g. `EXAMPLES.md`, or nested paths
+creating a new skill. `--requires` names the product or connector the
+skill needs to work (e.g. `"Briefed connector"`: at most 60 characters of
+letters, digits, spaces and `. & + ' ( ) -`, the Site catalog's rule); the
+Site shows it as "Requires" so people can tell a product-tied skill from a
+general one, and an empty value removes it. General skills leave it out, and
+an agent tool (Claude Code, Codex) or a subject such as Vercel is not a
+requirement. Companion files (e.g. `EXAMPLES.md`, or nested paths
 like `refs/example.md`) are staged from local disk via repeatable
 `--file <relative-path>=<local-source-path>` flags; `--file SKILL.md=<path>`
 can be used instead of stdin (any case of the skill-root name, e.g.
@@ -559,7 +620,10 @@ The same sources also ship per project: `instructionVariants` in `registry.json`
 name a `core` (for `AGENTS.md`), an optional `claude` block (for `CLAUDE.md`)
 and `vars`, and `skf project instructions use <variant>` delivers them through
 `sync` (see "Managed instructions" above). Each variant is locked as
-`instructions:<name>` by the hashes of the blocks it renders.
+`instructions:<name>` by the hashes of the blocks it renders, rule markers
+included. Every rule (`rules`; see "Rules" above) is locked as `rule:<name>`:
+a core rule by its marked text in each variant, an opt-in rule (text under
+`inventory/agents/opt-in/`) by its file.
 
 Run a read-only drift check before installing:
 

@@ -16,7 +16,7 @@ delete process.env.CLAUDE_CODE_REMOTE;
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');
 process.env.SKF_CLOUD_NO_MAIN = '1';
-const { awaitInstallReport, cloudBatches, cloudConfig, proxyFor } = await import(pathToFileURL(CLOUD).href);
+const { awaitInstallReport, cloudBatches, cloudConfig, proxyFor, tokenExpiring, cloudRecords } = await import(pathToFileURL(CLOUD).href);
 delete process.env.SKF_CLOUD_NO_MAIN;
 
 const TOKEN = `skfi_${'A'.repeat(43)}`;
@@ -41,7 +41,7 @@ after(async () => {
 });
 
 /** A stand-in API: records each request; `answer` decides the status per call. */
-async function fakeApi(answer = () => 200) {
+async function fakeApi(answer = () => 200, more = {}) {
   const requests = [];
   const server = http.createServer((req, res) => {
     let body = '';
@@ -51,7 +51,7 @@ async function fakeApi(answer = () => 200) {
       requests.push(entry);
       const status = answer(entry, requests.length);
       res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(status === 200 ? { accepted: 1, duplicates: 0, rejected: [], status: 'applied' } : { error: 'nope' }));
+      res.end(JSON.stringify(status === 200 ? { accepted: 1, duplicates: 0, rejected: [], status: 'applied', ...more } : { error: 'nope' }));
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -322,6 +322,41 @@ test('thread start tells the agent when usage is not reaching SKF Cloud, and sta
   assert.equal(ok.requests.length, 1, 'SKF_CLOUD=0 sends nothing');
 });
 
+test('thread start warns when the ingest token expires soon, and only then (DD chkb)', async () => {
+  const { homeDir } = await fixture();
+  const context = async (url) => {
+    const { stdout } = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: envFor(homeDir, { SKF_REFRESH_FAILED: 'offline test', SKF_CLOUD_URL: url }) });
+    return JSON.parse(stdout).hookSpecificOutput.additionalContext;
+  };
+  const soon = await fakeApi(() => 200, { token: { expires_at: '2027-05-30T09:00:00Z', state: 'expiring', days_left: 12 } });
+  const warned = await context(soon.url);
+  assert.match(warned, /\nUsage: this environment's SKF Cloud ingest token expires on 2027-05-30 \(in 12 days\); after that its usage stops reaching SKF Cloud and is lost\. The user makes a replacement in the Console \(Tokens, Replace\)/);
+  assert.match(warned, /tell the user in one sentence that this environment's SKF Cloud token expires on 2027-05-30, and the fix the Usage line names/);
+  assert.ok(!warned.includes(TOKEN));
+
+  const far = await fakeApi(() => 200, { token: { expires_at: '2027-05-30T09:00:00Z', state: 'active', days_left: 120 } });
+  assert.ok(!(await context(far.url)).includes('Usage:'), 'an active token says nothing');
+});
+
+test('records up to a year old are sent, older ones are not (DD chkb)', async () => {
+  const dir = await tempDir('skf-push-age-');
+  const transcript = path.join(dir, 'aged.jsonl');
+  const day = 24 * 3600 * 1000;
+  const turn = (id, ago) => ({ type: 'assistant', uuid: id, timestamp: new Date(now - ago * day).toISOString(), message: { id, model: 'claude-opus-5-5', usage: usage(1), content: [text('x')] } });
+  await fs.writeFile(transcript, [turn('msg_month', 30), turn('msg_old', 400)].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const { records } = cloudRecords({ transcript, now });
+  assert.deepEqual(records.turns.map((entry) => entry.id), ['msg_month']);
+});
+
+test('tokenExpiring reads only a well-formed expiring answer', () => {
+  assert.deepEqual(tokenExpiring({ expires_at: '2027-05-30T09:00:00Z', state: 'expiring', days_left: 0 }), { on: '2027-05-30', days: 0 });
+  for (const bad of [undefined, null, {}, { state: 'active', expires_at: '2027-05-30T09:00:00Z', days_left: 3 },
+    { state: 'expiring', expires_at: 'soon', days_left: 3 }, { state: 'expiring', expires_at: '2027-05-30T09:00:00Z', days_left: '3' },
+    { state: 'expiring', expires_at: '2027-05-30T09:00:00Z', days_left: -1 }]) {
+    assert.equal(tokenExpiring(bad), null, JSON.stringify(bad));
+  }
+});
+
 test('usage --push without --transcript says it sent nothing', async () => {
   const { homeDir } = await fixture();
   const api = await fakeApi();
@@ -355,12 +390,12 @@ test('proxyFor: HTTPS_PROXY for https hosts unless NO_PROXY names them', () => {
 
 const hasOpenssl = await run('openssl', ['version']).then(() => true, () => false);
 
-/** A self-signed certificate for 127.0.0.1, trusted by child processes through NODE_EXTRA_CA_CERTS. */
+/** A self-signed certificate for 127.0.0.1 and ingest.skf.invalid, trusted by child processes through NODE_EXTRA_CA_CERTS. */
 async function testCert() {
   const dir = await tempDir('skf-push-tls-');
   const key = path.join(dir, 'key.pem');
   const cert = path.join(dir, 'cert.pem');
-  await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1']);
+  await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:ingest.skf.invalid']);
   return { key: await fs.readFile(key), cert: await fs.readFile(cert), certFile: cert };
 }
 
@@ -397,7 +432,8 @@ async function fakeProxy(allow = () => true) {
       return;
     }
     const [host, port] = req.url.split(':');
-    const upstream = net.connect(Number(port), host, () => {
+    // The proxy does the DNS: a `.invalid` host (no DNS anywhere) is the fake API on 127.0.0.1.
+    const upstream = net.connect(Number(port), host.endsWith('.invalid') ? '127.0.0.1' : host, () => {
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       upstream.write(head);
       upstream.pipe(client);
@@ -435,6 +471,21 @@ test('usage --push goes through HTTPS_PROXY with the CA from NODE_EXTRA_CA_CERTS
   await push(homeDir, api.url, transcript, { HTTPS_PROXY: proxy.url, NO_PROXY: '127.0.0.0/8', NODE_EXTRA_CA_CERTS: cert.certFile });
   assert.equal(proxy.connects.length, 1);
   assert.equal(api.requests.length, 2);
+});
+
+test('usage --push reaches a host only the proxy can resolve (DD 40su)', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
+  const cert = await testCert();
+  const { homeDir, transcript } = await fixture();
+  const api = await fakeHttpsApi(cert);
+  const proxy = await fakeProxy();
+  // No DNS answers for `.invalid`: a request that looks the host up itself fails ENOTFOUND, as in a cloud sandbox.
+  const url = api.url.replace('127.0.0.1', 'ingest.skf.invalid');
+  await push(homeDir, url, transcript, { HTTPS_PROXY: proxy.url, NODE_EXTRA_CA_CERTS: cert.certFile });
+  assert.deepEqual(await readLog(homeDir), [], 'nothing logged: the push went through');
+  assert.equal(proxy.connects.length, 1);
+  assert.equal(proxy.connects[0].authority, new URL(url).host);
+  assert.equal(api.requests.length, 1);
+  assert.equal(api.requests[0].url, '/ingest/v1/usage');
 });
 
 test('a proxy that refuses the host is logged as blocked, and doctor says to allow it', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
@@ -522,4 +573,102 @@ test('a compact boundary carries its trigger when the transcript gives one, and 
     ['u0', 'ask', undefined], ['cm', 'compact', 'manual'], ['ca', 'compact', 'auto'], ['cs', 'compact', 'manual'], ['cx', 'compact', undefined], ['cn', 'compact', undefined]
   ]);
   assert.ok(!JSON.stringify(body).includes(SECRET));
+});
+
+// Spec issue #165 (DD qnrs): a load is sent with a version only when the text it served holds the installed body.
+// Claude Code writes the served text as a meta line after the call: sourceToolUseID is the call's id, and the text is
+// "Base directory for this skill: <dir>", a blank line, the body without front matter, then any arguments.
+const SKILL_A = '---\nname: code-quality\ndescription: Code quality.\n---\n# Code quality\n\nVersion A body.\n';
+const SKILL_B = '---\nname: code-quality\ndescription: Code quality.\n---\n# Code quality\n\nVersion B body, with more rules.\n';
+const bodyOf = (skill) => skill.replace(/^---\n[\s\S]*?\n---\n/, '');
+const servedLine = (minute, id, body, args = '') => ({
+  type: 'user', uuid: `s-${id}`, isMeta: true, sourceToolUseID: id, timestamp: at(minute),
+  message: { role: 'user', content: [{ type: 'text', text: `Base directory for this skill: /root/.claude/skills/code-quality\n\n${body}${args ? `\n\nARGUMENTS: ${args}` : ''}` }] }
+});
+async function servedFixture(skill, lines) {
+  const fx = await fixture();
+  await fs.writeFile(path.join(fx.homeDir, '.claude/skills/code-quality/SKILL.md'), skill);
+  await fs.writeFile(fx.transcript, `${lines.map((record) => JSON.stringify(record)).join('\n')}\n`);
+  return fx;
+}
+const loadCall = (minute, id, skill = 'code-quality', input = {}) => call(`msg_${id}`, minute, 1, [tool(id, 'Skill', { skill, ...input })]);
+
+test('a load whose served text holds the installed body is sent as today, with or without arguments', async () => {
+  const { homeDir, transcript } = await servedFixture(SKILL_B, [
+    ask(0, 'u0'),
+    ...loadCall(1, 'toolu_1'), result(1, 'toolu_1'), servedLine(1, 'toolu_1', bodyOf(SKILL_B)),
+    ...loadCall(2, 'toolu_2', 'code-quality', { args: 'review the diff' }), result(2, 'toolu_2'), servedLine(2, 'toolu_2', bodyOf(SKILL_B), 'review the diff')
+  ]);
+  const [body] = await dryRun(homeDir, transcript);
+  const bytes = Buffer.byteLength(SKILL_B);
+  assert.deepEqual(body.skill_loads, [
+    { id: 'toolu_1', at: at(1), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: bytes, source: 'declared', sidechain: false },
+    { id: 'toolu_2', at: at(2), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: bytes, source: 'declared', sidechain: false }
+  ]);
+});
+
+test('the item\'s repro: after a swap, the load that served the old text goes with no version, the next with the new one', async () => {
+  // Version B installed and recorded; the first load after the swap still served A's text.
+  const { homeDir, transcript } = await servedFixture(SKILL_B, [
+    ask(0, 'u0'),
+    ...loadCall(1, 'toolu_1'), result(1, 'toolu_1'), servedLine(1, 'toolu_1', bodyOf(SKILL_A)),
+    ...loadCall(2, 'toolu_2'), result(2, 'toolu_2'), servedLine(2, 'toolu_2', bodyOf(SKILL_B))
+  ]);
+  const [body] = await dryRun(homeDir, transcript);
+  const bytes = Buffer.byteLength(SKILL_B);
+  assert.deepEqual(body.skill_loads, [
+    { id: 'toolu_1', at: at(1), skill: 'code-quality', origin: 'registry', load_bytes: bytes, source: 'declared', sidechain: false },
+    { id: 'toolu_2', at: at(2), skill: 'code-quality', origin: 'registry', version: '0.3.1', load_bytes: bytes, source: 'declared', sidechain: false }
+  ]);
+  const sent = JSON.stringify(body);
+  for (const leak of ['Version A body', 'Version B body', 'Base directory', '/root/.claude', 'sha256']) assert.ok(!sent.includes(leak), `no skill text, hash or path: ${leak}`);
+});
+
+test('a load with no served-text line, or a skill whose body has a substitution, is sent as labelled', async () => {
+  const withArgs = '---\nname: code-quality\n---\nRun on $ARGUMENTS.\n';
+  const lines = [ask(0, 'u0'), ...loadCall(1, 'toolu_1'), result(1, 'toolu_1')];
+  const none = await servedFixture(SKILL_B, lines);
+  assert.equal((await dryRun(none.homeDir, none.transcript))[0].skill_loads[0].version, '0.3.1', 'no served text: as today');
+  const substituted = await servedFixture(withArgs, [...lines, servedLine(1, 'toolu_1', 'Run on the diff.')]);
+  assert.equal((await dryRun(substituted.homeDir, substituted.transcript))[0].skill_loads[0].version, '0.3.1', 'a rewritten body is not checked');
+  for (const marker of ['Read ${CLAUDE_SKILL_DIR}/x.md.', '!`git status`']) {
+    const fx = await servedFixture(`---\nname: code-quality\n---\n${marker}\n`, [...lines, servedLine(1, 'toolu_1', 'something else')]);
+    assert.equal((await dryRun(fx.homeDir, fx.transcript))[0].skill_loads[0].version, '0.3.1', marker);
+  }
+});
+
+test('a session-install load is checked against its marker\'s version the same way', async () => {
+  const { homeDir, transcript } = await fixture();
+  const dir = path.join(homeDir, '.claude/skills/competitor-research');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, 'SKILL.md'), '---\nname: competitor-research\n---\nNew text.\n');
+  await fs.writeFile(path.join(dir, '.skf-session-install'), JSON.stringify({ version: '0.2.1' }));
+  await fs.writeFile(transcript, `${[ask(0, 'u0'),
+    ...loadCall(1, 'toolu_1', 'competitor-research'), servedLine(1, 'toolu_1', 'Old text.'),
+    ...loadCall(2, 'toolu_2', 'competitor-research'), servedLine(2, 'toolu_2', 'New text.')].map((record) => JSON.stringify(record)).join('\n')}\n`);
+  const [body] = await dryRun(homeDir, transcript);
+  assert.deepEqual(body.skill_loads.map((load) => [load.id, load.source, load.version]), [['toolu_1', 'session', undefined], ['toolu_2', 'session', '0.2.1']]);
+});
+
+test('a load in a subagent transcript is checked against the served line in that transcript', async () => {
+  const { homeDir, transcript } = await servedFixture(SKILL_B, [ask(0, 'u0')]);
+  const side = path.join(path.dirname(transcript), path.basename(transcript, '.jsonl'), 'subagents', 'agent-2.jsonl');
+  const records = [...loadCall(3, 'toolu_s1'), servedLine(3, 'toolu_s1', bodyOf(SKILL_A)), ...loadCall(4, 'toolu_s2'), servedLine(4, 'toolu_s2', bodyOf(SKILL_B))];
+  await fs.writeFile(side, `${records.map((record) => JSON.stringify({ ...record, isSidechain: true })).join('\n')}\n`);
+  const [body] = await dryRun(homeDir, transcript);
+  assert.deepEqual(body.skill_loads.map((load) => [load.id, load.sidechain, load.version]), [['toolu_s1', true, undefined], ['toolu_s2', true, '0.3.1']]);
+});
+
+test('line endings do not matter; an empty or over-1 MiB installed body is not checked', async () => {
+  const lines = (served) => [ask(0, 'u0'), ...loadCall(1, 'toolu_1'), result(1, 'toolu_1'), servedLine(1, 'toolu_1', served)];
+  const versionOf = async (skill, served) => {
+    const fx = await servedFixture(skill, lines(served));
+    return (await dryRun(fx.homeDir, fx.transcript))[0].skill_loads[0].version;
+  };
+  const crlf = (text) => text.replace(/\n/g, '\r\n');
+  assert.equal(await versionOf(crlf(SKILL_B), bodyOf(SKILL_B)), '0.3.1', 'CRLF SKILL.md, LF served text');
+  assert.equal(await versionOf(SKILL_B, crlf(bodyOf(SKILL_B))), '0.3.1', 'LF SKILL.md, CRLF served text');
+  assert.equal(await versionOf(crlf(SKILL_B), bodyOf(SKILL_A)), undefined, 'CRLF is still checked');
+  assert.equal(await versionOf('---\nname: code-quality\n---\n\n', 'anything'), '0.3.1', 'an empty body is not checked');
+  assert.equal(await versionOf(`---\nname: code-quality\n---\n${'z'.repeat(1024 * 1024)}\n`, 'other text'), '0.3.1', 'over 1 MiB is not checked');
 });

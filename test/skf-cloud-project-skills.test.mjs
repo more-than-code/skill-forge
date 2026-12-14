@@ -123,7 +123,7 @@ test('install installs the Project skills SKF Cloud lists, caches the list, and 
   assert.equal(state.skillSources.alpha, 'project');
   assert.deepEqual(state.skipped.nope, { reason: 'not-in-registry', repos: [], detail: 'not in the registry', version: null });
   assert.equal(state.skipped.podman.reason, 'workstation-only');
-  assert.deepEqual({ ...state.project, fetchedAt: typeof state.project.fetchedAt }, { skills: ['alpha', 'nope', 'podman'], etag: '"e1"', fetchedAt: 'string', id: 'p1', name: 'Skill Forge', error: null });
+  assert.deepEqual({ ...state.project, fetchedAt: typeof state.project.fetchedAt }, { skills: ['alpha', 'nope', 'podman'], rules: [], ruleStates: {}, rulesChosen: false, excluded: [], etag: '"e1"', fetchedAt: 'string', id: 'p1', name: 'Skill Forge', error: null });
 
   const report = cloud.installs().at(-1).body;
   assert.deepEqual(report.skills.map(({ name, origin, state: st }) => [name, origin, st]).sort(),
@@ -132,7 +132,7 @@ test('install installs the Project skills SKF Cloud lists, caches the list, and 
   const dr = await doctor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url });
   assert.deepEqual(ids(dr), ['D-project-skill-unknown']);
   assert.match(dr.findings.find((entry) => entry.id === 'D-project-skill-unknown').evidence, /Project skill nope is not in the registry/);
-  assert.deepEqual({ ...dr.project, fetchedAt: undefined }, { id: 'p1', name: 'Skill Forge', skills: ['alpha', 'nope', 'podman'], fetchedAt: undefined, error: null });
+  assert.deepEqual({ ...dr.project, fetchedAt: undefined }, { id: 'p1', name: 'Skill Forge', skills: ['alpha', 'nope', 'podman'], rules: [], excluded: [], fetchedAt: undefined, error: null });
   assert.equal(dr.version, 1);
 });
 
@@ -197,7 +197,7 @@ test('a 404 (an older SKF Cloud) means no Project skills and no error; an unplac
   let answer = { status: 404 };
   const cloud = await fakeCloud(() => answer);
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
-  assert.deepEqual({ ...(await readState(homeDir)).project, fetchedAt: null }, { skills: [], etag: null, fetchedAt: null, id: null, name: null, error: null });
+  assert.deepEqual({ ...(await readState(homeDir)).project, fetchedAt: null }, { skills: [], rules: [], ruleStates: {}, rulesChosen: false, excluded: [], etag: null, fetchedAt: null, id: null, name: null, error: null });
   answer = { status: 200, body: list([], null) };
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
   assert.deepEqual(ids(await doctor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url })), ['D-project-unplaced']);
@@ -293,14 +293,19 @@ test('install --top-up adds a newly listed Project skill and removes nothing', a
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
   names = ['beta'];
   const topUp = () => run('node', [CLOUD, 'install', '--top-up', '--repos-dir', path.join(homeDir, 'none')], { env: envFor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url }) });
+  assert.deepEqual(cloud.installs().map((entry) => entry.body.trigger), ['setup']);
   const { stdout } = await topUp();
   assert.match(stdout, /added: beta/);
+  // The install record follows a skill added in a running thread (spec #165), once.
+  assert.deepEqual(cloud.installs().map((entry) => entry.body.trigger), ['setup', 'topup']);
+  assert.deepEqual(cloud.installs()[1].body.skills.map(({ name, origin, state: st }) => [name, origin, st]).sort(), [['alpha', 'project', 'current'], ['beta', 'project', 'current']]);
   assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), true, 'top-up removes nothing');
   assert.equal(await exists(path.join(homeDir, '.claude/skills/beta/SKILL.md')), true);
   const state = await readState(homeDir);
   assert.equal(state.skillSources.beta, 'project');
   assert.deepEqual(state.project.skills, ['beta']);
   assert.match((await topUp()).stdout, /nothing to add/);
+  assert.equal(cloud.installs().length, 2, 'a top-up that adds nothing sends no report');
 });
 
 test('an older state.json without project reads as none; skillSources "project" is a value an older script drops', async () => {
@@ -316,6 +321,192 @@ test('an older state.json without project reads as none; skillSources "project" 
   assert.equal(typeof next.skillSources.beta, 'string');
   assert.ok(!Array.isArray(next.skillSources.beta) && next.skillSources.beta !== 'env');
   assert.deepEqual(next.skills, ['alpha']);
+});
+
+// --- Project exclusions (spec #178): a name the project removed is left out whatever declares it, except the steward.
+
+const withExcluded = (names, excluded) => ({ ...list(names), excluded: excluded.map((name) => ({ name })) });
+
+test('an excluded name is left out whatever declares it (repo, SKF_SKILLS, Project list), removed from disk, and reported', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-ps-home-');
+  const reposDir = await tempDir('skf-ps-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0' } } }) });
+  let excluded = [];
+  const cloud = await fakeCloud((request) => (request.ifNoneMatch === `"${excluded.join()}"` ? { status: 304 } : { status: 200, etag: `"${excluded.join()}"`, body: withExcluded(['beta'], excluded) }));
+  const extra = { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir, SKF_SKILLS: 'podman-x', SKF_DEFAULT_SKILLS: undefined };
+  await setup(mirror, homeDir, extra);
+  for (const name of ['alpha', 'beta', 'claude-project-steward']) assert.equal(await exists(path.join(homeDir, `.claude/skills/${name}/SKILL.md`)), true, name);
+
+  excluded = ['alpha', 'beta', 'claude-project-steward', 'unused'];
+  const out = await setup(mirror, homeDir, extra);
+  assert.match(out, /removed for this project: alpha, beta, claude-project-steward, unused/);
+  assert.match(out, /kept claude-project-steward: it is never removed/);
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha')), false, 'repo-declared, removed');
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/beta')), false, 'Project-listed, removed');
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/claude-project-steward/SKILL.md')), true, 'the steward is never excluded');
+  const state = await readState(homeDir);
+  assert.deepEqual(state.project.excluded, ['alpha', 'beta', 'claude-project-steward', 'unused']);
+  assert.deepEqual(state.skipped.alpha, { reason: 'project-excluded', repos: ['one'], detail: 'removed for this project', version: null });
+  assert.equal(state.skipped.beta.reason, 'project-excluded');
+  assert.equal(state.skipped.unused, undefined, 'a name nothing declares is not a skip');
+  assert.equal(state.skillSources.alpha, undefined);
+  assert.equal(state.skillSources['claude-project-steward'], 'env');
+
+  const report = cloud.installs().at(-1).body.skills;
+  assert.deepEqual(report.filter((entry) => entry.state === 'excluded').map(({ name, origin }) => [name, origin]).sort(), [['alpha', 'repo'], ['beta', 'project']]);
+
+  const dr = await doctor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url });
+  assert.deepEqual(ids(dr), ['D-project-skill-excluded'], 'one note, for the repo-declared name');
+  assert.match(dr.findings.find((entry) => entry.id === 'D-project-skill-excluded').evidence, /skill alpha declared by one is removed for this project/);
+  assert.deepEqual(dr.project.excluded, ['alpha', 'beta', 'claude-project-steward', 'unused']);
+  assert.equal(dr.version, 1);
+
+  // The cache now has `excluded`, so the ETag is sent; undoing the removal installs the skill again.
+  await setup(mirror, homeDir, extra);
+  assert.equal(cloud.reads().at(-1).ifNoneMatch, '"alpha,beta,claude-project-steward,unused"');
+  excluded = [];
+  await setup(mirror, homeDir, extra);
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), true);
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/beta/SKILL.md')), true);
+  assert.equal((await readState(homeDir)).skipped.alpha, undefined);
+});
+
+test('an environment name (SKF_SKILLS) can be excluded too, and stays in state.skills for when the removal is undone', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-ps-home-');
+  const cloud = await fakeCloud(() => ({ status: 200, body: withExcluded([], ['alpha']) }));
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_SKILLS: 'alpha' });
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha')), false);
+  const state = await readState(homeDir);
+  assert.deepEqual(state.skills, ['alpha']);
+  assert.equal(state.skipped.alpha.reason, 'project-excluded');
+  assert.deepEqual(cloud.installs().at(-1).body.skills.find((entry) => entry.name === 'alpha'), { name: 'alpha', origin: 'home', state: 'excluded' });
+  assert.deepEqual(ids(await doctor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url })), [], 'no repo declares it, so no doctor note');
+});
+
+test('an older cache without excluded never sends its ETag; an answer without excluded means none', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-ps-home-');
+  const cloud = await fakeCloud(() => ({ status: 200, etag: '"e"', body: list(['alpha']) }));
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
+  const statePath = path.join(homeDir, '.claude/skill-forge/state.json');
+  const state = await readState(homeDir);
+  delete state.project.excluded;
+  await fs.writeFile(statePath, JSON.stringify(state));
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
+  assert.equal(cloud.reads().at(-1).ifNoneMatch, null);
+  assert.deepEqual((await readState(homeDir)).project.excluded, []);
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
+  assert.equal(cloud.reads().at(-1).ifNoneMatch, '"e"');
+});
+
+test('a refresh removes a newly excluded repo skill and names it under "Removed for this project"; top-up does not add it', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-ps-home-');
+  const reposDir = await tempDir('skf-ps-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0', beta: '^0.1.0' } } }) });
+  let excluded = [];
+  const cloud = await fakeCloud(() => ({ status: 200, body: withExcluded([], excluded) }));
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir });
+  const main = await currentMain();
+  await fs.symlink(mirror.root, path.join(mirror.base, main.head));
+  const statePath = path.join(homeDir, '.claude/skill-forge/state.json');
+  await fs.writeFile(statePath, JSON.stringify({ ...(await readState(homeDir)), ref: main.head }));
+  const env = envFor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url, SKF_REGISTRY_GIT: main.git, SKF_REPOS_DIR: reposDir, SKF_BASE: mirror.base });
+  const refresh = async () => JSON.parse((await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env })).stdout);
+
+  excluded = ['alpha'];
+  let out = await refresh();
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha')), false, 'a refresh removes a repo skill the project excluded');
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/beta/SKILL.md')), true);
+  assert.match(out.hookSpecificOutput.additionalContext, /\nRemoved for this project: alpha \(declared by one\)\n/);
+  assert.doesNotMatch(out.hookSpecificOutput.additionalContext, /Declared but not installed/);
+
+  // Top-up leaves an excluded name out, and adds it once the removal is undone.
+  const topUp = () => run('node', [CLOUD, 'install', '--top-up', '--repos-dir', reposDir], { env });
+  assert.match((await topUp()).stdout, /nothing to add/);
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha')), false);
+  excluded = [];
+  assert.match((await topUp()).stdout, /added: alpha/);
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), true);
+  assert.equal((await readState(homeDir)).skipped.alpha, undefined);
+
+  // Excluded again with an edited copy: the copy is kept, and the line says so.
+  await fs.appendFile(path.join(homeDir, '.claude/skills/alpha/SKILL.md'), 'my note\n');
+  excluded = ['alpha'];
+  out = await refresh();
+  assert.match(await fs.readFile(path.join(homeDir, '.claude/skills/alpha/SKILL.md'), 'utf8'), /my note/);
+  assert.match(out.hookSpecificOutput.additionalContext, /Removed for this project: alpha \(declared by one; edited copy kept\)/);
+});
+
+test('a failed read keeps a cached exclusion and removes nothing more; with no cache it excludes nothing', async () => {
+  const mirror = await registryMirror();
+  for (const [why, answer, expected] of [['5xx', { status: 500 }, /HTTP 500/], ['timeout', 'hang', /timed out/]]) {
+    const homeDir = await tempDir('skf-ps-home-');
+    const reposDir = await tempDir('skf-ps-repos-');
+    await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0', beta: '^0.1.0' } } }) });
+    let fail = false;
+    const cloud = await fakeCloud(() => (fail ? answer : { status: 200, etag: '"x"', body: withExcluded([], ['alpha']) }));
+    await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir });
+    fail = true;
+    await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir });
+    const state = await readState(homeDir);
+    assert.deepEqual(state.project.excluded, ['alpha'], why);
+    assert.match(state.project.error, expected, why);
+    assert.equal(state.skipped.alpha?.reason, 'project-excluded', why);
+    assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha')), false, `${why}: still excluded`);
+    assert.equal(await exists(path.join(homeDir, '.claude/skills/beta/SKILL.md')), true, `${why}: nothing more removed`);
+  }
+  // No cache: a failed first read excludes nothing.
+  const homeDir = await tempDir('skf-ps-home-');
+  const reposDir = await tempDir('skf-ps-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0' } } }) });
+  const down = await fakeCloud(() => ({ status: 500 }));
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: down.url, SKF_REPOS_DIR: reposDir });
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), true);
+  const state = await readState(homeDir);
+  assert.equal(state.project.excluded, null, 'no cache: none, and no ETag reused later');
+  assert.equal(state.skipped.alpha, undefined);
+});
+
+test('unsafe excluded names are ignored, excluded null means none, and a non-array excluded keeps the cache', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-ps-home-');
+  const reposDir = await tempDir('skf-ps-repos-');
+  await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0' } } }) });
+  let body = { ...list([]), excluded: [{ name: '../x' }, { name: 'a/b' }, { name: 'alpha' }, { name: 7 }] };
+  const cloud = await fakeCloud(() => ({ status: 200, body }));
+  const extra = { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir };
+  const out = await setup(mirror, homeDir, extra);
+  assert.match(out, /Project exclusions: 3 unsafe name\(s\) ignored/);
+  assert.deepEqual((await readState(homeDir)).project.excluded, ['alpha']);
+
+  body = { ...list([]), excluded: 'alpha' };
+  await setup(mirror, homeDir, extra);
+  let state = await readState(homeDir);
+  assert.match(state.project.error, /not a Project skills list/);
+  assert.deepEqual(state.project.excluded, ['alpha'], 'the cache is kept');
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha')), false);
+
+  body = { ...list([]), excluded: null };
+  await setup(mirror, homeDir, extra);
+  state = await readState(homeDir);
+  assert.equal(state.project.error, null, 'a Go nil slice (null) is a valid answer');
+  assert.deepEqual(state.project.excluded, []);
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), true);
+});
+
+test('top-up drops a stale project-excluded skip even when it adds nothing', async () => {
+  const mirror = await registryMirror();
+  const homeDir = await tempDir('skf-ps-home-');
+  let excluded = ['alpha'];
+  const cloud = await fakeCloud(() => ({ status: 200, body: withExcluded([], excluded) }));
+  await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_SKILLS: 'alpha' });
+  assert.equal((await readState(homeDir)).skipped.alpha.reason, 'project-excluded');
+  excluded = [];
+  await run('node', [CLOUD, 'install', '--top-up', '--repos-dir', path.join(homeDir, 'none')], { env: envFor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url }) });
+  assert.equal((await readState(homeDir)).skipped.alpha, undefined);
 });
 
 const hasOpenssl = await run('openssl', ['version']).then(() => true, () => false);

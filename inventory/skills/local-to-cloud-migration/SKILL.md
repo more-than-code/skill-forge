@@ -7,9 +7,11 @@ description: >
   rescue that scans for secrets before every push or copy, a check from the cloud that
   everything arrived, and a delete only after the owner's yes on an exact list. Any OS; the
   core names no agent, code host or tracker, and adapters cover Claude Code with Claude
-  Projects, GitHub and Defect Drainer. Activate when the owner asks to move a project off a
-  machine to cloud sessions, harvest or migrate local agent sessions (such as Claude Code), or
-  retire a project's clones and session data from a machine. For freeing disk space on a
+  Projects, GitHub and Defect Drainer. Also moves a product's own data (media, content files,
+  a local app database) to that product's cloud store, checked and cut over before any delete.
+  Activate when the owner asks to move a project off a machine to cloud sessions, harvest or
+  migrate local agent sessions (such as Claude Code), move a product's local data to its cloud
+  storage or database, or retire a project's clones and session data from a machine. For freeing disk space on a
   machine that stays in use, use disk-cleanup.
 ---
 
@@ -26,7 +28,7 @@ lines**. Step 3 moves only confirmed lines. Step 4 checks from the cloud. Step 5
 
 The owner is asked three kinds of question, and no others: (1) one yes, by line numbers, for
 the lines that move something off the machine (pushes, pull requests, copies to the cloud
-workspace); (2) lines with no default, such as a secret the secrets store lacks or an item with
+workspace, uploads to the product's own store); (2) lines with no default, such as a secret the secrets store lacks or an item with
 no destination; (3) the exact delete list in step 5. Batch each kind into one message; never walk
 the owner through lines the table already answers.
 
@@ -43,6 +45,7 @@ core as written and find the same facts in that tool's own docs.
 | **Cloud workspace**: where the work continues | The shared files, the memory or notes store, and the instructions and setup new sessions load | [Claude Projects](adapters/claude-code.md) (same file) |
 | **Code host**: where the repos' remotes live | How to check a commit is on the remote from the cloud side; how pull requests and protected branches work | [GitHub](adapters/github.md); GitLab, Bitbucket and the like the same way, through their own remote checks |
 | **Tracker**: where open work items go | How to find, file and link an item in the owning product's tracker | [Defect Drainer](adapters/defect-drainer.md); GitHub Issues, Jira and the like the same way |
+| **Product data store**: where the product keeps its own data in the cloud, when the owner names it as a destination | Its object storage (bucket, visibility, size limits and plan quota), its production database, and the tools that upload, list and restore (the store's own CLI, API or MCP server) | None yet: use the store's own docs (Supabase Storage, S3, R2 and the like) |
 
 ## Rules for every step
 
@@ -79,9 +82,16 @@ credentials. Step 4 always runs from a cloud session.
 | Local agent session on the machine | Steps 1, 2, 3, 5; the owner opens a cloud session for step 4 |
 | Cloud session that drives a session on the machine (the harness adapter names how) | Every step: the cloud session gives the machine session one step at a time and keeps the plan and the lists. Before a step 3 push, a task pause or the step 5 delete, the lines are shown and the owner types their yes and the line numbers as their own message where the machine session receives it; a yes relayed by another session does not count |
 | Cloud session with read access to the owner's folders only (no commands there) | Step 1 by reading files, and step 4. No `git`, so no rescue push, and no deletes: without a shell it cannot re-audit, stop processes or show the command, so step 5 needs a local or driven session, or the owner deletes by hand from the confirmed list |
+| Cloud session with the owner's folders mounted in a shell that is not the machine (a VM or sandbox on it, with its own network) | The git and file parts of step 1, run against the mounted clones, and step 4. Everything that needs the machine itself is out of its reach: its processes, listening ports, local databases, containers, scheduled tasks and keychain, and any move over the network (a push, an upload, a dump), since its network is not the machine's. Those need a local or driven session |
 
 A cloud session is the better driver when one is available: it already reaches the
 repositories and the cloud workspace, which are the destinations.
+
+**A shell is not always the machine.** Before a step 1 check, confirm the shell runs on the
+machine itself: its host name and OS match what the owner named, and `uname` on a Mac says
+`Darwin`, not `Linux`. Report every check the session could not run on the machine as **not
+run**, with the reason and the session that can run it; never as clean, empty or nothing
+found. An empty process list from a VM says nothing about the machine.
 
 ## Scope first
 
@@ -166,16 +176,32 @@ Then, still read-only:
   instructions, skills, agents and hooks, and any instructions file above the clones, that this
   project uses. Never read values from settings files, MCP or connector configs, or `env`
   blocks; name them only.
+- **Product data**: the product's own data kept on the machine (media, course or content
+  packs, generated artifacts the product serves, a local app database), as distinct from
+  regenerable job output. One line per set: size, file count, and for a database its engine,
+  version and size. Note what reads each set today (a service's volume, a path in its
+  config), since step 4 must switch that reader before step 5 deletes anything.
 - **Running things**: dev servers, containers and local databases whose working directory
   is in the scope (`lsof -nP -iTCP -sTCP:LISTEN` or `ss -ltnp`; Windows
   `Get-NetTCPConnection -State Listen` with `Get-Process -Id`; `docker ps` or `podman ps`).
 - **Sizes**: `du -sh <path>`; PowerShell
   `(Get-ChildItem -LiteralPath <path> -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB`.
+  On a large tree (many GB or 100k+ files), above all over a mounted folder, one `du` over the
+  scope can outrun the tool's time limit and return nothing. Measure subfolder by subfolder,
+  each with its own limit, and few enough per command that the whole stays under the tool's
+  limit (`perl` is on macOS and Linux; `timeout` is not on macOS):
+  `for d in <path>/*/; do perl -e 'alarm 25; exec @ARGV' du -sh "$d" || echo "not measured: $d"; done`.
+  A folder that runs out is a **not measured** line, never a dropped one; measure it again on
+  its own, one level down. Count files by extension to tell media from metadata
+  (`find <path> -type f | sed -n 's/.*\.//p' | sort | uniq -c | sort -rn | head -20`, under the
+  same limit), and put regenerable job output (build, cache, render and model output folders)
+  in its own group early, so the plan can leave it behind.
 
 Report one table per clone and worktree (unpushed commits, stashes, uncommitted and
 untracked files, local-only files with sizes, submodules, LFS) and one list each for
-outside files, links, session assets, machine-level setup and running things. Stop and
-give the report to the owner.
+outside files, links, session assets, machine-level setup and running things. Each check
+the session could not run on the machine (Where it runs) is a **not run** line with its
+reason, never an empty list. Stop and give the report to the owner.
 
 ## 2. Harvest plan (owner confirms)
 
@@ -215,11 +241,19 @@ each as logged or skipped, with a one-line reason.
 | Local rules, skills, agents or hooks the project relies on | The cloud workspace's instructions and setup, drafted as text the owner applies (the harness adapter names any helper that drafts it); a rule or skill for many projects goes where the owner keeps shared ones |
 | Open ledger items still real | The owning product's tracker, one item each |
 | Doc updates for local paths and servers (see Afterwards) | One pull request per repo |
-| Database dumps, exports, user-data backups | Nowhere: never to a repo, the cloud workspace or any cloud store; the scan flags them as personal data. Default: deleted in step 5 once the owner confirms the production store keeps its own backups |
+| Product data the owner asks to move (media, content files, artifacts the product serves, a local app database) | The product's own data store, as the owner names it: a **private** bucket of its object storage, or its production database. Never a repo or the cloud workspace. Moved in step 3 under "Product data" and cut over in step 4 before step 5 deletes it |
+| Database dumps, exports, user-data backups the owner did not name as product data | Nowhere: never to a repo, the cloud workspace or any cloud store; the scan flags them as personal data. Default: deleted in step 5 once the owner confirms the production store keeps its own backups |
 | Clone of a repo outside the cloud workspace | Nowhere in the workspace: never copy its content into the product's repos, files or memory. Check read-only that it is fully pushed to its own remote; default: deleted in step 5 with the owner's yes, and anything unpushed goes to its owner as a question |
 | Local scheduled tasks (step 1) | Paused before step 5 (owner's typed yes); recreated in the cloud only when the owner asks |
 | Secrets (`.env`, keys, tokens) | Nowhere. A secret the owner's deploy or secrets store already holds needs no decision; its local copy goes with the delete. List only the ones the store lacks (step 3) |
 | Caches, build output, dependency folders, regenerable data | Nothing; deleted in step 5 |
+
+A product data line also names the store, the bucket or database, its visibility (private
+unless the owner names another for that line) and the set's size against what the store
+allows: the plan's quota or storage limit, the largest object it accepts, and the cost of the
+added storage when the plan charges by size. A set that does not fit is a line with no
+default: the owner picks a larger plan, a smaller set, or another store. Never put the
+store's keys in the plan; the upload reads them from where the owner keeps them.
 
 Run the secrets scan (step 3) on every proposed memory entry and quoted passage before
 posting the plan. Name the branch for every pull request line; it is never the default or
@@ -306,6 +340,23 @@ Then, for clean lines:
 
   Either way the cloud side saves each file and confirms it by path and size before the
   machine side counts it moved. Never pass the work as a patch or bundle through shared files.
+- **Product data** (a confirmed product data line): this runs on the machine, since the data
+  and the network that reaches the store are there (Where it runs).
+  1. Check the destination first: the bucket exists and is private (create it private when the
+     line says so), or the database is the one the line names. A public bucket is used only
+     when the line names it public.
+  2. Scan the set's text and config files with the secrets scan; a `.env`, key or token mixed
+     into the data stays behind and joins the cannot-be-rescued list. For this line only, the
+     scan's "database dump or backup" flag is expected and is cleared by the line's
+     destination, not by redaction.
+  3. Write a manifest before the upload: one row per file with its relative path, size and
+     SHA-256, plus the totals (file count, bytes).
+  4. Upload with a tool that resumes and checks content (the store's CLI or an S3-compatible
+     sync with checksums, such as `rclone copy --checksum`), never a one-shot copy of a large set.
+     Keep the store's keys in the environment of that command only; never print them.
+  5. A local database goes in by the product's own restore path (a dump restored into the
+     production database or a new schema there), with the owner's yes for that line; never
+     by uploading the dump file to a bucket unless the line says so.
 - **Cannot be rescued**: list each secret the deploy or secrets store does not hold, and
   each item with no destination, by name and size. Compare by key name only. When a read of
   that store is refused, take the key names from the product's ops runbooks instead and say
@@ -321,6 +372,14 @@ remote at the commit the machine pushed, each pull request is open, each tracker
 logged, each workspace file and memory entry is there with the expected size or content (read
 back its start and end). Anything missing or short goes back to step 3, and step 5 waits.
 
+For a product data line, list the store's objects under the line's prefix and compare with
+the manifest: the same file count and total bytes, and the store's checksum where it gives one
+(or a sample of files read back and hashed). For a database, compare row counts per table with
+the local database. Then **cut over**: switch whatever read the data locally (a service's
+volume, a path or URL in its config) to read from the store, and check it through the running
+service (a page or an API call that serves a moved file or row). Until the cutover is checked,
+the local copy stays off the step 5 list.
+
 ## 5. Delete (owner confirms the exact list)
 
 1. Re-run the step 1 audit, with a fresh `git fetch` or `git ls-remote` comparison (git
@@ -333,7 +392,8 @@ back its start and end). Anything missing or short goes back to step 3, and step
    elsewhere", "accepted loss"); every process to stop, by name and PID; every scheduled
    task to pause, by name; and every container and volume to remove. Containers, volumes and
    processes not on the list are left alone. External databases and hosted services are never
-   on it. Transcripts of archived (inactive) sessions go on the list as one line ("archived
+   on it. A product data set goes on the list only after its step 4 count and cutover
+   checks passed; the list line names the store and prefix it now lives in. Transcripts of archived (inactive) sessions go on the list as one line ("archived
    sessions, regenerable") with no question of their own; ask item by item only about active
    sessions. Where the harness lets the session archive sessions, it may archive the product's
    sessions on the owner's word; otherwise ask the owner to archive them.
@@ -353,6 +413,10 @@ From a cloud session, make the confirmed doc updates: repo docs, the workspace's
 servers now name the cloud location, or drop the pointer. Lines in a repo's instructions that
 only the old machine can follow are fixed by pull request from the cloud session, not from the
 session on the machine (the harness adapter names any checker for them).
+
+Then add the run's row to [RUNS.md](RUNS.md) by the same kind of pull request: the project,
+the date, this skill's version, and what was moved, deleted and fed back, with no paths or
+secrets.
 
 ## Related
 

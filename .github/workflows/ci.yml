@@ -1,0 +1,72 @@
+# Repository gates (AGENTS.md). Two tiers, as in skill-forge-site:
+#   light: every pull request into dev or main (required to merge into dev). Also runs on a manual
+#          dispatch, which the upstream-update workflow uses for the PRs it opens (a PR opened with
+#          GITHUB_TOKEN starts no pull_request run).
+#   full:  every push to dev (required on a commit before main fast-forwards to it). It runs the
+#          same gates on the merged dev commit, on the Node versions threads use. A push to main is a
+#          fast-forward to a commit that already passed full on dev, so it runs nothing.
+# The refresh hook runs main's bin/skf-cloud.mjs in every Project thread, so main must only ever
+# hold commits that passed full.
+name: ci
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  light:
+    if: github.event_name != 'push'
+    # A public repo: GitHub-hosted runners only, never the shared self-hosted one.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: install
+        run: npm ci
+      - name: validate (registry, lock, inventory)
+        run: node bin/cli.js validate
+      - name: test
+        run: npm test
+
+  full:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: install
+        run: npm ci
+      - name: validate (registry, lock, inventory)
+        run: node bin/cli.js validate
+      - name: test (Node 22)
+        run: npm test
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: test (Node 24)
+        run: npm test

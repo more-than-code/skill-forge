@@ -21,7 +21,7 @@ description: >
 - [ ] Monitoring dashboard identified or created
 - [ ] Canary/rollout percentage planned (if gradual)
 - [ ] Feature flag configured (if progressive delivery)
-- [ ] Environment promotion order defined (dev → staging → prod)
+- [ ] Environment promotion order defined (dev → staging → prod, where a staging host exists)
 - [ ] Blast radius per environment assessed
 
 ## Gotchas
@@ -33,7 +33,7 @@ description: >
 ## Patterns
 
 ### Default: Canary with rollback triggers
-Use canary deployment for most changes. Route 5% → 25% → 100%, monitoring at each step. This gives production validation with limited blast radius.
+Where the deploy tool can split traffic, use canary deployment for most changes. Route 5% → 25% → 100%, monitoring at each step. This gives production validation with limited blast radius. On a single host that cannot split traffic, deploy the new version, check health and the rollback triggers right after the switch, and keep the previous image ready to roll back to.
 
 **Rollback triggers** (define these before deploying):
 - Error rate > X% above baseline
@@ -44,22 +44,16 @@ Use **feature flags** when you need to decouple deploy from release (instant rol
 
 ## Validation Loop
 
-At each canary percentage:
+At each canary percentage (on a single host, once right after the switch):
 1. Compare error rate and latency against baseline
 2. If metrics are within thresholds, increase percentage
 3. If metrics degrade, halt and investigate before proceeding
 4. Only go to 100% after all thresholds pass at 25%+
 
-```bash
-# Check canary error rate
-curl -s "https://metrics/api/error_rate?service=api&version=canary" | jq '.rate'
-
-# Health check
-curl -f https://api/health || echo "Health check failed"
-```
+Read error rate and latency from the project's own metrics or deploy tool, and call the service's own health endpoint; do not guess URLs.
 
 ## Anti-Patterns
 
 - **"We'll just redeploy"** — if rollback isn't tested, it doesn't work.
-- **0% to 100%** — always canary with intermediate percentages.
-- **Skipping staging** — promote through environments.
+- **0% to 100% unwatched** — where traffic can be split, canary with intermediate percentages; on a single host, watch health and error rate right after the switch with a tested rollback ready.
+- **Skipping staging** — where a staging host exists, promote through it; on a single host, run the change against a copy of production data before the deploy.

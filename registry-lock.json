@@ -239,6 +239,17 @@
         "SKILL.md": "sha256-JjF0DnRR5wPGo9H0n8cgYMWs18MtX50saJ5+P/5vErI="
       }
     },
+    "inventory/skills/course-notes": {
+      "name": "course-notes",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-tQWGyTkOLW+VY18R6d2qpLXdgf8h/Nsteb5srcuWaj4=",
+      "files": {
+        "SKILL.md": "sha256-7Ctxm8EDzxHHIcQEm8P7h9c6Kx7HXKBFXeTGBJZB+Pk="
+      }
+    },
     "inventory/skills/dark-pattern-check": {
       "name": "dark-pattern-check",
       "version": "0.1.0",
@@ -983,13 +994,13 @@
     },
     "inventory/skills/study-notes": {
       "name": "study-notes",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-pKJivQiNSZODZmx96Fbc/wogS6hMOSvWOgQwcgBzuQM=",
+      "integrity": "sha256-M1pa5DwMdlEUw+vkMwTddjdNoWpTv1oUM1HWBLlegXA=",
       "files": {
-        "SKILL.md": "sha256-iqsLCVw568TnLxPJmaz8VTKD0QJ53ABRX9cMnzd82XE="
+        "SKILL.md": "sha256-i2EchbG9+1qhdn+WwcsOyJIiYIv4MBV7LfSTb6OSI3c="
       }
     },
     "inventory/skills/supabase-postgres": {

@@ -1129,6 +1129,11 @@
         "version": "0.1.0",
         "commit": "ccd5f45e6a3445993a0289e46c925b40e4919663",
         "integrity": "sha256-5vIcpv4kE6A7dfXSTsp5uMY3xza2J20iLaWDSIxELE0="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "733353dd225233b1c9849893f8701c704a57b26b",
+        "integrity": "sha256-pKJivQiNSZODZmx96Fbc/wogS6hMOSvWOgQwcgBzuQM="
       }
     ],
     "testing-strategy": [

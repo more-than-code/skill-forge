@@ -1332,7 +1332,7 @@
     {
       "type": "skill",
       "name": "study-notes",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/study-notes",
       "installable": true,
@@ -1396,6 +1396,19 @@
         "testing",
         "review-lens"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "course-notes",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/course-notes",
+      "installable": true,
+      "tags": [
+        "notes",
+        "learning"
+      ],
+      "requires": "Briefed connector"
     }
   ],
   "managedAgents": [

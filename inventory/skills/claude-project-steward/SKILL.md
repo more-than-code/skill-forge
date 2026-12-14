@@ -1,6 +1,6 @@
 ---
 name: claude-project-steward
-description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check a Project's setup or context, why threads miss rules or skills, or why rules load twice; when a thread notices its workflow rules, skills or subagents missing or duplicated; when the owner asks which skills a Project's repos are missing or no longer use, or a local session finds a repo's declared skills missing; when the owner asks which skills fit a task, or for a skill check before work starts; when the owner wants to start a new Claude Project (a bootstrap prompt); to opt the Project into a skill or out of one, or list its Project skills (such as study notes); and for opt-in rules (such as mcp-first): which are on, what Skill Forge installed here, or opting the Project in or out.
+description: Set up, check and repair how a Claude Project's threads get their instructions, skills and subagents from Skill Forge — the cloud environment's setup script, the topic line, the Project instructions and each repository's CLAUDE.md/AGENTS.md. Activate when the owner asks to set up Skill Forge for a Project, to check its setup or context, why threads miss rules or skills, or why rules load twice; when a thread notices its workflow rules, skills or subagents missing or duplicated; when the owner asks which skills a Project's repos are missing or no longer use, or a local session finds a repo's declared skills missing; when the owner asks which skills fit a task, or for a skill check before work starts; for a new Claude Project's bootstrap prompt; to opt the Project into a skill or out of one, or list its Project skills (such as study notes); for opt-in rules (such as mcp-first): which are on or opting in or out; and for the monthly skill-usage check (idle skills): setting it up or running it.
 ---
 
 # Claude Project steward
@@ -540,3 +540,56 @@ their MCP tools, CLI or API; when a tool is missing, file the gap instead of usi
   owner to paste; after opting out, the block without it. You never edit Project instructions.
 - **Suggesting one.** Never switch a rule on unasked. The gap report (diagnose.md item 4) names an
   opt-in rule that fits the Project once, as a suggestion.
+
+## 10. Scheduled skill-usage check
+
+A monthly run of the real-use half of the gap report, so idle skills surface without anyone
+asking. It reads, files work items and reports; it changes no manifest, description or setting.
+
+**Each run** (a scheduled task wakes the Project's check thread; owner's word sets it up, below):
+
+1. **Usage.** Real use for the last 30 days, as diagnose.md item 4 *Real use* reads it (read
+   token, else the Skill Forge connector's `skill_usage` for the doctor `project` block's id).
+   No data, or `headline.sessions` 0: report that in one line and stop.
+2. **Idle skills.** Every installed skill (repo-declared, Project and environment skills, not
+   this steward) with no load in the window, or loaded in under one in ten sessions. Leave out
+   a skill declared within the window (diagnose.md item 4, "too new to judge") and an on-ask
+   skill whose trigger never came up (its description names a request nobody made, such as a
+   study-notes ask): list those as "not judged".
+3. **Two windows, description first.** For each idle skill, find its open and recently resolved
+   items in the Project's Defect Drainer project (`list_defects`, by the skill's name in the
+   title).
+   - *No item*: file one (`report_defect`), titled `Idle skill <name>: sharpen when it loads`,
+     with the window's loads and sessions and two or three merged PRs of its kind (diagnose.md
+     `SD-skill-idle`). The fix is the skill's description, or the rules' pointer to it, in
+     whatever repo owns the skill: a registry skill's item goes to Skill Forge's DD project when
+     the connector reaches it; otherwise name it to the owner.
+   - *Open item*: add a note with this window's numbers; file nothing new.
+   - *Description fixed* (its item resolved) *at least one full window ago and still idle*: file
+     a requirement (`needs_direction`) `Drop <name> from <repo>'s manifest?` with both windows'
+     numbers. The owner decides; a yes is a PR as in diagnose.md item 4.
+   - *Loaded again since the fix*: note it on the resolved item; nothing else.
+4. **Report** in the check thread, short: window, sessions, idle skills with their item links,
+   "not judged", and anything filed. Nothing filed and nothing idle: one line.
+
+**Cadence.** Monthly is the default: a 30-day window needs a month of sessions to mean anything,
+and one description fix per window needs that long to show. A Project with few sessions a
+month (under about 20) goes quarterly with `days` 90.
+
+**Adopting it in a Project** (the owner's ask is the approval):
+
+1. A thread in that Project is its check thread (one that already runs this steward is fine).
+   Name it in the Project instructions' `Recurring threads:` line so nothing resolves it; draft
+   the line for the owner to paste.
+2. From that thread, create a scheduled task that wakes it (the thread's own session, not a new
+   one, since only a thread can post to the owner): monthly, outside busy hours, for example
+   cron `17 2 1 * *` (UTC), with this prompt:
+
+   ```text
+   Monthly skill-usage check: run the claude-project-steward scheduled check (SKILL.md section 10)
+   for this Project over the last 30 days, file or update its Defect Drainer items, and report
+   in this thread.
+   ```
+
+3. Without SKF Cloud (no `project` block and no read token) there is no usage to read: say so
+   and do not schedule it.

@@ -113,9 +113,24 @@ test('validate refuses an edited published version, a missing or wrong entry, an
 
   const shallow = await tempDir('skf-vi-shallow-');
   await run('git', ['clone', '-q', '--depth', '1', `file://${root}`, shallow]);
+  await fs.rm(path.join(shallow, 'registry-lock.json'));
   const refused = await cli(shallow, ['lock']).catch((error) => error);
-  assert.match(refused.stderr, /shallow clone.*git fetch --unshallow origin dev.*Nothing was written/);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /shallow clone.*git fetch --unshallow origin dev.*registry-lock\.json was written; registry-versions\.json was not updated/);
+  assert.ok(await read(path.join(shallow, 'registry-lock.json')), 'the lock is still written');
   assert.match((await cli(shallow, ['validate']).catch((error) => error)).stderr, /version index: not checked \(shallow clone/);
+
+  // The skill mutators only warn there, so the weekly update workflow and fresh clones keep working.
+  const bumped = JSON.parse((await cli(shallow, ['skill', 'bump', 'beta', '--json'])).stdout);
+  assert.equal(bumped.version, '0.1.1');
+  assert.ok(bumped.warnings.some((warning) => /version index: not checked \(shallow clone/.test(warning)), JSON.stringify(bumped.warnings));
+
+  // No base branch at all is an error for validate, with the fix.
+  const nobase = await tempDir('skf-vi-nobase-');
+  await run('git', ['clone', '-q', `file://${root}`, nobase]);
+  await git(nobase, 'update-ref', '-d', 'refs/remotes/origin/dev');
+  for (const ref of (await git(nobase, 'for-each-ref', '--format=%(refname)', 'refs/remotes/')).split('\n').filter(Boolean)) await git(nobase, 'update-ref', '-d', ref);
+  assert.match((await cli(nobase, ['validate']).catch((error) => error)).stderr, /version index: not checked \(no base branch; git fetch origin dev\)/);
 });
 
 /** The registry at each commit, mirrored as SKF_BASE lays it out (<base>/<sha>/<path>). */
@@ -199,6 +214,13 @@ test('an old lock that does not match the index is a failure that keeps the copy
   assert.ok(state.failed.some((entry) => /^skill alpha@0\.2\.0 \(the lock at that commit does not match the version index\)$/.test(entry)));
   assert.equal(state.older, undefined);
 
+  // A malformed index (wrong schemaVersion) is ignored: the range miss skips as before.
+  const badHome = await tempDir('skf-vi-home-');
+  const badBase = await mirrorOf(root, [head]);
+  await fs.writeFile(path.join(badBase, head, 'registry-versions.json'), JSON.stringify({ schemaVersion: 2, skills: { alpha: [] } }));
+  await cloudInstall(badBase, head, badHome, reposDir);
+  assert.equal((await stateOf(badHome)).skipped.alpha.reason, 'range');
+
   // At a ref with no index (an SKF_REF from before #145), the range miss skips as before.
   const oldHome = await tempDir('skf-vi-home-');
   const oldBase = await mirrorOf(root, [commits['0.3.0']]);
@@ -247,6 +269,18 @@ test('skf sync vendors the highest published version that fits, records its comm
   assert.equal(lock.skills.alpha.version, '0.1.0');
   assert.equal(lock.skills.alpha.commit, commits['0.1.0']);
   await run('node', [CLI, 'sync', '--check', '--no-home'], { cwd: project, env });
+
+  // A second sync reuses the copy materialised in the registry's git directory.
+  const cached = path.join(root, '.git', 'skf-versions', 'alpha@0.1.0', 'SKILL.md');
+  const before = (await fs.stat(cached)).mtimeMs;
+  await run('node', [CLI, 'sync', '--check', '--no-home'], { cwd: project, env });
+  assert.equal((await fs.stat(cached)).mtimeMs, before);
+
+  // A registry clone that lacks the indexed commit says how to fetch it.
+  const shallow = await tempDir('skf-vi-shallow-');
+  await run('git', ['clone', '-q', '--depth', '1', `file://${root}`, shallow]);
+  const lacking = await run('node', [CLI, 'sync', '--no-home'], { cwd: project, env: { ...env, SKILL_FORGE_ROOT: shallow } }).catch((error) => error);
+  assert.match(lacking.stderr, /alpha@0\.1\.0 is at registry commit [0-9a-f]{12}, which this clone lacks; run `git -C ".*" fetch --unshallow origin`/);
 
   await writeFiles(project, { 'skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: { alpha: '^0.9.0' } } }) });
   const refused = await run('node', [CLI, 'sync', '--no-home'], { cwd: project, env }).catch((error) => error);

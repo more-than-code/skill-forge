@@ -268,6 +268,11 @@
         "version": "0.26.3",
         "commit": "7e5ae41d0e897aaafa03f549b7b61f24306b0f31",
         "integrity": "sha256-8vX4QsIcE1Km8oj5J2PMduRj3joXfH8XsCxJ+I8Bs4Y="
+      },
+      {
+        "version": "0.27.0",
+        "commit": "559eda98503e2b5affafaa4dbdee3c4f07ea6e1c",
+        "integrity": "sha256-eKi43wHj00zNCLyR3mJVO0GzOIHplSvcMHSjeHlT3vs="
       }
     ],
     "code-quality": [

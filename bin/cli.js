@@ -435,7 +435,6 @@ async function writeLock({ silent = false, strict = false, base = null } = {}) {
   const unreadable = history.kind === 'shallow' || history.kind === 'nobase'
     ? `version index: cannot read the base branch's history (${history.kind === 'shallow' ? 'shallow clone' : 'no base branch'}); run \`${history.fix}\``
     : null;
-  if (unreadable && strict) throw new Error(`${unreadable}. Nothing was written.`);
   const lock = await buildLock(registry);
   const index = history.kind === 'ok' ? buildVersionIndex(REPO_ROOT, registry, history) : null;
   await fs.writeJson(REGISTRY_LOCK_PATH, lock, { spaces: 2 });
@@ -444,6 +443,7 @@ async function writeLock({ silent = false, strict = false, base = null } = {}) {
     console.log(chalk.green(`Wrote ${path.relative(process.cwd(), REGISTRY_LOCK_PATH)}`));
     if (index) console.log(chalk.green(`Wrote ${path.relative(process.cwd(), versionIndexPath(REPO_ROOT))} (base ${history.base})`));
   }
+  if (unreadable && strict) throw new Error(`${unreadable}. ${path.basename(REGISTRY_LOCK_PATH)} was written; ${VERSION_INDEX_NAME} was not updated`);
   if (unreadable) console.error(chalk.yellow(`Warning: ${unreadable}; ${VERSION_INDEX_NAME} was not updated.`));
 }
 
@@ -531,7 +531,11 @@ function reportValidationError(errors, message) {
   errors.push(message);
 }
 
-async function validateRegistry() {
+/**
+ * `strictHistory` (the validate command): an unreadable history (shallow clone, no base) is an error. The skill mutators
+ * pass false, so there it is a warning and the explicit validate, or CI, reports it.
+ */
+async function validateRegistry({ strictHistory = false } = {}) {
   const errors = [];
   const warnings = [];
   const registry = await readRegistry();
@@ -707,18 +711,20 @@ async function validateRegistry() {
     if (expected !== null && expected !== actual) reportValidationError(errors, 'registry-lock.json is stale; run `skill-forge lock`');
   }
 
-  await validateVersionIndex(registry, errors, warnings);
+  await validateVersionIndex(registry, errors, warnings, strictHistory);
 
   return { errors, warnings };
 }
 
 /** The version index and the immutability of published versions (spec #145, section 3). */
-async function validateVersionIndex(registry, errors, warnings) {
+async function validateVersionIndex(registry, errors, warnings, strictHistory) {
   const history = historyState(REPO_ROOT);
   // A copy outside git (a fixture, an unpacked tarball) has no history to index: nothing to check.
   if (history.kind === 'none') return;
   if (history.kind !== 'ok') {
-    reportValidationError(errors, `version index: not checked (${history.kind === 'shallow' ? 'shallow clone' : 'no base branch'}; ${history.fix})`);
+    const message = `version index: not checked (${history.kind === 'shallow' ? 'shallow clone' : 'no base branch'}; ${history.fix})`;
+    if (strictHistory) reportValidationError(errors, message);
+    else warnings.push(message);
     return;
   }
   const readLock = lockReader(REPO_ROOT);
@@ -4671,7 +4677,7 @@ program
   .description('Validate registry metadata, skill frontmatter, managed artifacts, and lock freshness')
   .action(async () => {
     try {
-      const { errors, warnings } = await validateRegistry();
+      const { errors, warnings } = await validateRegistry({ strictHistory: true });
       for (const warning of warnings) console.log(chalk.yellow(`Warning: ${warning}`));
 
       if (errors.length > 0) {

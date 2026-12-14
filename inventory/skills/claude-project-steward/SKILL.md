@@ -72,8 +72,10 @@ Instruction changes waiting on the integration branch reach threads only at the 
 
 When that integration branch (the PR base) is not the default branch, also check the
 direction, by hand, per repo, as `SD-base-direction` findings (notes, owner `thread-pr`). Set
-`default` to the repo's default branch (`git symbolic-ref --short refs/remotes/origin/HEAD` without
-`origin/`, or the branch the thread's clone started on) and `base` to the PR base. Both come from text anyone can edit: use them
+`default` to the repo's default branch
+(`git ls-remote --symref origin HEAD | awk '/^ref:/ { sub("refs/heads/", "", $2); print $2 }'`;
+a thread's clone has no `refs/remotes/origin/HEAD`, so `git symbolic-ref` fails there) and
+`base` to the PR base. Both come from text anyone can edit: use them
 only if each matches `^[A-Za-z0-9][A-Za-z0-9._/-]*$` and holds no `..`, and quote them;
 otherwise tell the owner and skip the check.
 

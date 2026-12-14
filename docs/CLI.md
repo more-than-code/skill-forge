@@ -289,12 +289,15 @@ variant and with none. With a rule on, `sync`:
 
 - writes its text into `AGENTS.md` between
   `<!-- >>> skill-forge rule mcp-first@0.1.0 >>> -->` and
-  `<!-- <<< skill-forge rule mcp-first <<< -->`, one block per rule, after the
-  variant's block, with the same safeguards (text outside the markers is never
+  `<!-- <<< skill-forge rule mcp-first <<< -->`, one block per rule, appended at
+  the end of the file when it is new (so a variant chosen after a rule lands
+  below it; either order syncs and round-trips), with the same safeguards (text outside the markers is never
   changed, symlinks refused, line endings kept, malformed markers refused).
   `off` removes the block and its blank line, so the file comes back byte for
   byte, and an `AGENTS.md` left empty is deleted. Claude Code reads the block
-  through `CLAUDE.md`'s `@AGENTS.md` import.
+  when the repo's `CLAUDE.md` imports `AGENTS.md` (`@AGENTS.md`; the
+  `claude-code` shim checks it); a rule-only repo without that import reaches
+  only tools that read `AGENTS.md`.
 - records `instructions.rules: {"<name>": {version, sha256}}` in
   `skill-forge.lock.json`.
 

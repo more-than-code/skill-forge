@@ -4081,8 +4081,9 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
         method,
         headers: { ...headers, ...(payload ? { 'content-length': payload.length } : {}) },
         signal,
-        agent: false,
-        createConnection: () => tls.connect({ socket, ...(net.isIP(hostname) ? {} : { servername: hostname }) })
+        // No `agent` here: with `agent: false` Node builds its own Agent, which ignores createConnection, looks the
+        // host up itself and fails ENOTFOUND where only the proxy resolves it (DD 40su).
+        createConnection: () => tls.connect({ socket, host: hostname, ...(net.isIP(hostname) ? {} : { servername: hostname }) })
       }, (response) => {
         const chunks = [];
         let size = 0;
@@ -4097,7 +4098,11 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
         });
         response.on('error', reject);
       });
-      request.on('error', reject);
+      request.on('error', (error) => {
+        // A failed request leaves the tunnel open, which would keep the process alive.
+        socket.destroy();
+        reject(error);
+      });
       request.end(payload ?? undefined);
     });
     connect.end();

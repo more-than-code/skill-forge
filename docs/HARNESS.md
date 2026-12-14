@@ -17,7 +17,8 @@ Skill Forge's registry is the single source of truth for shared rules, skills an
 somewhere else. So:
 
 - **Workflow rules** live only in `inventory/agents/` and reach threads as
-  `~/.claude/rules/skill-forge.md`.
+  `~/.claude/rules/skill-forge.md`, with only the rules that are on for the Project
+  ([RULES.md](RULES.md)).
 - **Project instructions** hold only what is specific to that Project (its repos, branches,
   people, products and tools), plus one block the steward owns, the **Coordinator block**,
   copied word for word (see [Enforce](#enforce)).
@@ -74,7 +75,7 @@ flowchart LR
 - **When:** each time the environment's snapshot is built: after the setup script is saved, and
   about weekly. Threads do not run the setup script; they start from that snapshot.
 - **On its own:** downloads `skf-cloud.mjs` at main's commit and installs the cloud rules variant
-  (`~/.claude/rules/skill-forge.md`), any Project rules file, the subagents, the steward (a
+  (`~/.claude/rules/skill-forge.md`, the rules that are on), any Project rules file, the subagents, the steward (a
   default skill), `SKF_SKILLS` extras, the Project skills SKF Cloud lists for the environment's
   project ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)) and every skill a cloned repo declares in
   `skill-forge.json` (once each, at a version every declaring range accepts). Every file must match its SHA-256 in

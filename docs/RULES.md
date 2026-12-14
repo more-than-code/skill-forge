@@ -147,72 +147,109 @@ edit `instructions.rules` and run `sync`; `chosen on` and `chosen off` set or
 remove `rulesChosen` and run `sync`. `sync` writes the variant block with only
 the rules that are on, without marker lines, and each opt-in rule that is on as
 its own block; `skill-forge.lock.json` records the block as written, each core
-rule's setting (`instructions.rules.<name>: {version, state}`) and
-`rulesChosen`. `sync --check` and `project doctor` report a block that does not
+rule's setting and `rulesChosen`. `instructions.rules` in the lock holds two
+entry shapes, both part of the contract: `{version, sha256}` for an opt-in rule
+that is on (its block as written) and `{version, state}` for a core rule this
+repo sets on or off. An opt-in rule set `false` has no block and no lock
+entry; the manifest holds that setting. `sync --check` and `project doctor` report a block that does not
 match the settings, as they report a stale block. See "Rules" in
 [CLI.md](CLI.md) for the block format and the checks.
 
 ## In cloud threads (`skf-cloud`, with or without SKF Cloud)
 
-This section describes `skf-cloud` for opt-in rules as released. Core-rule
-settings, `rulesChosen` and the SKF Cloud fields of issue #157 reach cloud
-threads in a later change.
-
 `install`, `install --refresh` and `install --top-up` read `instructions.rules`
-from the `skill-forge.json` of every cloned repository, in the same pass that
-reads `skills.dependencies` (`SKF_FROM_REPOS=0` turns both off). No new
-declaration variable.
+and `instructions.rulesChosen` from the `skill-forge.json` of every cloned
+repository, in the same pass that reads `skills.dependencies`
+(`SKF_FROM_REPOS=0` turns both off). With SKF Cloud, the Project-skills read
+also carries the Project's settings (below). No new declaration variable.
 
-- Each rule that any cloned repo switches on is written once to
-  `~/.claude/rules/skill-forge-<name>.md`, from the registry at the script's ref.
-  It applies to the whole thread, as a repo-declared skill does: a rule file
-  cannot follow which repo a step touches.
-- At thread start the refresh follows the repos' switches, also when main has
-  not moved: a rule switched on after the snapshot was built is added, and one
-  no repo switches on any more is removed (an edited copy is kept). With no repo
-  cloned at all, the recorded rules stay. `install --top-up` adds a rule
-  switched on mid-thread and removes nothing.
-- `state.json` gains optional `optIn`: every rule the registry had at the
-  install's ref, `{ "<name>": { "version": "0.1.0", "repos": ["repo"] } }`, where
-  `repos` lists the repos that switch it on (empty: available, off). A name the
-  registry lacks is recorded with `version: null` and skipped. Older states
-  without the field read as none.
-- The thread-start skills line gains `Opt-in rules on: mcp-first 0.1.0
-  (<repos>)` when any is on, and nothing when none is
-  ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)).
-- `node ~/.claude/skill-forge/skf-cloud.mjs installed [--json]` answers "what is
-  installed here" from local files only: the rules variant and version, the
-  opt-in rules on (with their repos), available and unknown, the subagents, and
-  the skills with their source.
-- Doctor: `D-rule-unknown` (issue: a manifest names a rule the registry lacks)
-  and `D-rule-twice` (note: a repo also carries the rule's block in a committed
-  `AGENTS.md`, so threads load it twice). The doctor JSON gains `optIn` (`on`,
-  `available`, `unknown`; null when none was recorded); `version` stays 1.
+**Which setting wins**, per rule, thread-wide: the Project's setting in SKF
+Cloud, then the cloned repos' (on when any repo says `true`; off when one says
+`false` and none `true`), then, with no setting, **new** (off) when the rules
+are chosen, else the variant's own answer: a core rule on, an opt-in rule off.
+The rules are chosen when the Project is marked so, or any cloned repo's
+manifest has `rulesChosen: true`. There is no organization-wide setting.
+
+- **Composing.** `install` and `install --refresh` check the whole variant
+  against the lock as before, then write `~/.claude/rules/skill-forge.md` with
+  only the core rules that are on and no marker lines; with no core rule on,
+  the file is removed. Each opt-in rule that is on is still its own file,
+  `~/.claude/rules/skill-forge-<name>.md`. `install --top-up` composes nothing
+  and adds no opt-in rule the Project set off.
+- **When.** At setup and at every thread start, also when main has not moved:
+  a setting changed since the snapshot (in SKF Cloud or a cloned repo)
+  refreshes. A failed read keeps the cached Project settings; with no repo
+  cloned yet, the recorded repo settings stay.
+- **`state.json`** gains optional `ruleStates`, `{ "<name>": { "version",
+  "kind": "core"|"opt-in", "state": "on"|"off"|"new", "source", "needs",
+  "description", "fits", "skip", "coordinator" } }` (`source`: `"variant"`,
+  `"project"` or a list of repo names), and `rulesChosen` (`"project"`, a list
+  of repo names, or absent). `optIn` is written as before. A state without
+  `ruleStates` reads as "not chosen, every core rule on", and its first thread
+  start composes the file.
+- **Thread-start line** ([THREAD-SKILLS-LINE.md](THREAD-SKILLS-LINE.md)):
+  `Rules off: gates (project)` when a core rule is off, `New rules to consider
+  (off until set; rules chosen by <the Project or repos>): <names>` when the
+  rules are chosen and a rule has no setting, beside
+  `Opt-in rules on:`. Nothing when none applies.
+- **`installed [--json]`** lists every rule with its state and what set it
+  (`ruleStates` in the JSON: `chosen`, and per rule `name`, `version`, `kind`,
+  `state`, `source`), beside the opt-in report.
+- **Doctor** (notes): `D-rules-unchosen` (the rules were never chosen and a
+  core rule is recorded; the steward can suggest a fit), `D-rule-new` (rules
+  with no setting, and who chose), `D-rule-kept` (a hand-edited rules file
+  kept while a core rule is off or new),
+  `D-rule-off` (rules set off and who set each), `D-rule-needs` (a rule on that
+  leans on one that is not). Also `D-rule-unknown` (issue: a manifest names a
+  rule the registry lacks) and `D-rule-twice` (note: a repo also carries an
+  opt-in rule's block in a committed `AGENTS.md`). The doctor JSON gains
+  `rules` (the same shape as `installed`'s `ruleStates`); `version` stays 1.
+- **Install report.** With SKF Cloud, the install report gains `rules`: per
+  rule its `name`, `version`, `kind`, `state`, `source` (`variant`, `project`
+  or the repo names joined), `description`, `fits`, `skip`, `needs` and
+  `coordinator`. That is how the Console and `list_rules` can list every rule:
+  SKF Cloud holds no rule text.
+- **Work gate.** With `work-items-first` off, `work --hook` stays quiet and the
+  work hooks are removed ([THREAD-WORK-GATE.md](THREAD-WORK-GATE.md)), even with
+  `SKF_WORK_GATE=block`. This is the one switch that removes a mechanical control,
+  and a single repo can flip it (`false`, or `rulesChosen: true` with no setting
+  for it): the gate enforces the rule, so it goes with the rule (spec #157,
+  decision 8). The refresh log names the cause, and `work --status` shows
+  `ruleOff`.
+- **Hand-edited rules file.** A `rules/skill-forge.md` edited by hand is kept,
+  not rewritten, so it can still hold rules the states call off or new; doctor
+  reports `D-rule-kept`. Change rules with the switches, not in the file.
+
+**Release together.** An `skf-cloud` from before this change reads a core rule
+set `true` in a manifest as an unknown opt-in rule (`D-rule-unknown`) and
+installs the whole variant, markers included. Release the CLI side (part 1)
+and `skf-cloud` (part 2) to `main` together, after SKF Cloud (platform issue
+#61) is deployed.
 
 ## Project rules (SKF Cloud)
 
-Spec: skill-forge-platform issue #50, approved by Joe on 2026-12-14. With SKF
-Cloud, a Project holds its own list of opt-in rules, **Project rules**: an
-owner or admin switches one on or off on the Console Project page or with the
-`update_project_rules` MCP tool. SKF Cloud holds names only, never rule text.
+Specs: skill-forge-platform issue #50 (opt-in rules) and #61 (every rule,
+revision 2), approved by Joe on 2026-12-14. With SKF Cloud, a Project holds a
+setting, on or off with an optional reason, for any rule, core rules included,
+and a mark that its owner chose its rules. An owner or admin changes them on
+the Console Project page or with the `update_project_rules` MCP tool (the
+steward saves an onboarding's confirmed picks this way); `list_rules` lists
+every rule. SKF Cloud holds names and settings only, never rule text.
 
 - The thread-start read of Project skills ([PROJECT-SKILLS.md](PROJECT-SKILLS.md))
-  carries the list as `rules: [{ "name" }]` beside `skills`, at most 20 names.
-  `SKF_PROJECT_SKILLS=0` turns the whole read off, rules included; no new
-  variable.
-- A rule is on in a thread when the Project's list has it or any cloned repo
-  switches it on. A repo's `false` does not switch a Project rule off, since a
-  rule file is thread-wide. Project rules apply with `SKF_FROM_REPOS=0` too.
-- `state.json` `project` gains optional `rules` (the cached list, used when the
-  read fails; a `404` or an answer without the field reads as none), and an
-  `optIn` entry gains `project: true` when the Project's list has the rule.
-  Both are additive: an older script ignores them.
+  carries `rule_states: [{ "name", "state": "on"|"off" }]` and `rules_chosen`.
+  It still carries `rules: [{ "name" }]`, the opt-in rules set on, for older
+  scripts; an SKF Cloud from before #61 sends only `rules`, which read as on.
+  `SKF_PROJECT_SKILLS=0` turns the whole read off; no new variable.
+- A Project setting wins over every repo, both ways, and applies with
+  `SKF_FROM_REPOS=0` too.
+- `state.json` `project` gains `ruleStates` and `rulesChosen` beside `rules`
+  (the cached settings, used when the read fails). An `optIn` entry gains
+  `project: true` when the Project sets the rule on. All additive.
 - The thread-start line and `installed` name each rule's source: `project`,
-  then the repo names (`Opt-in rules on: mcp-first 0.1.0 (project)`).
-  `installed --json` marks such an entry `project: true` beside `repos`.
-- Doctor: `D-project-rule-unknown` (issue: the Project's list names a rule the
-  registry lacks at the recorded ref). The doctor JSON `project` block gains
-  `rules`.
+  then the repo names.
+- Doctor: `D-project-rule-unknown` (issue: the Project sets a rule the registry
+  lacks at the recorded ref). The doctor JSON `project` block gains `rules`.
 
 ## Rollback
 
@@ -227,5 +264,6 @@ the next thread start removes the rule file. An older `skf` ignores
 after a revert, remove the block by hand, or with `skf project rules off <name>`
 on a current `skf`. An older `skf-cloud` ignores the field and `optIn`, and
 removes the rule files as no longer declared at its next refresh to a new ref.
-For Project rules, empty the Project's list: the next thread start removes the
-files.
+For Project rules, clear the Project's settings and its chosen mark: the next
+thread start composes the whole variant again. An older `skf-cloud` ignores
+`ruleStates` and `rulesChosen` and installs the whole variant.

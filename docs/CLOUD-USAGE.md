@@ -37,11 +37,13 @@ only whether it is present and well formed. It can only add records to its own e
   most 2,000 records and about 200 KB, 5 s per request. The cursor moves only when every batch was accepted; a failed
   push is retried whole by the next `Stop`, which is safe because the server keeps each record once. One push runs at a
   time (`usage-push.lock`). Records older than 7 days are not sent.
-- **Install state:** after `install` (`trigger: setup`) and each `install --refresh` (`trigger: refresh`), one
+- **Install state:** after `install` (`trigger: setup`), each `install --refresh` (`trigger: refresh`) and a change in a running thread (`trigger: topup`, below), one
   `POST /ingest/v1/installs` with each recorded skill: version, origin (`home` from `SKF_SKILLS`, `default`, `project` from the SKF Cloud Project record
   ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)), `repo`
   with `declared_by` as the clone's GitHub `owner/name`), and state (`current`, `edited` when its files differ from what
-  was installed, `missing`). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
+  was installed, `missing`), plus `rules` when rule states are recorded: each rule's name, version, kind, state (`on`,
+`off`, `new`), source (`variant`, `project` or the repos' names, at most 300 characters) and its registry text
+([RULES.md](RULES.md)). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
   left (one request, 5 s cap), else it runs detached (`usage --report-installs refresh`). A change in a running thread
   sends it too, with `trigger: topup`: an `install --top-up` that added a skill, and an `ensure --upgrade` of the
   environment's own `~/.claude` copy (not a repo-level copy) (spec issue #165). A failure is logged and never fails the
@@ -64,7 +66,7 @@ only whether it is present and well formed. It can only add records to its own e
 whose `sourceToolUseID` is the call's id and whose text is `Base directory for this skill: <dir>`, a blank line, the
 `SKILL.md` body without its front matter, then any arguments (`ARGUMENTS: …`); a `subagents/` transcript has the same
 line. Before a load is sent with a version (from `state.json` or a session-install marker), the push checks that this
-text holds the installed `SKILL.md` body (after front matter, trimmed). When it does not (a copy swapped mid-session, or
+text holds the installed `SKILL.md` body (after front matter, trimmed; an empty body is not checked). When it does not (a copy swapped mid-session, or
 the first load after a swap serving the text the session had cached), the load is sent with no `version`; every other
 field is unchanged, and SKF Cloud keeps it under an empty version, on neither side of a version comparison. With no
 such line for the call, or a body Claude Code rewrites before serving (`$ARGUMENTS`, `${CLAUDE_`, or a line starting

@@ -623,3 +623,17 @@ test('a load in a subagent transcript is checked against the served line in that
   const [body] = await dryRun(homeDir, transcript);
   assert.deepEqual(body.skill_loads.map((load) => [load.id, load.sidechain, load.version]), [['toolu_s1', true, undefined], ['toolu_s2', true, '0.3.1']]);
 });
+
+test('line endings do not matter; an empty or over-1 MiB installed body is not checked', async () => {
+  const lines = (served) => [ask(0, 'u0'), ...loadCall(1, 'toolu_1'), result(1, 'toolu_1'), servedLine(1, 'toolu_1', served)];
+  const versionOf = async (skill, served) => {
+    const fx = await servedFixture(skill, lines(served));
+    return (await dryRun(fx.homeDir, fx.transcript))[0].skill_loads[0].version;
+  };
+  const crlf = (text) => text.replace(/\n/g, '\r\n');
+  assert.equal(await versionOf(crlf(SKILL_B), bodyOf(SKILL_B)), '0.3.1', 'CRLF SKILL.md, LF served text');
+  assert.equal(await versionOf(SKILL_B, crlf(bodyOf(SKILL_B))), '0.3.1', 'LF SKILL.md, CRLF served text');
+  assert.equal(await versionOf(crlf(SKILL_B), bodyOf(SKILL_A)), undefined, 'CRLF is still checked');
+  assert.equal(await versionOf('---\nname: code-quality\n---\n\n', 'anything'), '0.3.1', 'an empty body is not checked');
+  assert.equal(await versionOf(`---\nname: code-quality\n---\n${'z'.repeat(1024 * 1024)}\n`, 'other text'), '0.3.1', 'over 1 MiB is not checked');
+});

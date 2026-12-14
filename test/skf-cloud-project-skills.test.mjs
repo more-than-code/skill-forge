@@ -123,7 +123,7 @@ test('install installs the Project skills SKF Cloud lists, caches the list, and 
   assert.equal(state.skillSources.alpha, 'project');
   assert.deepEqual(state.skipped.nope, { reason: 'not-in-registry', repos: [], detail: 'not in the registry', version: null });
   assert.equal(state.skipped.podman.reason, 'workstation-only');
-  assert.deepEqual({ ...state.project, fetchedAt: typeof state.project.fetchedAt }, { skills: ['alpha', 'nope', 'podman'], rules: [], etag: '"e1"', fetchedAt: 'string', id: 'p1', name: 'Skill Forge', error: null });
+  assert.deepEqual({ ...state.project, fetchedAt: typeof state.project.fetchedAt }, { skills: ['alpha', 'nope', 'podman'], rules: [], ruleStates: {}, rulesChosen: false, etag: '"e1"', fetchedAt: 'string', id: 'p1', name: 'Skill Forge', error: null });
 
   const report = cloud.installs().at(-1).body;
   assert.deepEqual(report.skills.map(({ name, origin, state: st }) => [name, origin, st]).sort(),
@@ -197,7 +197,7 @@ test('a 404 (an older SKF Cloud) means no Project skills and no error; an unplac
   let answer = { status: 404 };
   const cloud = await fakeCloud(() => answer);
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
-  assert.deepEqual({ ...(await readState(homeDir)).project, fetchedAt: null }, { skills: [], rules: [], etag: null, fetchedAt: null, id: null, name: null, error: null });
+  assert.deepEqual({ ...(await readState(homeDir)).project, fetchedAt: null }, { skills: [], rules: [], ruleStates: {}, rulesChosen: false, etag: null, fetchedAt: null, id: null, name: null, error: null });
   answer = { status: 200, body: list([], null) };
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
   assert.deepEqual(ids(await doctor(homeDir, mirror, { SKF_CLOUD_URL: cloud.url })), ['D-project-unplaced']);

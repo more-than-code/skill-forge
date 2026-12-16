@@ -585,6 +585,13 @@
         "integrity": "sha256-gYTIiGLMYPrsExfy0qvriUN7C4y/ct/NaDGOmpULDCg="
       }
     ],
+    "job-discovery": [
+      {
+        "version": "0.1.0",
+        "commit": "eee03c569decadcf1a3d14189eed211ff8954a98",
+        "integrity": "sha256-g6RBEIPBeKh98KCkTpvLNBrotrljfbngwKzzs0wmJr0="
+      }
+    ],
     "landing-page": [
       {
         "version": "0.1.0",
@@ -1132,7 +1139,7 @@
       },
       {
         "version": "0.1.1",
-        "commit": "733353dd225233b1c9849893f8701c704a57b26b",
+        "commit": "b1579cafb06f0e69195fc45b7e7b41241a9c7af1",
         "integrity": "sha256-pKJivQiNSZODZmx96Fbc/wogS6hMOSvWOgQwcgBzuQM="
       }
     ],

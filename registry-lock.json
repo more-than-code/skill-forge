@@ -703,6 +703,18 @@
         "SKILL.md": "sha256-/CzB52pYpU7Y7j9WtQVbf8VFrYIMWyE1/EszD4jSouE="
       }
     },
+    "inventory/skills/postiz": {
+      "name": "postiz",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-aBbr7I9cfDRb97c6nx5nHryQcq5K6J76OY3auoZGFDs=",
+      "files": {
+        "LICENSE": "sha256-7IcL3xhSWMAVDyOLUFZ3IiOaSyVleQpGsjnX0uYOZRA=",
+        "SKILL.md": "sha256-ZTBqdKb6vw2mDzJYV2KkuXZ80FP0tFpDh/3Jt7r4qtw="
+      }
+    },
     "inventory/skills/price-framing": {
       "name": "price-framing",
       "version": "0.1.0",

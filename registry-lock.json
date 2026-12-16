@@ -542,15 +542,26 @@
         "SKILL.md": "sha256-cBO4AHpiJeQ6YpF7RkAaV5L9FSZv8KN4cpPcirveqis="
       }
     },
-    "inventory/skills/job-discovery": {
-      "name": "job-discovery",
+    "inventory/skills/job-application-pipeline": {
+      "name": "job-application-pipeline",
       "version": "0.1.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-g6RBEIPBeKh98KCkTpvLNBrotrljfbngwKzzs0wmJr0=",
+      "integrity": "sha256-GNsFIOpFOWWESSo0wi3ulOkvo0QOpMTq4diJIp8/lL8=",
       "files": {
-        "SKILL.md": "sha256-XMo/HsmK4aA2GoTByeev8Ys+XBnUX34doUCotj2dx+E="
+        "SKILL.md": "sha256-4etzJyEsL4KYcRvCxYeLb7B0mUIz/ljS84MTInT2/co="
+      }
+    },
+    "inventory/skills/job-discovery": {
+      "name": "job-discovery",
+      "version": "0.1.1",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-ogrxfKZgAMMrJ86F2LTvw+GvjJ6jf/UtSJO9UAdqH/I=",
+      "files": {
+        "SKILL.md": "sha256-lX87gvuB/35nXXpzQVn+jZdLH459D7pD79TVjz//xA8="
       }
     },
     "inventory/skills/landing-page": {

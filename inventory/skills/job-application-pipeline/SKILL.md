@@ -90,7 +90,8 @@ person's own.
 4. **Location:** in `locations`.
 5. **Level:** in `levels`.
 
-`job-discovery` already runs checks 1-3 when it does the search; run 4 and 5 on what it keeps.
+`job-discovery` already runs checks 1 and 2 and drops closed or filled ads when it does the
+search; apply the `freshness_days` cutoff and checks 4 and 5 here, on what it keeps.
 
 ### Six scores, 0 to 3 each, for a total of 0-18
 
@@ -108,9 +109,12 @@ person's own.
 | Tier | Rule |
 |---|---|
 | **A** | Permanent role at a company on `big_company_list`. The person picks these; the score doesn't. |
-| **B** | Permanent role with a total of 12 or more and skill fit 3. Also any permanent role where a hiring manager is named and reachable. |
-| **C** | Total 7 to 11 with skill fit 2 or more. Also every temporary or fixed-term role that passes the checks, whatever its score. |
+| **B** | Permanent role with a total of 12 or more and skill fit 3. Also any permanent role that clears Skip and names a reachable hiring manager. |
+| **C** | Total 7 to 11 with skill fit 2 or more. Also every temporary or fixed-term role that passes the checks and clears Skip, whatever its total. |
 | **Skip** | Total below 7, or skill fit 0-1. |
+
+Apply Skip first: a job that scores as Skip is skipped whatever the other rows say. Tier A is the
+one exception, since the person picks those targets themselves.
 
 ### Contract type caps the tier
 

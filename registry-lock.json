@@ -548,9 +548,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-GNsFIOpFOWWESSo0wi3ulOkvo0QOpMTq4diJIp8/lL8=",
+      "integrity": "sha256-FrQHxD57Pi7HV9qbpwJJM9+mACBwk6nT6h9/rtB8+fY=",
       "files": {
-        "SKILL.md": "sha256-4etzJyEsL4KYcRvCxYeLb7B0mUIz/ljS84MTInT2/co="
+        "SKILL.md": "sha256-+Zyt8dL3a6xuVxDGaBpVIg0PJyciwflJPdv0C25jXvk="
       }
     },
     "inventory/skills/job-discovery": {

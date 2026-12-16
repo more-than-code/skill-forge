@@ -17,6 +17,11 @@
       "source": "github:aws/agent-toolkit-for-aws",
       "license": "Apache-2.0",
       "added": "2026-12-01"
+    },
+    {
+      "source": "github:gitroomhq/postiz-agent",
+      "license": "AGPL-3.0",
+      "added": "2026-12-16"
     }
   ],
   "skills": [
@@ -1421,6 +1426,26 @@
         "jobs",
         "productivity"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "postiz",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/postiz",
+      "installable": true,
+      "tags": [
+        "third-party",
+        "marketing"
+      ],
+      "requires": "Postiz account",
+      "upstream": {
+        "source": "github:gitroomhq/postiz-agent",
+        "path": "skills/postiz",
+        "commit": "2c73901e559f86731b0b27ac4415ab5e118a1feb",
+        "license": "AGPL-3.0",
+        "modified": false
+      }
     }
   ],
   "managedAgents": [

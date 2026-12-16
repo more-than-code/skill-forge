@@ -1444,7 +1444,7 @@
         "path": "skills/postiz",
         "commit": "2c73901e559f86731b0b27ac4415ab5e118a1feb",
         "license": "AGPL-3.0",
-        "modified": true
+        "modified": false
       }
     }
   ],

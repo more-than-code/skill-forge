@@ -709,10 +709,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-aBbr7I9cfDRb97c6nx5nHryQcq5K6J76OY3auoZGFDs=",
+      "integrity": "sha256-hdjrUd3wpqJW8at8BGferGIN6fdnSkZIfnpyEuOARTA=",
       "files": {
         "LICENSE": "sha256-7IcL3xhSWMAVDyOLUFZ3IiOaSyVleQpGsjnX0uYOZRA=",
-        "SKILL.md": "sha256-ZTBqdKb6vw2mDzJYV2KkuXZ80FP0tFpDh/3Jt7r4qtw="
+        "SKILL.md": "sha256-XryBu5nSI4vqCAatTzOtyk037Zb3rJx+DJmaOCclqtk="
       }
     },
     "inventory/skills/price-framing": {

@@ -58,7 +58,6 @@ note which files were changed, and list it here.
   upstream.commit in registry.json), GNU Affero General Public License v3.0,
   Copyright (C) 2024 Nevo David. Skill copied from skills/postiz as
   inventory/skills/postiz, with its LICENSE. That folder stays under AGPL-3.0;
-  the rest of this repository is not affected. SKILL.md is marked as modified:
-  the "Extra Recommendations" section (a promotion for a separate tool) is
-  removed and the Supporting Resources links, whose files are not copied, point
-  at the upstream repository at the imported commit.
+  the rest of this repository is not affected. Copied unchanged, at the
+  owner's request; its Supporting Resources links name files in the upstream
+  repository that are not copied.

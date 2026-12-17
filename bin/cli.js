@@ -51,11 +51,14 @@ import {
   resolveHostsFile
 } from '../lib/hosts.js';
 import { composeRuleSections, parseRuleSections } from '../lib/rule-sections.js';
+import { catalogConfig, fetchCatalogSkill, pickCatalogRow, readCatalog } from '../lib/catalog.js';
 import {
   VERSION_INDEX_NAME, buildVersionIndex, changedWithoutBump, checkVersionIndex, historyState, lockReader, resolveOlderSkill, versionIndexPath
 } from '../lib/version-index.js';
 
 const execFileAsync = promisify(execFile);
+/** Lock sources whose copies Skill Forge writes and may replace or prune: the registry and the SKF Cloud catalog. */
+const isManagedSource = (source) => source === 'registry' || source === 'catalog';
 const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1584,7 +1587,7 @@ function skillSourceDir(skill) {
   return skill.sourceDir ?? assertPathWithinInventorySkills(skill.path);
 }
 
-function resolveOverlay(registry, overlay, resolution) {
+function resolveOverlay(registry, overlay, resolution, catalog = new Map()) {
   const tracked = new Set([...resolution.resolved.map(({ name }) => name), ...resolution.locals.map(({ name }) => name)]);
   const resolved = [];
   const deps = Object.entries(overlay?.skills?.dependencies || {}).sort((a, b) => a[0].localeCompare(b[0]));
@@ -1593,6 +1596,10 @@ function resolveOverlay(registry, overlay, resolution) {
       throw new Error(`"${name}" is already declared in ${PROJECT_MANIFEST_NAME}; remove it from ${PROJECT_OVERLAY_NAME}.`);
     }
     const { skill } = resolveSkill(registry, name);
+    if ((!skill || !skill.installable) && catalog.has(name)) {
+      resolved.push({ name, skill: catalog.get(name) });
+      continue;
+    }
     if (!skill || !skill.installable) {
       throw new Error(`Skill "${name}" is not an installable registry skill. See "${CLI_NAME} list".`);
     }
@@ -1808,7 +1815,7 @@ async function homeProvidedSkills(projectRoot, resolution, noHome) {
   const homeLock = await fs.readJson(projectLockPath(home)).catch(() => null);
   for (const { name, ranges } of resolution.resolved) {
     const entry = homeLock?.skills?.[name];
-    if (entry?.source !== 'registry' || typeof entry.version !== 'string') continue;
+    if (!isManagedSource(entry?.source) || typeof entry.version !== 'string') continue;
     const homeCopy = path.join(home, PROJECT_NEUTRAL_SKILL_DIR, name);
     if (!await fs.pathExists(homeCopy)) continue;
     // Claude Code reads ~/.claude/skills: a $HOME profile without its shim provides nothing there.
@@ -1822,7 +1829,41 @@ async function homeProvidedSkills(projectRoot, resolution, noHome) {
   return { provided, conflicts };
 }
 
-function resolveProjectProfile(registry, manifest) {
+/**
+ * Every name the profile and overlay declare, with its ranges, that the registry has no installable skill for, resolved
+ * from the SKF Cloud catalog (spec #190) and fetched into the cache. Reads the catalog only when such a name exists; a
+ * name the catalog lacks too is left for resolveProjectProfile's usual error.
+ */
+async function resolveCatalogSkills(registry, manifest, overlay = null) {
+  const wanted = new Map();
+  const add = (name, range) => wanted.set(name, [...(wanted.get(name) || []), range]);
+  for (const profileName of manifest.extends || []) {
+    for (const [name, range] of Object.entries((registry.profiles || {})[profileName] || {})) add(name, range);
+  }
+  for (const [name, range] of Object.entries(manifest.skills?.dependencies || {})) add(name, range);
+  for (const [name, range] of Object.entries(overlay?.skills?.dependencies || {})) add(name, range);
+  const missing = [...wanted.entries()].filter(([name]) => !resolveSkill(registry, name).skill?.installable);
+  const found = new Map();
+  const config = catalogConfig();
+  if (missing.length === 0 || !config) return found;
+  let rows;
+  try {
+    rows = await readCatalog(config);
+  } catch (error) {
+    const names = missing.map(([name]) => `"${name}"`).join(', ');
+    throw new Error(`Skill ${names} is not an installable registry skill, and ${error.message}.`);
+  }
+  for (const [name, ranges] of missing.sort((a, b) => a[0].localeCompare(b[0]))) {
+    const pick = pickCatalogRow(rows, name, ranges);
+    if (!pick) continue;
+    if (pick.problem) throw new Error(`Skill "${name}" ${pick.problem}.`);
+    const { row } = pick;
+    found.set(name, { name, version: row.version, commit: row.commit, catalog: row.source, sourceDir: await fetchCatalogSkill(config, row) });
+  }
+  return found;
+}
+
+function resolveProjectProfile(registry, manifest, catalog = new Map()) {
   const rangesByName = new Map();
   const addRange = (name, range, origin) => {
     if (!rangesByName.has(name)) rangesByName.set(name, []);
@@ -1862,6 +1903,10 @@ function resolveProjectProfile(registry, manifest) {
   const resolved = [];
   for (const [name, ranges] of [...rangesByName.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const { skill } = resolveSkill(registry, name);
+    if ((!skill || !skill.installable) && catalog.has(name)) {
+      resolved.push({ name, skill: catalog.get(name), ranges: ranges.map(({ range }) => range) });
+      continue;
+    }
     if (!skill || !skill.installable) {
       throw new Error(`Skill "${name}" is not an installable registry skill. See "${CLI_NAME} list".`);
     }
@@ -1954,7 +1999,8 @@ async function buildProjectLock(projectRoot, registry, resolution, source = 'reg
   const skills = {};
   for (const { name, skill } of resolution.resolved) {
     const { integrity } = await hashTree(skillSourceDir(skill));
-    skills[name] = { version: skill.version, integrity, source, ...(skill.commit ? { commit: skill.commit } : {}) };
+    const entrySource = skill.catalog && source === 'registry' ? 'catalog' : source;
+    skills[name] = { version: skill.version, integrity, source: entrySource, ...(skill.commit ? { commit: skill.commit } : {}) };
   }
   for (const { name, relPath } of resolution.locals) {
     const absPath = path.join(projectRoot, relPath);
@@ -2258,7 +2304,9 @@ function comparableProjectLock(lock) {
 async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HOME === '1' } = {}) {
   const registry = await readRegistry();
   const manifest = await readProjectManifest(projectRoot);
-  const resolution = resolveProjectProfile(registry, manifest);
+  const overlay = await readOverlayManifest(projectRoot);
+  const catalog = await resolveCatalogSkills(registry, manifest, overlay);
+  const resolution = resolveProjectProfile(registry, manifest, catalog);
   const { realDir, linkDirs } = projectSkillLayout(manifest);
   const targetDirs = [realDir, ...linkDirs];
   const managed = await resolveManagedInstructions(registry, manifest);
@@ -2273,8 +2321,7 @@ async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HO
   const home = ignoredMode ? await homeProvidedSkills(projectRoot, resolution, noHome) : { provided: new Map(), conflicts: [] };
   const gitignore = await planGitignore(projectRoot, ignoredMode ? gitignoreBlockLines(resolution.locals) : null);
 
-  const overlay = await readOverlayManifest(projectRoot);
-  const overlayResolved = resolveOverlay(registry, overlay, resolution);
+  const overlayResolved = resolveOverlay(registry, overlay, resolution, catalog);
   const expectedOverlayLock = overlayResolved.length > 0
     ? await buildProjectLock(projectRoot, registry, { resolved: overlayResolved, locals: [] }, 'overlay')
     : null;
@@ -2357,7 +2404,7 @@ async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HO
   }
 
   const staleNames = Object.entries(storedLock?.skills || {})
-    .filter(([name, entry]) => entry.source === 'registry' && !resolvedNames.has(name) && SKILL_NAME_PATTERN.test(name))
+    .filter(([name, entry]) => isManagedSource(entry.source) && !resolvedNames.has(name) && SKILL_NAME_PATTERN.test(name))
     .map(([name]) => name);
   for (const name of staleNames) {
     for (const dir of [realDir]) {
@@ -2393,7 +2440,7 @@ async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HO
   const registryNames = new Set([
     ...resolvedNames,
     ...Object.entries(storedLock?.skills || {})
-      .filter(([, entry]) => entry.source === 'registry')
+      .filter(([, entry]) => isManagedSource(entry.source))
       .map(([name]) => name),
     ...overlayNames,
     ...Object.keys(storedOverlayLock?.skills || {})
@@ -2502,7 +2549,7 @@ async function syncProject(projectRoot, options = {}) {
 
   // One real copy, in the tool-neutral directory. A copy either lock owns may be replaced:
   // a skill can move between the tracked profile and the overlay.
-  const ownedByLock = (name) => storedLock?.skills?.[name]?.source === 'registry' || Boolean(storedOverlayLock?.skills?.[name]);
+  const ownedByLock = (name) => isManagedSource(storedLock?.skills?.[name]?.source) || Boolean(storedOverlayLock?.skills?.[name]);
   const vendor = async ({ name, skill }, lock, label) => {
     const sourcePath = skillSourceDir(skill);
     const destPath = path.join(projectRoot, realDir, name);
@@ -2542,7 +2589,7 @@ async function syncProject(projectRoot, options = {}) {
   const managedNames = new Set([
     ...resolution.resolved.map(({ name }) => name),
     ...Object.entries(storedLock?.skills || {})
-      .filter(([, entry]) => entry.source === 'registry')
+      .filter(([, entry]) => isManagedSource(entry.source))
       .map(([name]) => name),
     ...overlayResolved.map(({ name }) => name),
     ...Object.keys(storedOverlayLock?.skills || {})
@@ -3367,10 +3414,22 @@ async function runProjectAdd(projectRoot, skillNames, { syncHint }) {
   manifest.skills = manifest.skills || {};
   manifest.skills.dependencies = manifest.skills.dependencies || {};
 
+  let catalogRows;
   for (const name of names) {
-    const { skill } = resolveSkill(registry, name);
+    const { skill: registrySkill } = resolveSkill(registry, name);
+    let skill = registrySkill;
+    // A name the registry lacks may be a third-party skill in the SKF Cloud catalog (spec #190): its live version.
+    if ((!skill || !skill.installable) && catalogConfig()) {
+      catalogRows ??= await readCatalog(catalogConfig()).catch((error) => {
+        console.log(chalk.yellow(`  note: ${error.message}`));
+        return [];
+      });
+      const pick = pickCatalogRow(catalogRows, name);
+      if (pick?.problem) throw new Error(`Skill "${name}" ${pick.problem}.`);
+      if (pick) skill = { name, version: pick.row.version, installable: true, tags: (Array.isArray(pick.row.tags) ? pick.row.tags : []).filter((tag) => typeof tag === 'string') };
+    }
     if (!skill || !skill.installable) {
-      throw new Error(`Skill "${name}" is not an installable registry skill. See "${CLI_NAME} list".`);
+      throw new Error(`Skill "${name}" is not an installable registry skill or SKF Cloud catalog skill. See "${CLI_NAME} list".`);
     }
     if (manifest.skills.local?.[skill.name]) {
       throw new Error(`"${skill.name}" is already declared in skills.local; a name cannot be both.`);
@@ -3395,7 +3454,7 @@ async function runOverlayAdd(projectRoot, skillNames) {
   if (skillNames.length === 0) {
     throw new Error('Provide skill names, e.g. "project add umbrella-workspace --overlay".');
   }
-  const resolution = resolveProjectProfile(registry, manifest);
+  const resolution = resolveProjectProfile(registry, manifest, await resolveCatalogSkills(registry, manifest));
   const tracked = new Set([...resolution.resolved.map(({ name }) => name), ...resolution.locals.map(({ name }) => name)]);
   const overlay = await readOverlayManifest(projectRoot) || { schemaVersion: 1, skills: { dependencies: {} } };
   overlay.skills = overlay.skills || {};
@@ -3494,7 +3553,8 @@ async function runProjectGenerated(projectRoot, mode) {
   if (mode === 'committed') delete next.generated;
   else next.generated = mode;
   // Everything that can refuse is checked before the manifest is written, so a refusal changes nothing.
-  const resolution = resolveProjectProfile(await readRegistry(), next);
+  const registry = await readRegistry();
+  const resolution = resolveProjectProfile(registry, next, await resolveCatalogSkills(registry, next));
   if (mode === 'ignored') assertGeneratedShim(next);
   await planGitignore(projectRoot, mode === 'ignored' ? gitignoreBlockLines(resolution.locals) : null);
   await writeProjectManifest(projectRoot, next);
@@ -3554,7 +3614,7 @@ function buildProjectStatusJson(state) {
   for (const { name, skill } of state.resolution.resolved) {
     const states = state.vendored.filter((entry) => entry.name === name);
     const worst = states.find((entry) => entry.status !== 'clean');
-    skills.push({ name, version: skill.version, source: 'registry', state: worst ? worst.status : 'clean' });
+    skills.push({ name, version: skill.version, source: skill.catalog ? 'catalog' : 'registry', state: worst ? worst.status : 'clean' });
   }
   for (const { name, relPath } of state.resolution.locals) {
     skills.push({ name, path: relPath, source: 'local', state: 'clean' });

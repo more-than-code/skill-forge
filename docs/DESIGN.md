@@ -292,6 +292,12 @@ Generated lockfile shape:
       "integrity": "sha256-...",
       "source": "registry"
     },
+    "postiz": {
+      "version": "0.2.0",
+      "integrity": "sha256-...",
+      "source": "catalog",
+      "commit": "2c73901e..."
+    },
     "my-override": {
       "path": ".agents/skills/my-override",
       "integrity": "sha256-...",
@@ -305,6 +311,16 @@ Generated lockfile shape:
   }
 }
 ```
+
+A `catalog` entry is a third-party skill from the SKF Cloud catalog (spec
+#190): a name the registry has no installable skill for. `sync` reads the
+public catalog (`SKF_CATALOG_URL`, default `https://ingest.skillforgecloud.com`;
+`SKF_CATALOG=0` turns it off), picks the live row, or with ranges the highest
+live or superseded row inside them, fetches its files from the author's GitHub
+repository at the row's `commit` (cached under `~/.cache/skill-forge/catalog`),
+checks each file's SHA-256 and vendors it like a registry skill. The registry
+wins a name both have; a retired row or a hash mismatch fails the sync. `skf
+project add` takes a catalog name too, at `^<live version>`.
 
 `instructions` is present only when the manifest declares a variant; `sha256`
 hashes the rendered blocks, which is how `sync --check` tells a hand-edited

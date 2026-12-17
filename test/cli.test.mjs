@@ -90,7 +90,8 @@ async function skillForgeFixture() {
     managedHooks: []
   };
   await fs.writeFile(path.join(root, 'registry.json'), `${JSON.stringify(registry, null, 2)}\n`);
-  const env = { ...process.env, SKILL_FORGE_ROOT: root };
+  // SKF_CATALOG=0: no test here reads the SKF Cloud catalog (test/catalog.test.mjs does, from a local server).
+  const env = { ...process.env, SKILL_FORGE_ROOT: root, SKF_CATALOG: '0' };
   return {
     root,
     env,

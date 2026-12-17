@@ -81,6 +81,17 @@ no API for Project settings. What each line does:
   environment's project (opted in on the Console Project page or with the `update_project_skills`
   MCP tool) and install them from the registry, keeping the last list when SKF Cloud cannot be
   reached. `SKF_PROJECT_SKILLS=0` turns the read off.
+- Third-party skills (spec: issue #190): a name the registry at `SKF_REF` does not have, or
+  whose registry version misses a repository's range, is looked up in the SKF Cloud catalog
+  (`GET <catalog>/catalog/v1/skills`, public, no token; `https://ingest.skillforgecloud.com` by
+  default, `SKF_CATALOG_URL` to change it, `SKF_CATALOG=0` to turn it off). A live row (or,
+  for a range, the highest live or superseded version inside every range) installs from its
+  author's GitHub repository at the row's pinned commit, each file checked against the row's
+  SHA-256; a mismatch fails that skill alone. The registry wins a name both have; a retired
+  row installs nothing and names its replacement. `state.json` records the source and commit
+  under `catalog`. When the catalog cannot be read, installed copies stay as they are.
+  `SKF_CATALOG_RAW` overrides the raw-file host (tests and mirrors); a local-path `SKF_BASE`
+  reads `<base>/catalog/skills.json` and `<base>/github/<owner>/<repo>/`.
 - Thread-start refresh (`docs/THREAD-REFRESH.md`): a thread starts from the environment's
   cached snapshot, which can be days behind `main`. After a recorded install, `install`
   writes a user-level SessionStart hook into `~/.claude/settings.json` (merged with any other

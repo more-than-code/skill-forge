@@ -1,0 +1,38 @@
+{
+  "dimensions": [
+    { "id": "accuracy", "label": "Accuracy", "weight": 40 },
+    { "id": "fit", "label": "Fit", "weight": 25 },
+    { "id": "coverage", "label": "Coverage", "weight": 20 },
+    { "id": "length", "label": "Length and format", "weight": 15 }
+  ],
+  "checks": [
+    { "id": "fit_title", "dimension": "fit", "rule": "The summary's opening describes the candidate with a title they held that is not the one closest to the posting's focus. Pick from the titles the profile shows they held. Fix: name the better held title." },
+    { "id": "fit_proof", "dimension": "fit", "rule": "A proof point in the summary (a figure, client, product or project) does not serve the posting's focus while the profile has one that does. Fix: name the better one from the profile." },
+    { "id": "fit_location", "dimension": "fit", "rule": "A location or availability line that does not suit the posting's country. For a role outside the country the candidate is based in, the line gives only their city and country (\"Based in <city>, <country>\"), plus openness to remote work or relocation where the profile or template brief says so: flag a visa type or permit, a sponsorship need (that belongs only in a cover letter or the application form), \"available immediately\" or similar notice wording, or other local detail. For a role in the candidate's own country, availability and work rights are fine. Where the template brief gives its own location rule for a country, follow it." },
+    { "id": "fit_relevance", "dimension": "fit", "rule": "An entry or summary proof point serves none of the posting's must-haves or strong nice-to-haves." },
+    { "id": "coverage", "dimension": "coverage", "rule": "A must-have of the posting that the profile clearly supports but the CV never mentions. cvLine is empty; evidence quotes the profile." },
+    { "id": "figure", "dimension": "accuracy", "rule": "A number, date, count, duration or year in the CV that differs from the profile or is not in it. Old counts and wrong go-live dates count here." },
+    { "id": "claim", "dimension": "accuracy", "rule": "An achievement, responsibility, employer, client, product or project the profile does not support." },
+    { "id": "skill", "dimension": "accuracy", "rule": "A skill, tool or technology listed that the profile does not support." },
+    { "id": "length", "dimension": "length", "rule": "The summary or Core Skills is over the CV writing skill's caps." }
+  ],
+  "scoring": {
+    "start": 100,
+    "deductions": { "major": 25, "minor": 10 },
+    "floor": 0,
+    "capWhenOpen": { "dimension": "accuracy", "overallMax": 60 },
+    "bands": [
+      { "min": 85, "label": "strong" },
+      { "min": 60, "label": "fair" },
+      { "min": 0, "label": "weak" }
+    ]
+  },
+  "limits": {
+    "maxFindings": 8,
+    "maxRelevanceFindings": 6,
+    "summaryMaxWords": 90,
+    "summaryMaxSentences": 3,
+    "skillsMaxLines": 5,
+    "skillsLineMaxItems": 13
+  }
+}

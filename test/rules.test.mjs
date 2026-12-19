@@ -506,3 +506,34 @@ test('sync refuses malformed markers before composing', async () => {
   await fx.cli(fx.root, ['lock']).catch(() => {});
   await failsWith(fx.cli(dir, ['sync']), /opens inside rule tiers|not closed/);
 });
+
+// --- adoption checks (spec #198) ---
+
+test('validate accepts a rule adoption check and names each malformed one', async () => {
+  const fx = await registryFixture();
+  const check = () => ({
+    name: 'path-map',
+    applies: [{ files: ['.github/workflows/*.yml'], contains: 'pull_request' }],
+    adopted: [{ files: ['AGENTS.md'], contains: 'path map|path-gates' }],
+    fix: 'Add a path map (the ci-gates skill).'
+  });
+  const good = structuredClone(fx.registry);
+  good.rules[0].adoption = [check()];
+  await fx.writeRegistry(good);
+  await fx.cli(fx.root, ['validate']);
+  const cases = [
+    [(rule) => { rule.adoption[0].applies[0].files = ['../outside']; }, /rule tiers adoption check path-map applies: files must be 1 to 10 globs relative to the repo root/],
+    [(rule) => { rule.adoption[0].adopted[0].contains = '(unclosed'; }, /rule tiers adoption check path-map adopted: contains is not a valid regular expression/],
+    [(rule) => { rule.adoption.push(check()); }, /rule tiers adoption check path-map is declared twice/],
+    [(rule) => { rule.adoption[0].fix = 'two\nlines'; }, /rule tiers adoption check path-map needs a one-line fix of at most 200 characters/],
+    [(rule) => { rule.adoption[0].applies = []; }, /rule tiers adoption check path-map applies must list 1 to 5 conditions/],
+    [(rule) => { rule.adoption[0].applies[0].run = 'make'; }, /rule tiers adoption check path-map applies: a condition has only files and contains/],
+    [(rule) => { rule.adoption = []; }, /rule tiers adoption must list 1 to 10 checks/]
+  ];
+  for (const [change, pattern] of cases) {
+    const next = structuredClone(good);
+    change(next.rules[0]);
+    await fx.writeRegistry(next);
+    await failsWith(fx.cli(fx.root, ['validate']), pattern);
+  }
+});

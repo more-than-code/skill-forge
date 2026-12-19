@@ -592,7 +592,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.28.1",
+      "version": "0.29.0",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -1579,6 +1579,30 @@
       "skip": "no repo names a kit",
       "in": [
         "cloud"
+      ],
+      "adoption": [
+        {
+          "name": "kit-named",
+          "applies": [
+            {
+              "files": [
+                "**/go.mod",
+                "**/package.json"
+              ],
+              "contains": "more-than-code/product-kit"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "product-kit"
+            }
+          ],
+          "fix": "Add the Shared kit section to AGENTS.md (product-family-stack section 8)."
+        }
       ]
     },
     {
@@ -1592,6 +1616,30 @@
       ],
       "in": [
         "cloud"
+      ],
+      "adoption": [
+        {
+          "name": "path-map",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "path map|path-gates"
+            }
+          ],
+          "fix": "Add a path map and name it in AGENTS.md (the ci-gates skill)."
+        }
       ]
     },
     {

@@ -1119,6 +1119,66 @@ async function renderOptInRule(rule) {
   return (await fs.readFile(path.join(REPO_ROOT, rule.file), 'utf8')).replace(/\r\n/g, '\n').trimEnd();
 }
 
+const ADOPTION_CHECKS_MAX = 10;
+const ADOPTION_CONDITIONS_MAX = 5;
+const ADOPTION_GLOBS_MAX = 10;
+const ADOPTION_PATTERN_MAX = 200;
+
+/**
+ * A rule's `adoption` checks (spec #198): each { name, applies, adopted, fix }, where a test is 1 to 5 conditions
+ * { files: 1 to 10 repo-relative globs, contains?: a case-insensitive regular expression of at most 200 characters }.
+ * skf-cloud drops a malformed check; validate refuses it.
+ */
+function validateRuleAdoption(adoption, label, errors) {
+  if (!Array.isArray(adoption) || adoption.length === 0 || adoption.length > ADOPTION_CHECKS_MAX) {
+    reportValidationError(errors, `${label} adoption must list 1 to ${ADOPTION_CHECKS_MAX} checks`);
+    return;
+  }
+  const seen = new Set();
+  for (const check of adoption) {
+    const where = `${label} adoption check ${isPlainObject(check) && typeof check.name === 'string' ? check.name : '(unnamed)'}`;
+    if (!isPlainObject(check) || typeof check.name !== 'string' || !SKILL_NAME_PATTERN.test(check.name)) {
+      reportValidationError(errors, `${where} needs a name (lowercase letters, digits and hyphens)`);
+      continue;
+    }
+    if (seen.has(check.name)) reportValidationError(errors, `${where} is declared twice`);
+    seen.add(check.name);
+    if (typeof check.fix !== 'string' || check.fix.trim() === '' || /[\r\n]/.test(check.fix) || check.fix.length > RULE_HELP_MAX) {
+      reportValidationError(errors, `${where} needs a one-line fix of at most ${RULE_HELP_MAX} characters`);
+    }
+    for (const test of ['applies', 'adopted']) {
+      const conditions = check[test];
+      if (!Array.isArray(conditions) || conditions.length === 0 || conditions.length > ADOPTION_CONDITIONS_MAX) {
+        reportValidationError(errors, `${where} ${test} must list 1 to ${ADOPTION_CONDITIONS_MAX} conditions`);
+        continue;
+      }
+      for (const condition of conditions) {
+        const keys = isPlainObject(condition) ? Object.keys(condition) : [];
+        if (!isPlainObject(condition) || keys.some((key) => key !== 'files' && key !== 'contains')) {
+          reportValidationError(errors, `${where} ${test}: a condition has only files and contains`);
+          continue;
+        }
+        const files = condition.files;
+        if (!Array.isArray(files) || files.length === 0 || files.length > ADOPTION_GLOBS_MAX
+          || !files.every((glob) => typeof glob === 'string' && glob !== '' && !glob.startsWith('/') && !glob.split('/').some((part) => part === '' || part === '.' || part === '..') && !/[\\#%]/.test(glob))) {
+          reportValidationError(errors, `${where} ${test}: files must be 1 to ${ADOPTION_GLOBS_MAX} globs relative to the repo root`);
+        }
+        if (condition.contains !== undefined) {
+          if (typeof condition.contains !== 'string' || condition.contains === '' || condition.contains.length > ADOPTION_PATTERN_MAX) {
+            reportValidationError(errors, `${where} ${test}: contains must be a pattern of 1 to ${ADOPTION_PATTERN_MAX} characters`);
+          } else {
+            try {
+              new RegExp(condition.contains, 'i');
+            } catch (error) {
+              reportValidationError(errors, `${where} ${test}: contains is not a valid regular expression (${error.message})`);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 /**
  * registry.json `rules`: each entry's fields, its text (an opt-in file, or the variants' marked
  * sections, which must match the entries both ways), `needs`, and `optInRules` in step with the
@@ -1164,6 +1224,7 @@ async function validateRules(registry, errors) {
       if (typeof name === 'string' && (!names.has(name) || name === rule.name)) reportValidationError(errors, `${label} needs "${name}", which is not another rule`);
     }
     if (rule.coordinator !== undefined && typeof rule.coordinator !== 'boolean') reportValidationError(errors, `${label} has a non-boolean coordinator`);
+    if (rule.adoption !== undefined) validateRuleAdoption(rule.adoption, label, errors);
     if (Boolean(rule.file) === Boolean(rule.in)) {
       reportValidationError(errors, `${label} needs exactly one of file (an opt-in rule) and in (the variants that mark it)`);
       continue;

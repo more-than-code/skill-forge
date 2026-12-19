@@ -286,6 +286,12 @@ const RULE_STATES = ['on', 'off', 'new'];
 const RULE_TEXT_MAX = 300;
 const oneLine = (value) => (typeof value === 'string' ? value.replace(/[\r\n\0]+/g, ' ').trim().slice(0, RULE_TEXT_MAX) : '');
 
+/** A rule's `checks` field for state.json: its cleaned adoption checks, none when it has none. */
+const adoptionField = (raw) => {
+  const checks = readAdoptionChecks(raw);
+  return checks.length > 0 ? { checks } : {};
+};
+
 /** state.json `ruleStates`, checked: rule names, a known state, a source of 'variant', 'project' or repo names; null when absent. */
 function readRuleStates(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -303,8 +309,133 @@ function readRuleStates(raw) {
       description: oneLine(entry.description),
       fits: oneLine(entry.fits),
       skip: oneLine(entry.skip),
-      coordinator: entry.coordinator === true
+      coordinator: entry.coordinator === true,
+      ...adoptionField(entry.checks)
     };
+  }
+  return out;
+}
+
+// --- rule adoption checks (spec #198) ---
+
+const ADOPTION_CHECKS_MAX = 10;
+const ADOPTION_CONDITIONS_MAX = 5;
+const ADOPTION_GLOBS_MAX = 10;
+const ADOPTION_PATTERN_MAX = 200;
+const ADOPTION_FILES_MAX = 200;
+const ADOPTION_BUDGET_MS = 2000;
+const ADOPTION_RESULTS = ['adopted', 'missing', 'unknown'];
+
+/** One condition of a check, cleaned: { files: [glob], contains? }; null when malformed. */
+function readAdoptionCondition(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const files = Array.isArray(raw.files) ? raw.files : [];
+  if (files.length === 0 || files.length > ADOPTION_GLOBS_MAX) return null;
+  if (!files.every((glob) => typeof glob === 'string' && glob.length > 0 && glob.length <= 200 && isSafeRelative(glob.replace(/\*+/g, 'x').replace(/\?/g, 'x')))) return null;
+  if (raw.contains === undefined) return { files: [...files] };
+  if (typeof raw.contains !== 'string' || raw.contains.length === 0 || raw.contains.length > ADOPTION_PATTERN_MAX) return null;
+  try {
+    new RegExp(raw.contains, 'i');
+  } catch {
+    return null;
+  }
+  return { files: [...files], contains: raw.contains };
+}
+
+/**
+ * A rule's adoption checks (registry.json `adoption`, or state.json `checks`), cleaned: [{ name, applies, adopted,
+ * fix }]. A malformed check is dropped, so the others still run.
+ */
+function readAdoptionChecks(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const check of raw.slice(0, ADOPTION_CHECKS_MAX)) {
+    if (!check || typeof check !== 'object' || !RULE_NAME.test(check.name ?? '') || out.some((seen) => seen.name === check.name)) continue;
+    const test = (list) => (Array.isArray(list) && list.length > 0 && list.length <= ADOPTION_CONDITIONS_MAX ? list.map(readAdoptionCondition) : null);
+    const applies = test(check.applies);
+    const adopted = test(check.adopted);
+    if (!applies || !adopted || applies.includes(null) || adopted.includes(null)) continue;
+    out.push({ name: check.name, applies, adopted, fix: oneLine(check.fix).slice(0, 200) });
+  }
+  return out;
+}
+
+/** A path-map glob as a regular expression: `*` within a segment, `**` across segments, `?` one character. */
+function adoptionGlob(glob) {
+  let source = '';
+  for (let i = 0; i < glob.length; i += 1) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') {
+      i += 1;
+      if (glob[i + 1] === '/') { i += 1; source += '(?:.*/)?'; } else source += '.*';
+    } else if (c === '*') source += '[^/]*';
+    else if (c === '?') source += '[^/]';
+    else source += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${source}$`);
+}
+
+/**
+ * Whether a test holds in a repo: every condition holds, a condition when a tracked file matches one of its globs
+ * and, with `contains`, one such file's text matches. true, false or null (unknown: too many files, unreadable).
+ */
+function adoptionTestHolds(repo, tracked, conditions) {
+  let unknown = false;
+  for (const condition of conditions) {
+    const globs = condition.files.map(adoptionGlob);
+    const matching = tracked.filter((file) => globs.some((glob) => glob.test(file)));
+    if (matching.length === 0) return false;
+    if (condition.contains === undefined) continue;
+    if (matching.length > ADOPTION_FILES_MAX) {
+      unknown = true;
+      continue;
+    }
+    const pattern = new RegExp(condition.contains, 'i');
+    let found = false;
+    for (const file of matching) {
+      const full = path.join(repo.dir, file);
+      // Regular files only: a tracked symlink could point outside the repository.
+      if (!lstatOf(full)?.isFile()) continue;
+      const text = readText(full);
+      if (text !== null && pattern.test(text)) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) return false;
+  }
+  return unknown ? null : true;
+}
+
+/**
+ * Each rule's adoption in the cloned repos, live (spec #198): name -> [{ check, repo, state }], for rules that are on
+ * and have checks, one entry per repo a check applies to. Repo files are matched, never run or followed. Past the
+ * time budget, the remaining checks are not run.
+ */
+function ruleAdoption(state, repos, now = Date.now) {
+  const out = {};
+  const started = now();
+  const trackedOf = new Map();
+  for (const [name, entry] of Object.entries(state?.ruleStates ?? {})) {
+    if (entry.state !== 'on' || !Array.isArray(entry.checks) || entry.checks.length === 0) continue;
+    const results = [];
+    for (const repo of repos) {
+      if (!trackedOf.has(repo.name)) {
+        const listed = readGit(repo.dir, ['ls-files', '-z']);
+        trackedOf.set(repo.name, listed?.code === 0 ? listed.out.split('\0').filter(Boolean) : null);
+      }
+      const tracked = trackedOf.get(repo.name);
+      for (const check of entry.checks) {
+        if (now() - started > ADOPTION_BUDGET_MS || tracked === null) {
+          results.push({ check: check.name, repo: repo.name, state: 'unknown' });
+          continue;
+        }
+        if (adoptionTestHolds(repo, tracked, check.applies) !== true) continue;
+        const adopted = adoptionTestHolds(repo, tracked, check.adopted);
+        results.push({ check: check.name, repo: repo.name, state: adopted === true ? 'adopted' : adopted === false ? 'missing' : 'unknown' });
+      }
+    }
+    if (results.length > 0) out[name] = results;
   }
   return out;
 }
@@ -320,7 +451,8 @@ function registryRuleList(registry, variant) {
     .map((rule) => ({
       name: rule.name, version: rule.version, kind: rule.file ? 'opt-in' : 'core',
       needs: Array.isArray(rule.needs) ? rule.needs.filter((need) => typeof need === 'string' && RULE_NAME.test(need)) : [],
-      description: oneLine(rule.description), fits: oneLine(rule.fits), skip: oneLine(rule.skip), coordinator: rule.coordinator === true
+      description: oneLine(rule.description), fits: oneLine(rule.fits), skip: oneLine(rule.skip), coordinator: rule.coordinator === true,
+      ...adoptionField(rule.adoption)
     }));
 }
 
@@ -3789,14 +3921,29 @@ function optInReport(state, root = claudeDir()) {
 
 /**
  * Every rule's state in this thread, for `installed` and doctor (spec #157): { chosen, rules: [{ name, version,
- * kind, state, source }] } with `source` 'variant', 'project' or the repo names joined; null without recorded states.
+ * kind, state, source, adoption? }] } with `source` 'variant', 'project' or the repo names joined; null without
+ * recorded states. `adoption` (spec #198, additive): the rule's checks in the cloned repos, from ruleAdoption.
  */
-function rulesReport(state) {
+function rulesReport(state, adoption = {}) {
   if (!state?.ruleStates) return null;
   return {
     chosen: state.rulesChosen ?? null,
-    rules: Object.entries(state.ruleStates).map(([name, entry]) => ({ name, version: entry.version, kind: entry.kind, state: entry.state, source: ruleSetBy(entry) }))
+    rules: Object.entries(state.ruleStates).map(([name, entry]) => ({
+      name, version: entry.version, kind: entry.kind, state: entry.state, source: ruleSetBy(entry),
+      ...(adoption[name] ? { adoption: adoption[name] } : {})
+    }))
   };
+}
+
+/** Rule adoption (spec #198): each check of a rule that is on, applying to a repo that has not adopted it (note). */
+function checkRuleAdoption(findings, state, adoption) {
+  for (const [name, results] of Object.entries(adoption)) {
+    for (const result of results.filter((entry) => entry.state === 'missing')) {
+      const check = state.ruleStates[name].checks.find((entry) => entry.name === result.check);
+      findings.push(finding('D-rule-unadopted', 'note', 'thread-pr', `${name}/${result.check} applies to ${quote(result.repo)} and is not adopted there`,
+        `${check?.fix || 'Adopt it as the rule says.'} The claude-project-steward skill drafts the change; nothing is changed without the owner's yes.`));
+    }
+  }
 }
 
 /**
@@ -3821,7 +3968,7 @@ function runInstalled(args) {
     rules: state.rules ? { variant: state.rules, version: state.versions[`rules:${state.rules}`] ?? null, installed: isFile(path.join(root, 'rules', 'skill-forge.md')) } : null,
     projectRules: state.projectRules && isFile(path.join(root, 'rules', 'project.md')),
     optIn: optInReport(state, root),
-    ruleStates: rulesReport(state),
+    ruleStates: rulesReport(state, state.fromRepos ? ruleAdoption(state, findRepos(reposDirOf(state))) : {}),
     agents: state.agents ? { set: state.agents, version: state.versions[`agents:${state.agents}`] ?? null, names: agentFiles } : null,
     skills: Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))
       .filter(([name]) => isFile(path.join(root, 'skills', name, 'SKILL.md')))
@@ -3847,6 +3994,8 @@ function runInstalled(args) {
   if (report.ruleStates) {
     out.push(`Rules chosen: ${state.rulesChosen ? `yes (${Array.isArray(state.rulesChosen) ? state.rulesChosen.join(', ') : state.rulesChosen})` : 'no (each core rule is on unless something sets it off)'}`);
     out.push(`Rule states: ${report.ruleStates.rules.map((rule) => `${rule.name} ${rule.state} (${rule.kind}; ${rule.source === 'variant' ? 'no setting' : `set by ${rule.source}`})`).join('; ') || 'none'}`);
+    const unadopted = report.ruleStates.rules.flatMap((rule) => (rule.adoption ?? []).filter((entry) => entry.state === 'missing').map((entry) => `${rule.name}/${entry.check} (${entry.repo})`));
+    if (unadopted.length > 0) out.push(`Rules not adopted where they apply: ${unadopted.join('; ')}`);
   }
   out.push(`Subagents: ${report.agents ? `${report.agents.set} ${report.agents.version ?? '?'} (${report.agents.names.join(', ') || 'no files'})` : 'none'}`);
   out.push(`Skills: ${report.skills.map((skill) => `${skill.name} ${skill.version ?? '?'} (${sourceOf(skill.source)})`).join('; ') || 'none'}`);
@@ -3940,6 +4089,8 @@ async function runDoctor(args) {
   checkRetired(findings, repos, state);
   checkOptIn(findings, repos, state);
   checkRuleStates(findings, state);
+  const adoption = state?.fromRepos ? ruleAdoption(state, repos) : {};
+  checkRuleAdoption(findings, state, adoption);
   await checkSuggestions(findings, state, repos, offline, base);
   const context = option('--context');
   if (context) {
@@ -3952,7 +4103,7 @@ async function runDoctor(args) {
   const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, rules: state.project.rules ?? [], excluded: state.project.excluded ?? [], fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
   // `optIn` (issue #142, additive): the opt-in rules on, available and unknown, or null when none were recorded.
   // `rules` (spec #157, additive): every rule's state and what set it, or null before rule switches.
-  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state), rules: rulesReport(state) };
+  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state), rules: rulesReport(state, adoption) };
 
   if (args.includes('--json')) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -5165,9 +5316,12 @@ async function reportInstalls(trigger, log) {
   }
   // Every rule with its state and the registry's text (spec #157): how the Console lists rules, since SKF Cloud
   // holds no rule text. At most 100, as SKF Cloud accepts.
+  // `adoption` (spec #198, additive): each check's result in the cloned repos, at most 20 per rule.
+  const adoption = state.fromRepos ? ruleAdoption(state, repoList) : {};
   const rules = Object.entries(state.ruleStates ?? {}).slice(0, 100).map(([name, entry]) => ({
     name, ...(entry.version ? { version: entry.version } : {}), kind: entry.kind, state: entry.state, source: oneLine(ruleSetBy(entry)),
-    description: entry.description, fits: entry.fits, skip: entry.skip, needs: entry.needs.slice(0, 20), coordinator: entry.coordinator
+    description: entry.description, fits: entry.fits, skip: entry.skip, needs: entry.needs.slice(0, 20), coordinator: entry.coordinator,
+    ...(adoption[name] ? { adoption: adoption[name].slice(0, 20).map((result) => ({ ...result, repo: oneLine(result.repo).slice(0, 100) })) } : {})
   }));
   const sent = await postCloud(config, '/ingest/v1/installs', {
     v: 1, install_id: crypto.randomBytes(16).toString('hex'), at: new Date().toISOString(),

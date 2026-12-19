@@ -250,6 +250,18 @@
         "SKILL.md": "sha256-7Ctxm8EDzxHHIcQEm8P7h9c6Kx7HXKBFXeTGBJZB+Pk="
       }
     },
+    "inventory/skills/cv-writing": {
+      "name": "cv-writing",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-iW9m93Ek7XLIuscmL/UCoEBX4qjtuwYRRmh5q/sR5Ig=",
+      "files": {
+        "rubric.json": "sha256-B4Th1zSM4FSNriFaR9+c6Aq3e9IBrMYRo9Lto6GloMo=",
+        "SKILL.md": "sha256-MLpS3NCpk4AUyJ3Ry660qo+Md5C0/E7aXGrRGzzVOcc="
+      }
+    },
     "inventory/skills/dark-pattern-check": {
       "name": "dark-pattern-check",
       "version": "0.1.0",
@@ -544,24 +556,24 @@
     },
     "inventory/skills/job-application-pipeline": {
       "name": "job-application-pipeline",
-      "version": "0.1.0",
-      "type": "skill",
-      "scope": "custom",
-      "installable": true,
-      "integrity": "sha256-FrQHxD57Pi7HV9qbpwJJM9+mACBwk6nT6h9/rtB8+fY=",
-      "files": {
-        "SKILL.md": "sha256-+Zyt8dL3a6xuVxDGaBpVIg0PJyciwflJPdv0C25jXvk="
-      }
-    },
-    "inventory/skills/job-discovery": {
-      "name": "job-discovery",
       "version": "0.1.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-ogrxfKZgAMMrJ86F2LTvw+GvjJ6jf/UtSJO9UAdqH/I=",
+      "integrity": "sha256-zb/OaGL7AITXQ6XtDR2J29LtpBtQPxEjUyGGw3FXaCc=",
       "files": {
-        "SKILL.md": "sha256-lX87gvuB/35nXXpzQVn+jZdLH459D7pD79TVjz//xA8="
+        "SKILL.md": "sha256-NSCGhSIJ4LjWBmyTINcBINEnU8bXyVUZTg/tg3fpTBY="
+      }
+    },
+    "inventory/skills/job-discovery": {
+      "name": "job-discovery",
+      "version": "0.1.2",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-HiHD3XkAox5vYAZUWwpVtCgXkoNjkL64Xo4TO2KlQeI=",
+      "files": {
+        "SKILL.md": "sha256-Pwg7gGn34r1ydSdAFwBUgc3PqwzsL6KYBlbXLsFLZaM="
       }
     },
     "inventory/skills/landing-page": {

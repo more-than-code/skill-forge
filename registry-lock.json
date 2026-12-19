@@ -145,6 +145,17 @@
         "SKILL.md": "sha256-aDwuCmXg0dMNYR6BWPYEHwl2w0rbb/TrQnGAcvJTqwA="
       }
     },
+    "inventory/skills/ci-gates": {
+      "name": "ci-gates",
+      "version": "0.1.0",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-5VdhHCjzFKByLEMg9GOdjWTGt1OXXULLJXNDgLKsvA4=",
+      "files": {
+        "SKILL.md": "sha256-Bh5XhhGmukhMIgxTCcwIZ1iHKrhF5trgkkaRJImEz+k="
+      }
+    },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
       "version": "0.28.1",
@@ -1139,9 +1150,9 @@
       "type": "agents",
       "scope": "source",
       "installable": false,
-      "integrity": "sha256-9eazjXtSn0KTBkfOJI+uE8IXwlNV+91hrCairoN+VPA=",
+      "integrity": "sha256-9PkLHiSzBppXtex3WbcCnzzl2GEiBgz5tIhcpu9NX+g=",
       "files": {
-        "core.md": "sha256-1btGYuAE6sp7Y3IfRqI83WRO+mv36RwzIvpf9TcNPMo="
+        "core.md": "sha256-VqDUsKfHbspwv1lPJ+Q+YFd2sEBmplusMtPJX1EwZD0="
       },
       "sourceOnly": true
     },
@@ -1286,21 +1297,21 @@
     },
     "instructions:full": {
       "name": "full",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "type": "instructions",
-      "integrity": "sha256-WuFcO76EF3vESU9fXR0m9uWsqkXP6s3kbpIbFIjlJyY=",
+      "integrity": "sha256-XEdrNiTcwYEULmuD4eo/5PBZUgKJqMSnAD+rHBKQF/Q=",
       "files": {
-        "AGENTS.md": "sha256-YaNRDHvxs+FMlsGsDoYmf/HLEfn7cxncKCjtRXP889w=",
+        "AGENTS.md": "sha256-2kBjO78fLvkTGWq7HPxjeaHWZPp48jr4umMphE4Sn5Y=",
         "CLAUDE.md": "sha256-cxnY0anvNsRT7MYVtyxzJiTzR1mYgtCVoIUJdDGpmFU="
       }
     },
     "instructions:cloud": {
       "name": "cloud",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "type": "instructions",
-      "integrity": "sha256-6+Lj4KS5EaemEK1QvQInHp5lZqTxzUOFe/5dRExvQ/w=",
+      "integrity": "sha256-UjZ7kK5E499JIBwB0dVwh22ov5b4F5HeUK3eG+oJAAU=",
       "files": {
-        "AGENTS.md": "sha256-RTVTkbnAEgDYA+KiLuyBaMKhCDqXD64R+q1jQLQt5Ho=",
+        "AGENTS.md": "sha256-FfOMdp7P1fz6qwI/QiaMDCfri4rUEBEFEcpeSYn0PiM=",
         "CLAUDE.md": "sha256-SsjFcH+hYb5Lc/S6HRL4J8Y7tspTy97A2bZbGqB3oZM="
       }
     },
@@ -1342,11 +1353,11 @@
     },
     "rule:gates": {
       "name": "gates",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "type": "rule",
-      "integrity": "sha256-2BLMg00mal1p2we71ajd0nksXhLCP0jaM6cf1ClvlW4=",
+      "integrity": "sha256-6Lko8qVyE/ScJlSpsI4R+iW7GkYgOH25HS74G9PxN6E=",
       "files": {
-        "cloud": "sha256-d63GFlYRAMeHxems/Y+XasqKygFsz95AGIq+BFNil+Y="
+        "cloud": "sha256-wW0j5wqv1Qi7f30Dlr5aAM+6ODeZ6pKUpIDsBwB2myI="
       }
     },
     "rule:bug-fix": {

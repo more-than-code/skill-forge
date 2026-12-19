@@ -1433,6 +1433,18 @@
         "jobs",
         "writing"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "ci-gates",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/ci-gates",
+      "installable": true,
+      "tags": [
+        "ci",
+        "testing"
+      ]
     }
   ],
   "managedAgents": [
@@ -1501,7 +1513,7 @@
   "instructionVariants": [
     {
       "name": "full",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "description": "Today's full process instructions (core.md) for AGENTS.md, plus the Claude Code overlay for CLAUDE.md; delivered per project by skf sync.",
       "core": "inventory/agents/core.md",
       "claude": "inventory/agents/claude-code/CLAUDE.md",
@@ -1512,7 +1524,7 @@
     },
     {
       "name": "cloud",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "description": "Compact workflow rules (tiers, gates, independent review, git, security, docs-with-code) for repos worked by cloud sessions and Claude Project threads; no local-only facilities. Needs the claude-code shim.",
       "core": "inventory/agents/variants/cloud/core.md",
       "claude": "inventory/agents/variants/cloud/CLAUDE.md",
@@ -1571,7 +1583,7 @@
     },
     {
       "name": "gates",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "Run the format, lint, build and test gates for the tier, report skips, and never call a change done without them.",
       "fits": "has tests, a linter or a build an agent can run",
       "skip": "there is nothing to run, or another provider's verification rules apply",

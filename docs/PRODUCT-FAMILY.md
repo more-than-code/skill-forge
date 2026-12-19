@@ -78,7 +78,7 @@ logic never go into the shared packages.
 ## Decided: organization roles (Joe, 2026-12-01)
 
 All three products use organization roles `owner` > `admin` > `member`, plus project-only
-access, as the skill's section 2 says. SKF Cloud aligns to this in skill-forge-platform PR #13
+access, as the skill's section 2 says. SKF Cloud aligns to this in skill-forge-cloud PR #13
 (it first proposed owner/member plus maintainer/viewer).
 
 ## Adoption

@@ -4690,7 +4690,7 @@ async function postCloud(config, route, body) {
 
 // --- Project skills ---
 //
-// SKF Cloud keeps a project's own skill list (skill-forge-platform issue #46, this side skill-forge issue #124,
+// SKF Cloud keeps a project's own skill list (skill-forge-cloud issue #46, this side skill-forge issue #124,
 // docs/PROJECT-SKILLS.md). install, refresh and top-up read the names for the environment's project with the ingest
 // token and install each from the registry at their own ref; SKF Cloud never supplies content. The last list is kept in
 // state.json `project`, so a failed read keeps the skills the thread had.

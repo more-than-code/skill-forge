@@ -598,7 +598,7 @@ asking. It reads, files work items and reports; it changes no manifest, descript
 1. **The check.** When the Skill Forge connector lists `skill_check`, call it with `project` set
    to the doctor `project` block's id and `days` 30 (90 for a quarterly Project). SKF Cloud works
    out this step and the next with these same rules, so a run here and the Console's Skill check
-   card give one answer (spec skill-forge-platform#78): its `sessions`, `idle`, `too_new` (report
+   card give one answer (spec skill-forge-cloud#78): its `sessions`, `idle`, `too_new` (report
    them as "too new to judge") and `used` are the check, and you only add step 2's on-ask
    judgement. `sessions` 0: report that in one line and stop. Without the tool, work it out as
    below.

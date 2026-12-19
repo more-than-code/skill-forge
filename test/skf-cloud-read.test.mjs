@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // skf-cloud usage --cloud (spec issue #86, phase 1c): this environment's usage read back from SKF Cloud's read API
-// (skill-forge-platform docs/API-V1.md) with a read token. A local HTTP server stands in for the API.
+// (skill-forge-cloud docs/API-V1.md) with a read token. A local HTTP server stands in for the API.
 
 const run = promisify(execFile);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');

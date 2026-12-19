@@ -278,6 +278,11 @@
         "version": "0.28.0",
         "commit": "733353dd225233b1c9849893f8701c704a57b26b",
         "integrity": "sha256-cUzXfqeMTvDUZ0IDrMlkCI1H8YGlSoyenz1V5g6JN4w="
+      },
+      {
+        "version": "0.28.1",
+        "commit": "37caff31fd4be751e705d47783ff5627ed1b3e86",
+        "integrity": "sha256-9iXOoxNBgz+AiCluptz2DU4Dg504p9Ati3L3Pvgjw24="
       }
     ],
     "code-quality": [
@@ -754,6 +759,11 @@
         "version": "0.2.2",
         "commit": "08a164a3839c382e39871940dd50e7fb51f52801",
         "integrity": "sha256-0kl6O9saFicPKh9KKFWA3FBKEPWy9kJx1yPdPm+sjKA="
+      },
+      {
+        "version": "0.3.0",
+        "commit": "37caff31fd4be751e705d47783ff5627ed1b3e86",
+        "integrity": "sha256-MXcpeeou15a/ePldDo8ZJBy87iZgTWb1WgkSEG0bSCM="
       }
     ],
     "product-parity": [

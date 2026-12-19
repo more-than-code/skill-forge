@@ -15,7 +15,7 @@ always had: every core rule of its variant, and no opt-in rule.
 
 Specs: [issue #157](https://github.com/more-than-code/skill-forge/issues/157)
 (revision 2, this model) and [issue #142](https://github.com/more-than-code/skill-forge/issues/142)
-(opt-in rules). The SKF Cloud half is skill-forge-platform issue #61.
+(opt-in rules). The SKF Cloud half is skill-forge-cloud issue #61.
 
 ## Rules in the registry
 
@@ -228,7 +228,7 @@ and `skf-cloud` (part 2) to `main` together, after SKF Cloud (platform issue
 
 ## Project rules (SKF Cloud)
 
-Specs: skill-forge-platform issue #50 (opt-in rules) and #61 (every rule,
+Specs: skill-forge-cloud issue #50 (opt-in rules) and #61 (every rule,
 revision 2), approved by Joe on 2026-12-14. With SKF Cloud, a Project holds a
 setting, on or off with an optional reason, for any rule, core rules included,
 and a mark that its owner chose its rules. An owner or admin changes them on

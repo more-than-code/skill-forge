@@ -1,7 +1,7 @@
 # Sending a thread's usage to SKF Cloud
 
 Spec: [issue #83](https://github.com/more-than-code/skill-forge/issues/83), approved by Joe on 2026-12-01. The
-receiving side is SKF Cloud's usage store (skill-forge-platform `docs/API-V1.md`, `docs/CLOUD-DESIGN.md`). Status:
+receiving side is SKF Cloud's usage store (skill-forge-cloud `docs/API-V1.md`, `docs/CLOUD-DESIGN.md`). Status:
 built, **off** until an environment sets both variables below.
 
 ## Turning it on
@@ -81,7 +81,7 @@ load as `session` with no version, and a marker that is not a regular file (a sy
 install made before the marker existed is sent as `external`. Removing the skill's folder removes the marker.
 
 SKF Cloud measures a skill from its load to the end of the session, a manual compaction, or the next load of the same
-skill (skill-forge-platform issue #31). `ask` boundaries and automatic compactions are still sent but no longer end
+skill (skill-forge-cloud issue #31). `ask` boundaries and automatic compactions are still sent but no longer end
 a skill's window there.
 
 Never sent: prompt, response or tool text, file paths, the working directory itself.

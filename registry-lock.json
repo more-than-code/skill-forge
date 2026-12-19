@@ -147,16 +147,16 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-9iXOoxNBgz+AiCluptz2DU4Dg504p9Ati3L3Pvgjw24=",
+      "integrity": "sha256-Iw/v/bdKBL5On9Vm2vou+0BqRkVKuIGMMkASzqlDKr8=",
       "files": {
         "bootstrap.md": "sha256-DhGj5KBK48JtPHD0vnqGNZIF4MGgaeNtLa64cyOJjqY=",
         "diagnose.md": "sha256-mL4bjanm7yCXWrjCMIf+9iWPKLpJtgp28j4SEXolBwI=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
-        "SKILL.md": "sha256-gDORXzVhD0M9I9xU3lwHEf8RGsWsQB/2oL7lTNnd/YA="
+        "SKILL.md": "sha256-ydOr5z5/8TpC5JArj7+IRsiG8Uj7dir224e08iusWeE="
       }
     },
     "inventory/skills/code-quality": {
@@ -748,13 +748,13 @@
     },
     "inventory/skills/product-family-stack": {
       "name": "product-family-stack",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-MXcpeeou15a/ePldDo8ZJBy87iZgTWb1WgkSEG0bSCM=",
+      "integrity": "sha256-t2YzJI+yO6Da84l/d9bb3JASKZ9Qpi7mxchP4JYsizg=",
       "files": {
-        "SKILL.md": "sha256-1JXaGVxdIUQhFdH5a7Hcqsj1cl9rxG3CbRxNvHUvqXc="
+        "SKILL.md": "sha256-wYJqmMzC0Ql4162HyiFFnTgy1A1Iyzz8oRQqRjw2Res="
       }
     },
     "inventory/skills/product-parity": {

@@ -592,7 +592,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -1287,7 +1287,7 @@
     {
       "type": "skill",
       "name": "product-family-stack",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "scope": "custom",
       "path": "inventory/skills/product-family-stack",
       "installable": true,

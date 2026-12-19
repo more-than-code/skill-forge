@@ -4621,6 +4621,27 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
         socket.destroy();
         return resolve({ status: answer.statusCode, text: '' });
       }
+      // Finish the TLS handshake before the request takes the socket. Node 22.24 drops a socket that already has
+      // unread bytes when a request takes it ("socket hang up"), and the server's handshake reply can be waiting
+      // there by then (DD m1h5).
+      const secure = tls.connect({ socket, host: hostname, ...(net.isIP(hostname) ? {} : { servername: hostname }) });
+      const fail = (error) => {
+        socket.destroy();
+        reject(error);
+      };
+      const onAbort = () => fail(signal.reason);
+      if (signal?.aborted) return onAbort();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      secure.once('error', fail);
+      secure.once('secureConnect', () => {
+        secure.removeListener('error', fail);
+        signal?.removeEventListener('abort', onAbort);
+        send(socket, secure);
+      });
+    });
+    connect.end();
+
+    const send = (socket, secure) => {
       const payload = body === null ? null : Buffer.from(body);
       const request = https.request(url, {
         method,
@@ -4628,7 +4649,7 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
         signal,
         // No `agent` here: with `agent: false` Node builds its own Agent, which ignores createConnection, looks the
         // host up itself and fails ENOTFOUND where only the proxy resolves it (DD 40su).
-        createConnection: () => tls.connect({ socket, host: hostname, ...(net.isIP(hostname) ? {} : { servername: hostname }) })
+        createConnection: () => secure
       }, (response) => {
         const chunks = [];
         let size = 0;
@@ -4649,8 +4670,7 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
         reject(error);
       });
       request.end(payload ?? undefined);
-    });
-    connect.end();
+    };
   });
 }
 
@@ -5358,7 +5378,7 @@ async function runCloudRead(args) {
 
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { applyDdCall, awaitInstallReport, skillsContext, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath };
+export { applyDdCall, awaitInstallReport, skillsContext, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath, tunnelRequest };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {

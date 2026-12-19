@@ -400,6 +400,14 @@ async function testCert() {
   return { key: await fs.readFile(key), cert: await fs.readFile(cert), certFile: cert };
 }
 
+/** DIAG: a preload that prints who destroys a socket and every socket error. */
+async function tracer() {
+  const dir = await tempDir('skf-trace-');
+  const file = path.join(dir, 'trace.cjs');
+  await fs.writeFile(file, "const net=require('net');const d=net.Socket.prototype.destroy;net.Socket.prototype.destroy=function(e){process.stderr.write('TRACE destroy '+(e&&(e.code||e.message))+' '+new Error().stack.split('\\n').slice(2,9).join(' <- ')+'\\n');return d.apply(this,arguments)};const em=net.Socket.prototype.emit;net.Socket.prototype.emit=function(n,a){if(n==='error'||n==='end'||n==='timeout')process.stderr.write('TRACE emit '+n+' '+(a&&(a.code||a.message))+'\\n');return em.apply(this,arguments)};");
+  return file;
+}
+
 /** The fake API over HTTPS. */
 async function fakeHttpsApi(cert) {
   const https = await import('node:https');
@@ -461,8 +469,8 @@ test('usage --push goes through HTTPS_PROXY with the CA from NODE_EXTRA_CA_CERTS
   const authority = new URL(api.url).host;
 
   // DNS for the ingest host fails here unless the proxy does it, as in a limited-network environment.
-  const first = await push(homeDir, api.url, transcript, { HTTPS_PROXY: proxy.url.replace('http://', 'http://user:p%40ss@'), NO_PROXY: 'localhost', NODE_EXTRA_CA_CERTS: cert.certFile, NODE_DEBUG: 'net,tls,http,stream' });
-  diag.push(`push stderr: ${first.stderr.split('\n').filter((line) => !/^STREAM/.test(line) || /destroy|error|close/i.test(line)).slice(-80).join(' || ')}`);
+  const first = await push(homeDir, api.url, transcript, { HTTPS_PROXY: proxy.url.replace('http://', 'http://user:p%40ss@'), NO_PROXY: 'localhost', NODE_EXTRA_CA_CERTS: cert.certFile, NODE_DEBUG: 'net,tls,http', NODE_OPTIONS: `--require ${await tracer()}` });
+  diag.push(`push stderr: ${first.stderr.split('\n').filter((line) => /TRACE|TLS|HTTP|destroy|close/.test(line)).slice(-60).join(' || ')}`);
   assert.equal(proxy.connects.length, 1);
   assert.equal(proxy.connects[0].authority, authority);
   assert.equal(proxy.connects[0].auth, `Basic ${Buffer.from('user:p@ss').toString('base64')}`);

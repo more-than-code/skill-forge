@@ -7,6 +7,9 @@
 #          fast-forward to a commit that already passed full on dev, so it runs nothing.
 # The refresh hook runs main's bin/skf-cloud.mjs in every Project thread, so main must only ever
 # hold commits that passed full.
+# Both jobs always run and pick their tests from the changed paths (.github/path-gates.json, core rule
+# `gates`, skill `ci-gates`, spec #195): light diffs the PR's base branch, full diffs main, so a change
+# merged to dev and not yet released still runs every test. validate always runs.
 name: ci
 
 on:
@@ -44,8 +47,13 @@ jobs:
         run: npm ci
       - name: validate (registry, lock, inventory)
         run: node bin/cli.js validate
+      - name: pick tests (path map)
+        env:
+          # Empty on a manual dispatch, which runs every test.
+          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
+        run: node .github/scripts/path-gates.mjs "$BASE" > "$RUNNER_TEMP/tests.txt"
       - name: test
-        run: npm test
+        run: node --test $(cat "$RUNNER_TEMP/tests.txt")
 
   full:
     if: github.event_name == 'push'
@@ -67,10 +75,12 @@ jobs:
         run: npm ci
       - name: validate (registry, lock, inventory)
         run: node bin/cli.js validate
+      - name: pick tests (path map)
+        run: node .github/scripts/path-gates.mjs origin/main > "$RUNNER_TEMP/tests.txt"
       - name: test (Node 22)
-        run: npm test
+        run: node --test $(cat "$RUNNER_TEMP/tests.txt")
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: test (Node 24)
-        run: npm test
+        run: node --test $(cat "$RUNNER_TEMP/tests.txt")

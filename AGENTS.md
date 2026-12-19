@@ -4,7 +4,8 @@ This repository evaluates and evolves agent artifacts (instructions, skills, sub
 
 - Work items: Defect Drainer project "Skill Forge" (prj_04cbc9005cfa7d06). Every fix or feature starts from an item there.
 - Gates: `npm ci`, then `npm test`. In a Project thread, run the tests with the `SKF_CLOUD_*` variables unset (`env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN npm test`), or the usage tests read the thread's own SKF Cloud settings. After a change to `registry.json` or `inventory/`, also lock and validate (Change Workflow below).
-- CI (`.github/workflows/ci.yml`) runs the gates in two tiers, as the Site does: `light` (validate and `npm test`) on every pull request, required to merge into `dev`; `full` (the same on the merged `dev` commit, on Node 22 and 24) on every push to `dev`, required on the commit `main` fast-forwards to. Rulesets block deletion and force pushes on both branches, so `main` moves only by fast-forward to a green `dev` commit.
+- Path map: `.github/path-gates.json` (core rule `gates`, skill `ci-gates`). When every changed file is a skill (`inventory/skills/**`, `showcase/**`, or only skill entries of `registry.json`, `registry-lock.json` and `registry-versions.json`), CI runs validate and every test except the harness tests the map lists, which read no skill file. Anything else runs every test. A new `test/<skill>.test.mjs` is outside the group, so it runs everything.
+- CI (`.github/workflows/ci.yml`) runs the gates in two tiers, as the Site does: `light` (validate and the tests the path map picks, against the PR's base) on every pull request, required to merge into `dev`; `full` (the same against `main` on the merged `dev` commit, on Node 22 and 24) on every push to `dev`, required on the commit `main` fast-forwards to. Rulesets block deletion and force pushes on both branches, so `main` moves only by fast-forward to a green `dev` commit.
 
 ## Inventory Skill Handling
 

@@ -1,0 +1,25 @@
+{
+  "groups": [
+    {
+      "name": "skills",
+      "paths": ["inventory/skills/**", "showcase/**"],
+      "json": {
+        "registry.json": [["skills"]],
+        "registry-lock.json": [["packages", "inventory/skills/*"]],
+        "registry-versions.json": [["skills"]]
+      },
+      "skip": [
+        "test/hooks.test.mjs",
+        "test/hosts.test.mjs",
+        "test/skf-cloud-ensure.test.mjs",
+        "test/skf-cloud-opt-in-rules.test.mjs",
+        "test/skf-cloud-project-rules.test.mjs",
+        "test/skf-cloud-project-skills.test.mjs",
+        "test/skf-cloud-push.test.mjs",
+        "test/skf-cloud-read.test.mjs",
+        "test/skf-cloud-usage-retired.test.mjs",
+        "test/skf-cloud-work.test.mjs"
+      ]
+    }
+  ]
+}

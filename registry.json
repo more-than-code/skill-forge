@@ -592,7 +592,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.28.2",
+      "version": "0.29.1",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -1374,7 +1374,7 @@
     {
       "type": "skill",
       "name": "job-discovery",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/job-discovery",
       "installable": true,
@@ -1413,13 +1413,37 @@
     {
       "type": "skill",
       "name": "job-application-pipeline",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/job-application-pipeline",
       "installable": true,
       "tags": [
         "jobs",
         "productivity"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "cv-writing",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/cv-writing",
+      "installable": true,
+      "tags": [
+        "jobs",
+        "writing"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "ci-gates",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/ci-gates",
+      "installable": true,
+      "tags": [
+        "ci",
+        "testing"
       ]
     }
   ],
@@ -1489,7 +1513,7 @@
   "instructionVariants": [
     {
       "name": "full",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "description": "Today's full process instructions (core.md) for AGENTS.md, plus the Claude Code overlay for CLAUDE.md; delivered per project by skf sync.",
       "core": "inventory/agents/core.md",
       "claude": "inventory/agents/claude-code/CLAUDE.md",
@@ -1500,7 +1524,7 @@
     },
     {
       "name": "cloud",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "description": "Compact workflow rules (tiers, gates, independent review, git, security, docs-with-code) for repos worked by cloud sessions and Claude Project threads; no local-only facilities. Needs the claude-code shim.",
       "core": "inventory/agents/variants/cloud/core.md",
       "claude": "inventory/agents/variants/cloud/CLAUDE.md",
@@ -1555,11 +1579,35 @@
       "skip": "no repo names a kit",
       "in": [
         "cloud"
+      ],
+      "adoption": [
+        {
+          "name": "kit-named",
+          "applies": [
+            {
+              "files": [
+                "**/go.mod",
+                "**/package.json"
+              ],
+              "contains": "more-than-code/product-kit"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "product-kit"
+            }
+          ],
+          "fix": "Add the Shared kit section to AGENTS.md (product-family-stack section 8)."
+        }
       ]
     },
     {
       "name": "gates",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "Run the format, lint, build and test gates for the tier, report skips, and never call a change done without them.",
       "fits": "has tests, a linter or a build an agent can run",
       "skip": "there is nothing to run, or another provider's verification rules apply",
@@ -1568,6 +1616,30 @@
       ],
       "in": [
         "cloud"
+      ],
+      "adoption": [
+        {
+          "name": "path-map",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "path map|path-gates"
+            }
+          ],
+          "fix": "Add a path map and name it in AGENTS.md (the ci-gates skill)."
+        }
       ]
     },
     {

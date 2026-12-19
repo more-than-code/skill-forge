@@ -590,11 +590,23 @@
         "integrity": "sha256-gYTIiGLMYPrsExfy0qvriUN7C4y/ct/NaDGOmpULDCg="
       }
     ],
+    "job-application-pipeline": [
+      {
+        "version": "0.1.0",
+        "commit": "37caff31fd4be751e705d47783ff5627ed1b3e86",
+        "integrity": "sha256-FrQHxD57Pi7HV9qbpwJJM9+mACBwk6nT6h9/rtB8+fY="
+      }
+    ],
     "job-discovery": [
       {
         "version": "0.1.0",
         "commit": "eee03c569decadcf1a3d14189eed211ff8954a98",
         "integrity": "sha256-g6RBEIPBeKh98KCkTpvLNBrotrljfbngwKzzs0wmJr0="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "37caff31fd4be751e705d47783ff5627ed1b3e86",
+        "integrity": "sha256-ogrxfKZgAMMrJ86F2LTvw+GvjJ6jf/UtSJO9UAdqH/I="
       }
     ],
     "landing-page": [

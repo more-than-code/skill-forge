@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classify, globToRegExp, jsonWithin, testsToRun } from '../.github/scripts/path-gates.mjs';
+import { changedFiles, classify, globToRegExp, jsonWithin, testsToRun } from '../.github/scripts/path-gates.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAP = JSON.parse(fs.readFileSync(path.join(REPO, '.github/path-gates.json'), 'utf8'));
@@ -79,4 +80,20 @@ test('every glob in the map matches a tracked file, and validation and skill-rea
       assert.ok(!group.skip.some((glob) => globToRegExp(glob).test(kept)), `${group.name} never skips ${kept}`);
     }
   }
+});
+
+test('a moved file is listed under its old and new path, so leaving a group still runs every test', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skf-path-gates-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  fs.mkdirSync(path.join(dir, 'bin'));
+  fs.writeFileSync(path.join(dir, 'bin/x.mjs'), 'export const x = 1;\n'.repeat(20));
+  git('add', '.');
+  git('commit', '-q', '-m', 'base');
+  fs.mkdirSync(path.join(dir, 'inventory/skills/a'), { recursive: true });
+  git('mv', 'bin/x.mjs', 'inventory/skills/a/x.mjs');
+  git('commit', '-q', '-m', 'move');
+  const files = changedFiles('HEAD~1', dir);
+  assert.deepEqual(files.sort(), ['bin/x.mjs', 'inventory/skills/a/x.mjs']);
+  assert.deepEqual(run(files).skip, []);
 });

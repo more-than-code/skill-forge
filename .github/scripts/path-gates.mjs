@@ -76,8 +76,14 @@ export function testsToRun(tests, skip) {
   return tests.filter((file) => !matchesAny(skip, file));
 }
 
-function git(args) {
-  return execFileSync('git', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 28 });
+function git(args, cwd = REPO) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+}
+
+// Changed paths between base and HEAD. --no-renames lists a moved file under both its old and new
+// path, so moving a file out of a group still counts the path it left.
+export function changedFiles(base, cwd = REPO) {
+  return git(['diff', '--name-only', '--no-renames', '--no-ext-diff', `${base}...HEAD`], cwd).split('\n').filter(Boolean);
 }
 
 function main() {
@@ -87,7 +93,7 @@ function main() {
   try {
     if (!base) throw new Error('no base ref given');
     const map = JSON.parse(fs.readFileSync(path.join(REPO, MAP), 'utf8'));
-    const files = git(['diff', '--name-only', `${base}...HEAD`]).split('\n').filter(Boolean);
+    const files = changedFiles(base);
     const readJson = (file, side) => {
       try {
         return JSON.parse(side === 'base' ? git(['show', `${base}:${file}`]) : fs.readFileSync(path.join(REPO, file), 'utf8'));

@@ -53,7 +53,9 @@ default). It lists groups; each group says which files it covers and which check
 
 ## The decision
 
-1. List the changed files: `git diff --name-only <base>...HEAD`. On a pull request the base is
+1. List the changed files: `git diff --name-only --no-renames <base>...HEAD`. Without
+   `--no-renames`, git lists a moved file only under its new path, so moving a file out of
+   one area into a group would hide the path it left. On a pull request the base is
    its target branch. On a release gate that runs on the integration branch (`dev`), the base is
    the release branch (`main`), so a code change merged to `dev` and not yet released still runs
    everything on every later push. Check out with full history (`fetch-depth: 0`).

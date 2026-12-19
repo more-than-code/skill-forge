@@ -461,7 +461,8 @@ test('usage --push goes through HTTPS_PROXY with the CA from NODE_EXTRA_CA_CERTS
   const authority = new URL(api.url).host;
 
   // DNS for the ingest host fails here unless the proxy does it, as in a limited-network environment.
-  await push(homeDir, api.url, transcript, { HTTPS_PROXY: proxy.url.replace('http://', 'http://user:p%40ss@'), NO_PROXY: 'localhost', NODE_EXTRA_CA_CERTS: cert.certFile });
+  const first = await push(homeDir, api.url, transcript, { HTTPS_PROXY: proxy.url.replace('http://', 'http://user:p%40ss@'), NO_PROXY: 'localhost', NODE_EXTRA_CA_CERTS: cert.certFile, NODE_DEBUG: 'net,tls,http,stream' });
+  diag.push(`push stderr: ${first.stderr.split('\n').filter((line) => !/^STREAM/.test(line) || /destroy|error|close/i.test(line)).slice(-80).join(' || ')}`);
   assert.equal(proxy.connects.length, 1);
   assert.equal(proxy.connects[0].authority, authority);
   assert.equal(proxy.connects[0].auth, `Basic ${Buffer.from('user:p@ss').toString('base64')}`);

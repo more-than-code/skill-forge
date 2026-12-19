@@ -4614,7 +4614,7 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
     ? { 'proxy-authorization': `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}` }
     : {};
   return new Promise((resolve, reject) => {
-    const connect = http.request({ host: proxy.hostname.replace(/^\[|\]$/g, ''), port: proxy.port || 80, method: 'CONNECT', path: authority, headers: { host: authority, ...proxyAuth }, signal, agent: false });
+    const connect = http.request({ host: proxy.hostname.replace(/^\[|\]$/g, ''), port: proxy.port || 80, method: 'CONNECT', path: authority, headers: { host: authority, ...proxyAuth }, signal });
     connect.on('error', reject);
     connect.on('connect', (answer, socket) => {
       if (answer.statusCode !== 200) {

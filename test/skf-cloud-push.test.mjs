@@ -31,6 +31,7 @@ async function tempDir(prefix) {
 }
 const servers = [];
 const tunnels = [];
+const diag = [];
 after(async () => {
   for (const socket of tunnels) socket.destroy();
   for (const server of servers) {
@@ -412,6 +413,8 @@ async function fakeHttpsApi(cert) {
       res.end(JSON.stringify({ accepted: 1, duplicates: 0, rejected: [], status: 'applied' }));
     });
   });
+  server.on('tlsClientError', (error) => diag.push(`api tlsClientError ${error.code} ${error.message}`));
+  server.on('clientError', (error) => diag.push(`api clientError ${error.code} ${error.message}`));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   servers.push(server);
   return { url: `https://127.0.0.1:${server.address().port}`, requests };
@@ -440,8 +443,10 @@ async function fakeProxy(allow = () => true) {
       client.pipe(upstream);
     });
     tunnels.push(client, upstream);
-    upstream.on('error', () => client.destroy());
-    client.on('error', () => upstream.destroy());
+    upstream.on('error', (error) => { diag.push(`proxy upstream error ${error.code}`); client.destroy(); });
+    client.on('error', (error) => { diag.push(`proxy client error ${error.code}`); upstream.destroy(); });
+    client.on('close', () => diag.push(`proxy client close read=${client.bytesRead} written=${client.bytesWritten}`));
+    upstream.on('close', () => diag.push(`proxy upstream close read=${upstream.bytesRead} written=${upstream.bytesWritten}`));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   servers.push(server);
@@ -460,7 +465,7 @@ test('usage --push goes through HTTPS_PROXY with the CA from NODE_EXTRA_CA_CERTS
   assert.equal(proxy.connects.length, 1);
   assert.equal(proxy.connects[0].authority, authority);
   assert.equal(proxy.connects[0].auth, `Basic ${Buffer.from('user:p@ss').toString('base64')}`);
-  assert.equal(api.requests.length, 1);
+  assert.equal(api.requests.length, 1, `DIAG ${JSON.stringify({ diag, log: await readLog(homeDir) })}`);
   assert.equal(api.requests[0].url, '/ingest/v1/usage');
   assert.equal(api.requests[0].auth, `Bearer ${TOKEN}`);
   assert.equal(api.requests[0].body.turns.length, 7);
@@ -481,7 +486,7 @@ test('usage --push reaches a host only the proxy can resolve (DD 40su)', { skip:
   // No DNS answers for `.invalid`: a request that looks the host up itself fails ENOTFOUND, as in a cloud sandbox.
   const url = api.url.replace('127.0.0.1', 'ingest.skf.invalid');
   await push(homeDir, url, transcript, { HTTPS_PROXY: proxy.url, NODE_EXTRA_CA_CERTS: cert.certFile });
-  assert.deepEqual(await readLog(homeDir), [], 'nothing logged: the push went through');
+  assert.deepEqual(await readLog(homeDir), [], `nothing logged: the push went through DIAG ${JSON.stringify(diag)}`);
   assert.equal(proxy.connects.length, 1);
   assert.equal(proxy.connects[0].authority, new URL(url).host);
   assert.equal(api.requests.length, 1);

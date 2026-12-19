@@ -1379,7 +1379,7 @@
     {
       "type": "skill",
       "name": "job-discovery",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/job-discovery",
       "installable": true,
@@ -1418,7 +1418,7 @@
     {
       "type": "skill",
       "name": "job-application-pipeline",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/job-application-pipeline",
       "installable": true,
@@ -1446,6 +1446,18 @@
         "license": "AGPL-3.0",
         "modified": false
       }
+    },
+    {
+      "type": "skill",
+      "name": "cv-writing",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/cv-writing",
+      "installable": true,
+      "tags": [
+        "jobs",
+        "writing"
+      ]
     }
   ],
   "managedAgents": [

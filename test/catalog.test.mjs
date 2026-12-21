@@ -20,7 +20,7 @@ const PIN2 = '2'.repeat(40);
 const DEMO = '---\nname: demo-skill\ndescription: Demo.\n---\n\n# Demo\n';
 const POSTIZ = '---\nname: postiz\ndescription: Post to social media.\n---\nPostiz.\n';
 const v1 = { 'SKILL.md': POSTIZ, LICENSE: 'AGPL' };
-const v2 = { 'SKILL.md': `${POSTIZ}v2\n`, LICENSE: 'AGPL', 'references/api.md': 'API\n' };
+const v2 = { 'SKILL.md': `${POSTIZ}v2\n`, LICENSE: 'AGPL', 'references/api.md': 'API\n', 'notes #1?.md': 'escaped\n' };
 const hash = (text) => `sha256-${crypto.createHash('sha256').update(text).digest('base64')}`;
 const row = (version, status, commit, files, extra = {}) => ({
   name: 'postiz', version, official: false, status, source: 'github:gitroomhq/postiz-agent', path: 'skills/postiz', commit,
@@ -51,7 +51,7 @@ async function catalogServer(rows) {
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ v: 1, skills: state.rows }));
     }
     const match = /^\/raw\/gitroomhq\/postiz-agent\/([0-9a-f]{40})\/skills\/postiz\/(.+)$/.exec(req.url);
-    const body = match && state.raw[match[1]]?.[match[2]];
+    const body = match && state.raw[match[1]]?.[decodeURIComponent(match[2])];
     if (body === undefined) return res.writeHead(404).end();
     state.rawCalls += 1;
     return res.writeHead(200).end(body);
@@ -100,6 +100,7 @@ test('project add and sync vendor a catalog skill from its author\'s repo and lo
   await fx.inProject(['sync']);
   assert.equal(await fx.read('.agents/skills/postiz/SKILL.md'), v2['SKILL.md']);
   assert.equal(await fx.read('.claude/skills/postiz/references/api.md'), 'API\n');
+  assert.equal(await fx.read('.agents/skills/postiz/notes #1?.md'), 'escaped\n', 'a file name with # and ? is fetched escaped');
   const lock = await fx.readLock();
   assert.equal(lock.skills.postiz.source, 'catalog');
   assert.equal(lock.skills.postiz.version, '0.2.0');
@@ -147,6 +148,9 @@ test('the registry wins a name both have; retired, tampered and unreadable catal
 
   await fx.setDependencies({ postiz: '^0.1.0' });
   await assert.rejects(fx.inProject(['sync']), /postiz" is retired in the SKF Cloud catalog; it was replaced by social-posts/);
+  // Retiring stops every version: an older superseded version inside the range does not install either.
+  fx.cloud.state.rows = [row('0.1.0', 'superseded', PIN1, v1), row('0.1.1', 'retired', PIN2, v2, { replaced_by: 'social-posts' })];
+  await assert.rejects(fx.inProject(['sync']), /postiz" is retired in the SKF Cloud catalog/);
 
   await fx.setDependencies({ postiz: '^0.2.0' });
   fx.cloud.state.rows = [{ ...row('0.2.0', 'live', PIN2, v2), files: { ...row('0.2.0', 'live', PIN2, v2).files, 'SKILL.md': hash('other') } }];

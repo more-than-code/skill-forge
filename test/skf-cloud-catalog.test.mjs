@@ -58,6 +58,9 @@ const row = (version, status, commit, files, extra = {}) => ({
 async function mirror(catalog) {
   const root = await tempDir('skf-cat-reg-');
   await writeFiles(root, { 'inventory/skills/alpha/SKILL.md': SKILL('alpha') });
+  // A refresh keeps main's script, as the registry serves it.
+  await fs.mkdir(path.join(root, 'bin'));
+  await fs.copyFile(CLOUD, path.join(root, 'bin/skf-cloud.mjs'));
   await fs.writeFile(path.join(root, 'registry.json'), `${JSON.stringify({
     name: 'skill-forge-test', version: '0.0.0', schemaVersion: 1,
     skills: [{ type: 'skill', name: 'alpha', version: '0.1.0', scope: 'custom', path: 'inventory/skills/alpha', installable: true, tags: [] }],
@@ -154,4 +157,99 @@ test('an unreadable catalog keeps the copy already installed', async () => {
   const out = await install(homeDir, base, { SKF_SKILLS: 'postiz', SKF_CATALOG_URL: `http://127.0.0.1:${server.address().port}` });
   assert.match(out, /FAILED reading the SKF Cloud catalog: HTTP 503/);
   assert.equal(await fs.readFile(path.join(homeDir, '.claude/skills/postiz/SKILL.md'), 'utf8'), v2['SKILL.md'], 'the old copy stays');
+});
+
+/** A server answering every request with status (the catalog unreachable), or with SKF Cloud's Project list and install receipts. */
+async function server(handler) {
+  const srv = http.createServer(handler);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  servers.push(srv);
+  return `http://127.0.0.1:${srv.address().port}`;
+}
+const doctor = async (homeDir, base, extra = {}) => JSON.parse((await run('node', [CLOUD, 'doctor', '--json', '--offline', '--repos-dir', path.join(homeDir, 'none')],
+  { env: envFor(homeDir, base, extra) })).stdout);
+
+test('an unreadable catalog keeps environment, Project and repo catalog skills on install and on refresh', async () => {
+  const named = (name) => ({ ...row('0.2.0', 'live', PIN2, v2), name });
+  const base = await mirror([named('postiz'), named('social'), named('posts')]);
+  const homeDir = await tempDir('skf-cat-home-');
+  const reposDir = await tempDir('skf-cat-repos-');
+  await writeFiles(reposDir, {
+    'site/.git/HEAD': 'ref: refs/heads/main\n',
+    'site/skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: { posts: '^0.2.0' } } })
+  });
+  const cloud = await server((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(req.url === '/ingest/v1/project-skills'
+        ? JSON.stringify({ v: 1, project: { id: 'p1', name: 'Demo' }, skills: [{ name: 'social' }] })
+        : '{"status":"applied"}');
+    });
+  });
+  const down = await server((req, res) => res.writeHead(503).end());
+  const extra = { SKF_SKILLS: 'postiz', SKF_REPOS_DIR: reposDir, SKF_CLOUD_URL: cloud, SKF_CLOUD_TOKEN: `skfi_${'a'.repeat(43)}` };
+  await install(homeDir, base, extra);
+  const names = ['postiz', 'social', 'posts'];
+  const copies = async () => Promise.all(names.map((name) => fs.readFile(path.join(homeDir, `.claude/skills/${name}/SKILL.md`), 'utf8').catch(() => null)));
+  assert.deepEqual(await copies(), names.map(() => v2['SKILL.md']));
+
+  // A setup re-run with the catalog down: every copy stays, with its version and source recorded.
+  const out = await install(homeDir, base, { ...extra, SKF_CATALOG_URL: down });
+  assert.match(out, /FAILED skill posts from the SKF Cloud catalog: HTTP 503/);
+  assert.doesNotMatch(out, /removed/);
+  assert.deepEqual(await copies(), names.map(() => v2['SKILL.md']));
+  let state = await readState(homeDir);
+  assert.equal(state.catalogError, 'HTTP 503');
+  assert.deepEqual(names.map((name) => state.versions[`skill:${name}`]), ['0.2.0', '0.2.0', '0.2.0']);
+  assert.deepEqual(Object.keys(state.catalog).sort(), ['postiz', 'posts', 'social']);
+  assert.ok((await doctor(homeDir, base)).findings.some((entry) => entry.id === 'D-catalog-unreachable'));
+
+  // A thread-start refresh at a newer main with the catalog down keeps them too.
+  const git = await tempDir('skf-cat-git-');
+  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  await run('git', ['init', '-q', '-b', 'main', git]);
+  await run('git', ['-C', git, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'main'], { env: gitEnv });
+  const head = (await run('git', ['-C', git, 'rev-parse', 'HEAD'])).stdout.trim();
+  await fs.symlink(await fs.readlink(path.join(base, REF)), path.join(base, head));
+  const hook = JSON.parse((await run('node', [CLOUD, 'install', '--refresh', '--hook'],
+    { env: envFor(homeDir, base, { ...extra, SKF_CATALOG_URL: down, SKF_REGISTRY_GIT: git }) })).stdout);
+  assert.ok(hook.hookSpecificOutput);
+  state = await readState(homeDir);
+  assert.equal(state.ref, REF, 'a retryable failure keeps the recorded commit, so the next start retries');
+  assert.match(state.refresh.result, /^(failed|partial|updated)/);
+  assert.match(await fs.readFile(path.join(homeDir, 'skf-setup.log'), 'utf8'), /install --refresh[\s\S]*FAILED skill social from the SKF Cloud catalog: HTTP 503/);
+  assert.deepEqual(await copies(), names.map(() => v2['SKILL.md']));
+  assert.equal(state.catalogError, 'HTTP 503');
+
+  // Back up: the next install clears the error.
+  await install(homeDir, base, extra);
+  assert.equal((await readState(homeDir)).catalogError, undefined);
+});
+
+test('retiring stops every version: a range that fits an older superseded version installs nothing, and doctor says so', async () => {
+  const base = await mirror([row('0.1.0', 'superseded', PIN1, v1), row('0.1.1', 'retired', PIN2, v2, { replaced_by: 'social-posts' })]);
+  const homeDir = await tempDir('skf-cat-home-');
+  const reposDir = await tempDir('skf-cat-repos-');
+  await writeFiles(reposDir, {
+    'site/.git/HEAD': 'ref: refs/heads/main\n',
+    'site/skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: { postiz: '^0.1.0' } } })
+  });
+  await install(homeDir, base, { SKF_REPOS_DIR: reposDir });
+  assert.equal(await exists(path.join(homeDir, '.claude/skills/postiz')), false);
+  const state = await readState(homeDir);
+  assert.deepEqual(state.skipped.postiz, { reason: 'catalog-retired', repos: ['site'], detail: 'retired in the SKF Cloud catalog; replaced by social-posts', version: null, from: 'repos', replacedBy: 'social-posts' });
+  const findings = (await doctor(homeDir, base, { SKF_REPOS_DIR: reposDir })).findings;
+  const retired = findings.find((entry) => entry.id === 'D-catalog-skill-retired');
+  assert.match(retired.evidence, /skill postiz is retired in the SKF Cloud catalog and still declared by site/);
+  assert.match(retired.fix, /swap postiz for social-posts in skill-forge\.json/);
+  assert.equal(findings.some((entry) => entry.id === 'D-skill-range'), false);
+
+  // Declared by the environment, it is a skip too, not a failure.
+  const envHome = await tempDir('skf-cat-home-');
+  await install(envHome, base, { SKF_SKILLS: 'postiz' });
+  const envState = await readState(envHome);
+  assert.deepEqual(envState.failed, []);
+  assert.equal(envState.skipped.postiz.from, 'env');
+  assert.match((await doctor(envHome, base)).findings.find((entry) => entry.id === 'D-catalog-skill-retired').fix, /SKF_SKILLS/);
 });

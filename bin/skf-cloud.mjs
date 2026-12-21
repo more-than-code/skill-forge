@@ -15,8 +15,8 @@
 //            opt-in rule that is on goes to ~/.claude/rules/skill-forge-<name>.md (docs/RULES.md). With
 //            SKF_CLOUD_URL and SKF_CLOUD_TOKEN set, it also installs the Project skills SKF Cloud lists for
 //            the environment's project and applies its rule settings, which win over the repos'
-//            (docs/PROJECT-SKILLS.md; SKF_PROJECT_SKILLS=0 turns that off). A name the registry lacks, or whose
-//            version misses a repo's range, installs from the SKF Cloud catalog: the author's GitHub repo at
+//            (docs/PROJECT-SKILLS.md; SKF_PROJECT_SKILLS=0 turns that off). A name the registry lacks installs
+//            from the SKF Cloud catalog: the author's GitHub repo at
 //            the row's pinned commit, each file hash-checked (docs/CLOUD-THREADS.md; SKF_CATALOG=0 turns it off,
 //            SKF_CATALOG_URL and SKF_CATALOG_RAW move it). SKF_MCP_HIDE=<Name>,... hides
 //            those account connectors from the environment's threads (docs/CONNECTORS.md). Logs to ~/skf-setup.log. A name or file that
@@ -195,7 +195,7 @@ function readState(root = claudeDir()) {
   // Version 1 state has no sources: everything it installed came from SKF_SKILLS. A name the project removed
   // (spec #178) stays in `skills` but was not installed.
   const skillSources = {};
-  for (const name of skills) if (object(raw.skipped)[name]?.reason !== 'project-excluded') skillSources[name] = 'env';
+  for (const name of skills) if (!['project-excluded', 'catalog-retired'].includes(object(raw.skipped)[name]?.reason)) skillSources[name] = 'env';
   for (const [name, source] of Object.entries(object(raw.skillSources))) {
     if (!isSafeName(name)) continue;
     if (source === 'env' || source === 'project') skillSources[name] = source;
@@ -210,7 +210,10 @@ function readState(root = claudeDir()) {
         detail: typeof entry.detail === 'string' ? entry.detail : '',
         version: typeof entry.version === 'string' ? entry.version : null,
         // The registry's versions for a range skip (spec #145): "0.1.0 to 0.7.0", or one version.
-        ...(typeof entry.available === 'string' ? { available: entry.available } : {})
+        ...(typeof entry.available === 'string' ? { available: entry.available } : {}),
+        // A skill retired in the SKF Cloud catalog (spec #190): who declared it and what replaces it.
+        ...(['env', 'project', 'repos'].includes(entry.from) ? { from: entry.from } : {}),
+        ...(typeof entry.replacedBy === 'string' ? { replacedBy: entry.replacedBy } : {})
       };
     }
   }
@@ -238,6 +241,9 @@ function readState(root = claudeDir()) {
     // from before the field).
     catalog: Object.fromEntries(Object.entries(object(raw.catalog)).filter(([name, entry]) => isSafeName(name)
       && typeof entry?.version === 'string' && typeof entry.source === 'string' && typeof entry.commit === 'string')),
+    // Why the last install or refresh could not read the SKF Cloud catalog (spec #190; absent when it could, or did not
+    // need to). Doctor: D-catalog-unreachable.
+    catalogError: typeof raw.catalogError === 'string' ? raw.catalogError.slice(0, 300) : null,
     // The SKF_MCP_HIDE names whose deny entries install wrote (empty in a state from before the field).
     mcpHide: strings(raw.mcpHide).filter((name) => MCP_SERVER_NAME.test(name)),
     // The Project skills last read from SKF Cloud (null: never read, or the read is off).
@@ -763,7 +769,8 @@ async function fetchBytes(base, ref, rel, deadline) {
   if (!base.startsWith('https://')) throw new Error('SKF_BASE must be https:// or an absolute mirror path');
   const signals = [AbortSignal.timeout(FETCH_TIMEOUT_MS)];
   if (deadline) signals.push(deadline);
-  const response = await fetch(`${base}/${ref}/${rel}`, { redirect: 'error', signal: signals.length > 1 && AbortSignal.any ? AbortSignal.any(signals) : signals[0] });
+  // Each part escaped: a catalog skill's file name may hold #, ? or % (registry paths are plain and stay as they are).
+  const response = await fetch(`${base}/${ref}/${rel.split('/').map(encodeURIComponent).join('/')}`, { redirect: 'error', signal: signals.length > 1 && AbortSignal.any ? AbortSignal.any(signals) : signals[0] });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   if (Number(response.headers.get('content-length')) > FETCH_MAX_BYTES) throw new Error('file too large');
   const bytes = Buffer.from(await response.arrayBuffer());
@@ -798,7 +805,7 @@ function catalogRawBase(base, owner, repo, env = process.env) {
 /**
  * The catalog's installable rows, checked: a safe name, x.y.z version, live, superseded or retired, a github: source,
  * a full commit, a safe path and files with safe paths and sha256 hashes. [] when a mirror has none; null when the
- * catalog is off or could not be read (logged), so a name it would have had keeps its old copy.
+ * catalog is off; { error } when it could not be read (logged), so a name it would have had keeps its old copy.
  */
 async function readCatalog(base, log, deadline = null) {
   const source = catalogSource(base);
@@ -813,19 +820,20 @@ async function readCatalog(base, log, deadline = null) {
       text = response.text;
     }
   } catch (error) {
-    log(`FAILED reading the SKF Cloud catalog: ${error.name === 'TimeoutError' || error.name === 'AbortError' ? 'timed out' : error.message}`);
-    return null;
+    const reason = error.name === 'TimeoutError' || error.name === 'AbortError' ? 'timed out' : error.message;
+    log(`FAILED reading the SKF Cloud catalog: ${reason}`);
+    return { error: reason };
   }
   let body;
   try {
     body = JSON.parse(text);
   } catch {
     log('FAILED reading the SKF Cloud catalog: the answer is not JSON');
-    return null;
+    return { error: 'the answer is not JSON' };
   }
   if (body?.v !== 1 || !Array.isArray(body.skills)) {
     log('FAILED reading the SKF Cloud catalog: the answer is not a catalog');
-    return null;
+    return { error: 'the answer is not a catalog' };
   }
   const isHash = (value) => typeof value === 'string' && /^sha256-[A-Za-z0-9+/]{43}=$/.test(value);
   const rows = body.skills.filter((row) => row && !row.official && isSafeName(row.name ?? '') && SEMVER.test(row.version ?? '')
@@ -981,31 +989,56 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // registry wins a name both have.
   const catalog = {};
   let catalogRows;
+  let catalogError = null;
   const readCatalogOnce = async () => {
-    if (catalogRows === undefined) catalogRows = await readCatalog(decl.base, log, deadline);
+    if (catalogRows === undefined) {
+      const read = await readCatalog(decl.base, log, deadline);
+      catalogRows = Array.isArray(read) ? read : read === null ? [] : null;
+      if (read?.error) catalogError = read.error;
+    }
     return catalogRows;
   };
   const inRegistry = (name) => (registry.skills || []).some((entry) => entry.name === name);
   /**
    * The catalog's row for name: the live one, or with ranges the highest live or superseded one inside every range.
-   * { row } to install, { problem } to report, or null when the catalog does not have the name (or is off).
+   * { row } to install, { retired, problem } when the skill is retired (its newest version is: retiring stops every
+   * version), { problem } to report, { unreadable } when the catalog could not be read, or null when the catalog does
+   * not have the name (or is off).
    */
   const fromCatalog = async (name, ranges = []) => {
     if (!isSafeName(name) || inRegistry(name)) return null;
     const rows = await readCatalogOnce();
-    if (rows === null) return null;
+    if (rows === null) return { unreadable: catalogError };
     const mine = rows.filter((row) => row.name === name);
     if (mine.length === 0) return null;
+    const newest = [...mine].sort((a, b) => compareSemver(b.version, a.version))[0];
+    if (newest.status === 'retired') {
+      return { retired: newest.replaced_by ?? null, problem: `retired in the SKF Cloud catalog${newest.replaced_by ? `; replaced by ${newest.replaced_by}` : ''}`, available: null };
+    }
     const usable = mine.filter((row) => row.status === 'live' || (ranges.length > 0 && row.status === 'superseded'));
     const fit = usable.filter((row) => ranges.every((range) => satisfiesRange(row.version, range)))
       .sort((a, b) => compareSemver(b.version, a.version))[0];
     if (fit) return { row: fit };
-    const retired = mine.find((row) => row.status === 'retired');
-    if (retired && !mine.some((row) => row.status === 'live')) {
-      return { problem: `retired in the SKF Cloud catalog${retired.replaced_by ? `; replaced by ${retired.replaced_by}` : ''}`, available: null };
-    }
     const versions = usable.map((row) => row.version).sort(compareSemver);
     return { problem: `the SKF Cloud catalog has ${versions.join(', ') || 'no installable version'}`, available: versions.length > 1 ? `${versions[0]} to ${versions.at(-1)}` : versions[0] ?? null };
+  };
+  /**
+   * The catalog could not be read: an installed copy of name stays as it is, with its recorded version, and the failure
+   * (its reason, such as "HTTP 503" or "timed out") makes the next thread start retry it.
+   */
+  const keepCatalogCopy = (name, listed) => {
+    const kept = ownedUnder(path.join(root, 'skills', name));
+    const version = previous?.versions?.[`skill:${name}`];
+    if (kept.length > 0 && version) {
+      versions[`skill:${name}`] = version;
+      if (previous.catalog?.[name]) catalog[name] = previous.catalog[name];
+    }
+    fail(`skill ${name} from the SKF Cloud catalog`, listed.unreadable || 'unreadable', kept);
+  };
+  /** A retired catalog skill: recorded as a skip (doctor: D-catalog-skill-retired) with who declares it. */
+  const skipRetired = (name, listed, repos, from) => {
+    skipped[name] = { reason: 'catalog-retired', repos, detail: listed.problem, version: null, from, ...(listed.retired ? { replacedBy: listed.retired } : {}) };
+    log(`skipped skill ${name} (${listed.problem})`);
   };
   const planCatalog = async (row) => {
     const [, owner, repo] = GITHUB_SOURCE.exec(row.source);
@@ -1063,7 +1096,11 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     } else if (found.problem) {
       const listed = await fromCatalog(name);
       if (listed?.row) await planCatalog(listed.row);
-      else fail(`skill ${shownName(name)}`, listed?.problem ?? found.problem, kept);
+      else if (listed && 'unreadable' in listed) keepCatalogCopy(name, listed);
+      else if (listed?.retired !== undefined) {
+        delete skillSources[name];
+        skipRetired(name, listed, [], 'env');
+      } else fail(`skill ${shownName(name)}`, listed?.problem ?? found.problem, kept);
     } else {
       await planSkill(found);
     }
@@ -1083,6 +1120,15 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     if (listed?.row) {
       skillSources[name] = 'project';
       await planCatalog(listed.row);
+      continue;
+    }
+    if (listed && 'unreadable' in listed) {
+      skillSources[name] = 'project';
+      keepCatalogCopy(name, listed);
+      continue;
+    }
+    if (listed?.retired !== undefined) {
+      skipRetired(name, listed, [], 'project');
       continue;
     }
     if (found.problem) {
@@ -1117,6 +1163,15 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
       if (listed?.row) {
         skillSources[name] = repos;
         await planCatalog(listed.row);
+        continue;
+      }
+      if (listed && 'unreadable' in listed) {
+        skillSources[name] = repos;
+        keepCatalogCopy(name, listed);
+        continue;
+      }
+      if (listed?.retired !== undefined) {
+        skipRetired(name, listed, repos, 'repos');
         continue;
       }
       reason = listed ? 'range' : 'not-in-registry';
@@ -1219,7 +1274,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
   const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => isSafeName(name)
     && (registry.skills || []).some((entry) => entry.name === name && Array.isArray(entry.tags) && entry.tags.includes('retired'))).sort();
-  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
+  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, catalogError, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
 }
 
 /**
@@ -1393,6 +1448,7 @@ async function runInstall() {
       skipped: plan.skipped,
       ...olderFields(plan.versions, plan.older),
       ...catalogFields(plan.versions, plan.catalog),
+      catalogError: plan.catalogError ?? undefined,
       retired: plan.retired,
       ...(plan.optIn ? { optIn: plan.optIn } : {}),
       ...ruleStateFields(plan),
@@ -2309,6 +2365,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     // A kept skill keeps its mark while it keeps its version.
     ...olderFields(plan.versions, previous.older, plan.older),
     ...catalogFields(plan.versions, previous.catalog, plan.catalog),
+    catalogError: plan.catalogError ?? undefined,
     versions: plan.versions, failed, files: applied.files, refresh
   }, null, 2)}\n`);
   try {
@@ -3868,8 +3925,8 @@ function checkRepos(findings, repos, state, localHooks = []) {
     const skip = recorded && stillSkipped(recorded, wants.get(name) || []) ? recorded : undefined;
     // Recorded as installed but absent: the install failed, and D-setup-failed already says so.
     if (state.fromRepos && !skip && Object.hasOwn(state.skillSources, name)) continue;
-    // Removed for this project in SKF Cloud: checkProjectSkills reports it.
-    if (skip?.reason === 'project-excluded') continue;
+    // Removed for this project in SKF Cloud: checkProjectSkills reports it. Retired in the catalog: checkCatalog does.
+    if (skip?.reason === 'project-excluded' || skip?.reason === 'catalog-retired') continue;
     if (skip?.reason === 'workstation-only') {
       const key = owners.join(', ');
       if (!workstationOnly.has(key)) workstationOnly.set(key, []);
@@ -4031,6 +4088,32 @@ function checkThreadPrompts(findings, repos, contextGiven) {
     findings.push(finding('D-repo-thread-limits', 'note', 'thread', `${loading.map((repo) => repo.name).join(', ')} load${loading.length === 1 ? 's' : ''} instructions in every thread; doctor matches only some lines a thread cannot follow`, THREAD_LIMITS_PROMPT));
   }
   findings.push(finding('D-connectors-unchecked', 'note', 'owner-account', 'doctor cannot see this session\'s connectors (MCP servers) or account and plugin skills', CONNECTORS_PROMPT));
+}
+
+/**
+ * The SKF Cloud catalog (spec #190): D-catalog-unreachable when the last install or refresh could not read it (installed
+ * catalog skills were kept as they were), and D-catalog-skill-retired for each declared skill the catalog retired.
+ */
+function checkCatalog(findings, state) {
+  if (!state) return;
+  if (state.catalogError) {
+    findings.push(finding('D-catalog-unreachable', 'issue', 'thread',
+      `the SKF Cloud catalog could not be read at the last install or refresh (${state.catalogError}); third-party skills from it kept their installed copies and none was added`,
+      'Nothing to change if SKF Cloud was down: the next thread start retries. If it keeps failing, check that the environment\'s network allows ingest.skillforgecloud.com, raw.githubusercontent.com and api.github.com (or the SKF_CATALOG_URL host).'));
+  }
+  for (const [name, skip] of Object.entries(state.skipped)) {
+    if (skip.reason !== 'catalog-retired') continue;
+    const owners = skip.repos.length > 0 ? skip.repos : [skip.from === 'project' ? 'the Project\'s skill list in SKF Cloud' : 'the environment (SKF_SKILLS)'];
+    const replacement = typeof skip.replacedBy === 'string' && isSafeName(skip.replacedBy) ? skip.replacedBy : null;
+    const swap = replacement ? `swap ${name} for ${replacement}` : `drop ${name}`;
+    findings.push(finding('D-catalog-skill-retired', 'issue', skip.repos.length > 0 ? 'thread-pr' : 'owner-paste',
+      `skill ${name} is retired in the SKF Cloud catalog and still declared by ${owners.join(', ')}; no version of it installs`,
+      skip.repos.length > 0
+        ? `PR in ${skip.repos.join(', ')}: ${swap} in ${MANIFEST_NAME}, then install --top-up.`
+        : skip.from === 'project'
+          ? `On the Console Project page (or update_project_skills), ${swap}.`
+          : `In the setup script's SKF_SKILLS, ${swap} (the claude-project-steward skill drafts the line).`));
+  }
 }
 
 /** Declared skills the registry tags `retired` at the recorded install: one finding per name, with who declares it. */
@@ -4236,6 +4319,7 @@ async function runDoctor(args) {
   const localHooks = [];
   checkRepos(findings, repos, state, localHooks);
   checkRetired(findings, repos, state);
+  checkCatalog(findings, state);
   checkOptIn(findings, repos, state);
   checkRuleStates(findings, state);
   const adoption = state?.fromRepos ? ruleAdoption(state, repos) : {};

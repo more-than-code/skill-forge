@@ -651,13 +651,13 @@
     },
     "inventory/skills/operation-coverage": {
       "name": "operation-coverage",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-MuZ4yBCdcMDnkODnZN9UHgjWcoL8KvR+kT/Iun9JFGA=",
+      "integrity": "sha256-ujVS2GaCFK/VVoXLkaDuq1M3lM0ca9d+YhfdcglAE2c=",
       "files": {
-        "SKILL.md": "sha256-Ua+nc3xcOu+dlsEroOj86AkPcY9EuO6Ze0+MUz2DcOk="
+        "SKILL.md": "sha256-tdplFEVmfsoBZbBJZR4rthnqUrNN5ooaVhF8x2goLJg="
       }
     },
     "inventory/skills/performance-analysis": {

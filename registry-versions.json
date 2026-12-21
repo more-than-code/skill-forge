@@ -23,6 +23,13 @@
         "integrity": "sha256-yeT4tPSfq8rRI75srnPHYNerSxTgdnYwPQpZUkRQRa0="
       }
     ],
+    "ci-gates": [
+      {
+        "version": "0.1.0",
+        "commit": "ae1681b4dad4a655beba2aba38e5a29de090f785",
+        "integrity": "sha256-oO9rumRb/rJazyCYZRnMBFODnlXhsrGLHg3ZW2CnSEs="
+      }
+    ],
     "claude-project-steward": [
       {
         "version": "0.1.0",

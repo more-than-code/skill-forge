@@ -253,3 +253,45 @@ test('retiring stops every version: a range that fits an older superseded versio
   assert.equal(envState.skipped.postiz.from, 'env');
   assert.match((await doctor(envHome, base)).findings.find((entry) => entry.id === 'D-catalog-skill-retired').fix, /SKF_SKILLS/);
 });
+
+test('a thread start removes a retired catalog skill from the environment, the Project list and a repo, even with main unchanged', async () => {
+  const named = (name, status) => ({ ...row('0.2.0', status, PIN2, v2), name });
+  const names = ['postiz', 'social', 'posts'];
+  const base = await mirror(names.map((name) => named(name, 'live')));
+  const homeDir = await tempDir('skf-cat-home-');
+  const reposDir = await tempDir('skf-cat-repos-');
+  await writeFiles(reposDir, {
+    'site/.git/HEAD': 'ref: refs/heads/main\n',
+    'site/skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: { posts: '^0.2.0' } } })
+  });
+  const cloud = await server((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(req.url === '/ingest/v1/project-skills'
+        ? JSON.stringify({ v: 1, project: { id: 'p1', name: 'Demo' }, skills: [{ name: 'social' }] })
+        : '{"status":"applied"}');
+    });
+  });
+  const extra = { SKF_SKILLS: 'postiz', SKF_REPOS_DIR: reposDir, SKF_CLOUD_URL: cloud, SKF_CLOUD_TOKEN: `skfi_${'a'.repeat(43)}` };
+  await install(homeDir, base, extra);
+  const copy = (name) => path.join(homeDir, `.claude/skills/${name}/SKILL.md`);
+  for (const name of names) assert.ok(await exists(copy(name)), `${name} installed`);
+
+  // main stays where the setup installed it; the operator retires all three in the catalog.
+  await fs.writeFile(path.join(base, 'catalog/skills.json'), JSON.stringify({ v: 1, skills: names.map((name) => named(name, 'retired')) }));
+  await run('node', [CLOUD, 'install', '--refresh', '--hook'],
+    { env: envFor(homeDir, base, { ...extra, SKF_MAIN_SHA: REF }) });
+  for (const name of names) assert.equal(await exists(copy(name)), false, `${name} removed`);
+  const state = await readState(homeDir);
+  assert.deepEqual(names.map((name) => state.skipped[name]?.reason), ['catalog-retired', 'catalog-retired', 'catalog-retired']);
+  assert.deepEqual(names.map((name) => state.skillSources[name]), [undefined, undefined, undefined]);
+  assert.equal(state.catalog, undefined);
+  assert.equal(state.ref, REF);
+
+  // The catalog down at the next start: nothing comes back and nothing else goes.
+  const down = await server((req, res) => res.writeHead(503).end());
+  await run('node', [CLOUD, 'install', '--refresh', '--hook'],
+    { env: envFor(homeDir, base, { ...extra, SKF_MAIN_SHA: REF, SKF_CATALOG_URL: down }) });
+  for (const name of names) assert.equal(await exists(copy(name)), false, `${name} stays removed`);
+});

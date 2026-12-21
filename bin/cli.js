@@ -150,6 +150,9 @@ function isValidRequires(value) {
   return typeof value === 'string' && REQUIRES_PATTERN.test(value);
 }
 
+// Skills to load with this one (docs/DESIGN.md, 2026-12-21): registry names, at most LOAD_WITH_MAX.
+const LOAD_WITH_MAX = 5;
+
 function splitTags(value) {
   return value.split(',').map((tag) => tag.trim()).filter(Boolean);
 }
@@ -161,6 +164,7 @@ function toSkillSummary(skill) {
     scope: skill.scope,
     tags: skill.tags || [],
     requires: skill.requires,
+    loadWith: skill.loadWith,
     installable: skill.installable,
     path: skill.path
   };
@@ -593,6 +597,25 @@ async function validateRegistry({ strictHistory = false } = {}) {
     // A product or connector the skill needs to work (docs/DESIGN.md, 2026-12-14); general skills leave it out.
     if (skill.requires !== undefined && !isValidRequires(skill.requires)) {
       reportValidationError(errors, `${key} requires must be ${REQUIRES_RULE}, such as "Briefed connector"`);
+    }
+
+    // Skills to load with this one (docs/DESIGN.md, 2026-12-21): other registry skills, no repeats.
+    if (skill.loadWith !== undefined) {
+      const list = skill.loadWith;
+      if (!Array.isArray(list) || list.length === 0 || list.length > LOAD_WITH_MAX || !list.every((n) => typeof n === 'string')) {
+        reportValidationError(errors, `${key} loadWith must be a list of 1 to ${LOAD_WITH_MAX} skill names`);
+      } else {
+        const skills = new Map((registry.skills || []).map((s) => [s.name, s]));
+        for (const other of list) {
+          const target = skills.get(other);
+          if (other === skill.name) reportValidationError(errors, `${key} loadWith names the skill itself`);
+          else if (!target) reportValidationError(errors, `${key} loadWith names ${other}, which is not a registry skill`);
+          else if (target.installable === false || (target.tags || []).includes('retired')) {
+            reportValidationError(errors, `${key} loadWith names ${other}, which is retired or not installable`);
+          }
+        }
+        if (new Set(list).size !== list.length) reportValidationError(errors, `${key} loadWith lists a skill twice`);
+      }
     }
 
     // Third-party skills (docs/DESIGN.md, 2026-11-30): provenance and licence travel with the copy.
@@ -2792,6 +2815,7 @@ skillCommand
   .option('--set-version <semver>', 'Registry version, e.g. 0.2.0 (required when creating a new skill; named --set-version to avoid colliding with the global -V/--version flag)')
   .option('--tags <list>', 'Comma-separated tags; replaces existing tags when provided')
   .option('--requires <text>', 'Product or connector the skill needs to work, e.g. "Briefed connector"; an empty value removes it')
+  .option('--load-with <list>', 'Comma-separated registry skills to load with this one, e.g. "ux-copy,accessibility-review"; replaces the list, an empty value removes it')
   .option('--installable <bool>', '"true" or "false"; defaults to "true" for new skills, unchanged on update')
   .option('--file <assignment>', 'Additional file to write, formatted <relative-path>=<local-source-path>; repeatable. Use "SKILL.md=<path>" instead of stdin, or any other relative path for a companion file', (value, previous) => [...previous, value], [])
   .option('--remove-file <relativePath>', 'Companion file to delete from the skill directory; repeatable. Cannot remove "SKILL.md" — use "skill delete" to remove the whole skill', (value, previous) => [...previous, value], [])
@@ -2836,6 +2860,14 @@ skillCommand
       const isNew = existingIndex === -1;
       if (isNew && !options.setVersion) throw new Error('--set-version is required when creating a new skill.');
       if (isNew && options.skipSkillMd) throw new Error('--skip-skill-md cannot be used when creating a new skill; SKILL.md is required.');
+      if (options.loadWith !== undefined) {
+        const list = splitTags(options.loadWith);
+        const usable = new Set(registry.skills.filter((s) => s.installable !== false && !(s.tags || []).includes('retired')).map((s) => s.name));
+        const bad = list.filter((other) => other === name || !usable.has(other));
+        if (list.length > LOAD_WITH_MAX || new Set(list).size !== list.length || bad.length) {
+          throw new Error(`--load-with must name 1 to ${LOAD_WITH_MAX} other installable registry skills, each once${bad.length ? `; not usable: ${bad.join(', ')}` : ''}.`);
+        }
+      }
 
       const skillDir = path.join(REPO_ROOT, 'inventory/skills', name);
 
@@ -2925,6 +2957,11 @@ skillCommand
         if (options.requires !== undefined) {
           if (options.requires.trim()) entry.requires = options.requires.trim();
           else delete entry.requires;
+        }
+        if (options.loadWith !== undefined) {
+          const list = splitTags(options.loadWith);
+          if (list.length) entry.loadWith = list;
+          else delete entry.loadWith;
         }
 
         if (isNew) registry.skills.push(entry);

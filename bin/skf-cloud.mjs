@@ -1903,7 +1903,9 @@ async function runRefresh(args) {
       const project = await readProjectSkills(previous.project, log, deadline);
       projectRecord = project;
       const names = (record) => (record ? `${[...record.skills].sort().join(',')}|${[...(record.rules ?? [])].sort().join(',')}|${[...(record.excluded ?? [])].sort().join(',')}` : null);
-      if (ref === previous.ref && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
+      // Installed catalog skills are checked at every start, main moved or not, so a retired one goes (DD wf28).
+      const catalogInstalled = Object.keys(previous.catalog ?? {}).length > 0;
+      if (ref === previous.ref && !catalogInstalled && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
         refresh = { at, from: previous.ref, to: ref, result: 'current', kept: Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [] };
         log(`already current at ${ref.slice(0, 12)}`);
@@ -2301,9 +2303,11 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   // An installed repo skill this plan leaves out (repos not cloned yet, a manifest unreadable, a range main no longer
   // satisfies) is kept: a refresh updates repo skills and adds newly declared ones, but never removes one.
   // A Project skill the list (or a failed read's cached list) no longer names is not kept: it goes like an env name.
+  // A skill the project removed (spec #178) or the catalog retired (DD wf28) goes too, like an env name; an unreadable
+  // catalog is not a retirement, so its copies stay (keepCatalogCopy).
+  const goes = new Set(['project-excluded', 'catalog-retired']);
   for (const [name, source] of Object.entries(previous.skillSources)) {
-    // A skill the project removed (spec #178) goes too, like an env name.
-    if (source === 'env' || source === 'project' || plan.skillSources[name] !== undefined || plan.skipped[name]?.reason === 'project-excluded') continue;
+    if (source === 'env' || source === 'project' || plan.skillSources[name] !== undefined || goes.has(plan.skipped[name]?.reason)) continue;
     keepSkill(name);
     plan.skillSources[name] = needs.has(name) ? needs.get(name).map((want) => want.repo) : source;
     if (previous.versions[`skill:${name}`] !== undefined) plan.versions[`skill:${name}`] = previous.versions[`skill:${name}`];
@@ -2354,7 +2358,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, ...current } = readJsonFile(statePath()) ?? {};
+  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, ...current } = readJsonFile(statePath()) ?? {};
   if (project) current.project = project;
   if (plan.optIn) current.optIn = plan.optIn;
   Object.assign(current, ruleStateFields(plan));

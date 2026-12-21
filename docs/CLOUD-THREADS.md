@@ -91,7 +91,10 @@ no API for Project settings. What each line does:
   SHA-256; a mismatch fails that skill alone. The registry wins a name both have. A skill
   whose newest version is retired installs nothing at any version (retiring stops every
   version), is recorded as a `catalog-retired` skip and is reported by doctor as
-  `D-catalog-skill-retired`, with what replaces it. `state.json` records the source and commit
+  `D-catalog-skill-retired`, with what replaces it. A thread-start refresh removes a retired
+  skill's installed copy, whoever declares it (the environment, the Project's list or a repo),
+  and while any catalog skill is installed the refresh reads the catalog at every start, even
+  when main has not moved. `state.json` records the source and commit
   under `catalog`. When the catalog cannot be read, installed copies stay as they are, from
   the environment, the Project's list or a repo, on install, top-up and refresh; the failure
   (`state.json` `catalogError`, doctor `D-catalog-unreachable`) makes the next thread start

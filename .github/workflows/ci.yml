@@ -7,9 +7,11 @@
 #          fast-forward to a commit that already passed full on dev, so it runs nothing.
 # The refresh hook runs main's bin/skf-cloud.mjs in every Project thread, so main must only ever
 # hold commits that passed full.
-# Both jobs always run and pick their tests from the changed paths (.github/path-gates.json, core rule
-# `gates`, skill `ci-gates`, spec #195): light diffs the PR's base branch, full diffs main, so a change
-# merged to dev and not yet released still runs every test. validate always runs.
+# Both jobs always run and pick their tests from the changed paths with the product-kit path-gates
+# action, which reads .github/path-gates.json from the base (core rule `gates`, skill `ci-gates`, spec
+# #195): light diffs the PR's base branch, full diffs main, so a change merged to dev and not yet
+# released still runs every test. A manual run runs every test. validate always runs. Only the step
+# that turns the action's skip list into test files is this repository's own.
 name: ci
 
 on:
@@ -47,11 +49,21 @@ jobs:
         run: npm ci
       - name: validate (registry, lock, inventory)
         run: node bin/cli.js validate
+      # Fails when a tracked file is in no group of .github/path-gates.json or a glob matches nothing.
+      - name: path map coverage
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        with:
+          coverage: 'true'
       - name: pick tests (path map)
+        id: gates
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        with:
+          base: ''  # a pull request: its target branch; a manual run: every test
+      # The map's skip entries are test files: run every test file the change does not let skip.
+      - name: list tests
         env:
-          # Empty on a manual dispatch, which runs every test.
-          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
-        run: node .github/scripts/path-gates.mjs "$BASE" > "$RUNNER_TEMP/tests.txt"
+          SKIP: ${{ steps.gates.outputs.skip }}
+        run: ls test/*.test.mjs | grep -vxF -f <(jq -r '.[]' <<<"$SKIP") > "$RUNNER_TEMP/tests.txt"
       - name: test
         run: node --test $(cat "$RUNNER_TEMP/tests.txt")
 
@@ -75,8 +87,21 @@ jobs:
         run: npm ci
       - name: validate (registry, lock, inventory)
         run: node bin/cli.js validate
+      # Fails when a tracked file is in no group of .github/path-gates.json or a glob matches nothing.
+      - name: path map coverage
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        with:
+          coverage: 'true'
       - name: pick tests (path map)
-        run: node .github/scripts/path-gates.mjs origin/main > "$RUNNER_TEMP/tests.txt"
+        id: gates
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        with:
+          base: origin/main
+      # The map's skip entries are test files: run every test file the change does not let skip.
+      - name: list tests
+        env:
+          SKIP: ${{ steps.gates.outputs.skip }}
+        run: ls test/*.test.mjs | grep -vxF -f <(jq -r '.[]' <<<"$SKIP") > "$RUNNER_TEMP/tests.txt"
       - name: test (Node 22)
         run: node --test $(cat "$RUNNER_TEMP/tests.txt")
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

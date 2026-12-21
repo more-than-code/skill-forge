@@ -20,6 +20,11 @@
         "test/skf-cloud-usage-retired.test.mjs",
         "test/skf-cloud-work.test.mjs"
       ]
+    },
+    {
+      "name": "everything else",
+      "paths": ["**"],
+      "skip": []
     }
   ]
 }

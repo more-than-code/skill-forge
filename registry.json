@@ -656,6 +656,10 @@
         "frontend",
         "marketing",
         "site"
+      ],
+      "loadWith": [
+        "ux-copy",
+        "accessibility-review"
       ]
     },
     {

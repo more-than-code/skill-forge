@@ -9,7 +9,6 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: write # start ci.yml's light check on each PR it opens
   contents: write
   pull-requests: write
 

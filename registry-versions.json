@@ -23,6 +23,13 @@
         "integrity": "sha256-yeT4tPSfq8rRI75srnPHYNerSxTgdnYwPQpZUkRQRa0="
       }
     ],
+    "ci-gates": [
+      {
+        "version": "0.1.0",
+        "commit": "ae1681b4dad4a655beba2aba38e5a29de090f785",
+        "integrity": "sha256-oO9rumRb/rJazyCYZRnMBFODnlXhsrGLHg3ZW2CnSEs="
+      }
+    ],
     "claude-project-steward": [
       {
         "version": "0.1.0",
@@ -278,6 +285,11 @@
         "version": "0.28.0",
         "commit": "733353dd225233b1c9849893f8701c704a57b26b",
         "integrity": "sha256-cUzXfqeMTvDUZ0IDrMlkCI1H8YGlSoyenz1V5g6JN4w="
+      },
+      {
+        "version": "0.28.1",
+        "commit": "02bfc71576a84a66abb61048de16da9657a4a07d",
+        "integrity": "sha256-9iXOoxNBgz+AiCluptz2DU4Dg504p9Ati3L3Pvgjw24="
       }
     ],
     "code-quality": [
@@ -585,11 +597,23 @@
         "integrity": "sha256-gYTIiGLMYPrsExfy0qvriUN7C4y/ct/NaDGOmpULDCg="
       }
     ],
+    "job-application-pipeline": [
+      {
+        "version": "0.1.0",
+        "commit": "37caff31fd4be751e705d47783ff5627ed1b3e86",
+        "integrity": "sha256-FrQHxD57Pi7HV9qbpwJJM9+mACBwk6nT6h9/rtB8+fY="
+      }
+    ],
     "job-discovery": [
       {
         "version": "0.1.0",
         "commit": "eee03c569decadcf1a3d14189eed211ff8954a98",
         "integrity": "sha256-g6RBEIPBeKh98KCkTpvLNBrotrljfbngwKzzs0wmJr0="
+      },
+      {
+        "version": "0.1.1",
+        "commit": "37caff31fd4be751e705d47783ff5627ed1b3e86",
+        "integrity": "sha256-ogrxfKZgAMMrJ86F2LTvw+GvjJ6jf/UtSJO9UAdqH/I="
       }
     ],
     "landing-page": [

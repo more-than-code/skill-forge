@@ -16,7 +16,7 @@ delete process.env.CLAUDE_CODE_REMOTE;
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');
 process.env.SKF_CLOUD_NO_MAIN = '1';
-const { awaitInstallReport, cloudBatches, cloudConfig, proxyFor, tokenExpiring, cloudRecords } = await import(pathToFileURL(CLOUD).href);
+const { awaitInstallReport, cloudBatches, cloudConfig, proxyFor, tokenExpiring, cloudRecords, tunnelRequest } = await import(pathToFileURL(CLOUD).href);
 delete process.env.SKF_CLOUD_NO_MAIN;
 
 const TOKEN = `skfi_${'A'.repeat(43)}`;
@@ -486,6 +486,34 @@ test('usage --push reaches a host only the proxy can resolve (DD 40su)', { skip:
   assert.equal(proxy.connects[0].authority, new URL(url).host);
   assert.equal(api.requests.length, 1);
   assert.equal(api.requests[0].url, '/ingest/v1/usage');
+});
+
+test('a tunnel whose server answers before the request takes the socket still gets through (DD m1h5)', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
+  // The requester runs in its own process and is busy right after starting TLS, so the API's handshake reply is
+  // already waiting in its socket when the request takes it. Node 22.24 drops such a socket ("socket hang up").
+  const cert = await testCert();
+  const api = await fakeHttpsApi(cert);
+  const proxy = await fakeProxy();
+  const script = `
+    import tls from 'node:tls';
+    const connect = tls.connect;
+    tls.connect = (...args) => {
+      const socket = connect.apply(tls, args);
+      const until = Date.now() + 150;
+      while (Date.now() < until);
+      return socket;
+    };
+    const { tunnelRequest } = await import(process.env.CLOUD_MODULE);
+    const answer = await tunnelRequest(new URL(process.env.PROXY_URL), process.env.API_URL + '/ingest/v1/usage', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"turns":[]}', signal: AbortSignal.timeout(5000), maxBytes: 1024
+    }).catch((error) => ({ error: error.code ?? error.message }));
+    console.log(JSON.stringify(answer));`;
+  const { stdout } = await run(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...envFor(os.tmpdir()), SKF_CLOUD_NO_MAIN: '1', CLOUD_MODULE: pathToFileURL(CLOUD).href, PROXY_URL: proxy.url, API_URL: api.url, NODE_EXTRA_CA_CERTS: cert.certFile }
+  });
+  assert.equal(JSON.parse(stdout.trim().split('\n').pop()).status, 200, stdout);
+  assert.equal(api.requests.length, 1);
+  assert.equal(proxy.connects.length, 1);
 });
 
 test('a proxy that refuses the host is logged as blocked, and doctor says to allow it', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {

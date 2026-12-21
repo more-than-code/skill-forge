@@ -5,6 +5,12 @@ rule, the reworded thread-start line, and the coordinator line in Project instru
 instructions (the `cloud` and `full` instruction variants) and one line of the thread-start
 hook output (`docs/THREAD-SKILLS-LINE.md`).
 
+Update 2026-12-21 (DD 3klt, spec #202, approved by Joe): with the Skill Forge connector (SKF
+Cloud MCP) connected, the thread no longer asks first. It calls `suggest_skills` with the task,
+loads what fits with `get_skill` (and its `load_with` skills) for this session only, and tells the
+user in one line which skills it loaded and why, before the work. Without the connector, the
+question below stays. Rule `no-match-skill` 0.2.0; the current text is in the variants' sources.
+
 ## Terms
 
 - **Session install:** a skill installed into one thread or cloud session only

@@ -4,7 +4,32 @@ This repository evaluates and evolves agent artifacts (instructions, skills, sub
 
 - Work items: Defect Drainer project "Skill Forge" (prj_04cbc9005cfa7d06). Every fix or feature starts from an item there.
 - Gates: `npm ci`, then `npm test`. In a Project thread, run the tests with the `SKF_CLOUD_*` variables unset (`env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN npm test`), or the usage tests read the thread's own SKF Cloud settings. After a change to `registry.json` or `inventory/`, also lock and validate (Change Workflow below).
-- CI (`.github/workflows/ci.yml`) runs the gates in two tiers, as the Site does: `light` (validate and `npm test`) on every pull request, required to merge into `dev`; `full` (the same on the merged `dev` commit, on Node 22 and 24) on every push to `dev`, required on the commit `main` fast-forwards to. Rulesets block deletion and force pushes on both branches, so `main` moves only by fast-forward to a green `dev` commit.
+- Path map: `.github/path-gates.json` (core rule `gates`, skill `ci-gates`), read by the Product Kit action `actions/path-gates` (pinned in `ci.yml`), which reads the map from the base and checks in a coverage step that every tracked file is in a group (the last group, `everything else`, skips nothing). Only the step that turns its skip list into test files is ours; skip entries are exact test file paths. When every changed file is a skill (`inventory/skills/**`, `showcase/**`, or only skill entries of `registry.json`, `registry-lock.json` and `registry-versions.json`), CI runs validate and every test except the harness tests the map lists, which read no skill file. Anything else runs every test. A new `test/<skill>.test.mjs` is outside the group, so it runs everything.
+- CI (`.github/workflows/ci.yml`, one job `full`) runs only on the release path: on a pull request from `dev` into `main` (validate, map coverage and the tests the path map picks from the combined diff against `main`, on Node 22 and 24), on a push to `main` and on a manual run (`workflow_dispatch`; both run every test). Pull requests into `dev` run no CI, and no check is required on `dev`. GitHub-hosted runners only (a public repo: never the shared self-hosted one).
+
+## Merging into dev
+
+Pull requests go into `dev`; CI does not test them (above), so the gates run on a machine before each merge.
+
+- **Gates**: the ones the path map selects for the PR's changes against `origin/dev`, with the same map and
+  kit action CI uses on a release (a change no group lets skip runs everything). From the repository root,
+  on the branch with the latest `origin/dev` merged in:
+  ```sh
+  (set -eo pipefail   # stops at the first failing gate; exit 0 only if all pass
+  P="${TMPDIR:-/tmp}/path-gates.mjs"; O="${TMPDIR:-/tmp}/path-gates.out"; : > "$O"
+  curl -fsSL https://raw.githubusercontent.com/more-than-code/product-kit/d9013bbb7b70493c6df2044a45d0e56e95492c93/actions/path-gates/index.mjs -o "$P"
+  INPUT_COVERAGE=true node "$P"                                 # map coverage: always
+  GITHUB_OUTPUT="$O" INPUT_BASE=origin/dev node "$P"            # each changed file's group
+  SKIP=$(sed -n 's/^skip=//p' "$O"); echo "skip: $SKIP"
+  npm ci
+  node bin/cli.js validate                  # needs dev's full history: git fetch --unshallow origin dev
+  ls test/*.test.mjs | grep -vxF -f <(jq -r '.[]' <<<"$SKIP") > "${TMPDIR:-/tmp}/tests.txt"
+  env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test $(cat "${TMPDIR:-/tmp}/tests.txt")   # Node 22; CI adds 24
+  )
+  ```
+- **Author:** before opening the PR, merge the latest `origin/dev` into the branch and run the gates there.
+- **Merge:** an independent review thread, never the author, merges the PR into the latest `origin/dev` on its own machine, runs the gates there, and merges only if all of them pass. If `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never rebases a pushed branch.
+- **Release:** the release PR (`dev` into `main`) runs CI once on the combined diff. A red release run means a merge into `dev` skipped the gates: fix it on `dev` first, then release.
 
 ## Inventory Skill Handling
 

@@ -1,19 +1,23 @@
-# Repository gates (AGENTS.md). Two tiers, as in skill-forge-site:
-#   light: every pull request into dev or main (required to merge into dev). Also runs on a manual
-#          dispatch, which the upstream-update workflow uses for the PRs it opens (a PR opened with
-#          GITHUB_TOKEN starts no pull_request run).
-#   full:  every push to dev (required on a commit before main fast-forwards to it). It runs the
-#          same gates on the merged dev commit, on the Node versions threads use. A push to main is a
-#          fast-forward to a commit that already passed full on dev, so it runs nothing.
+# Repository gates (AGENTS.md, "Merging into dev"). CI runs only on the release path:
+#   - a pull request from dev into main (the release PR), on the combined diff against main;
+#   - a push to main (every test);
+#   - a manual run (workflow_dispatch: every test).
+# Pull requests into dev run no CI and no check is required on dev: the review thread runs the same
+# gates on the PR merged into the latest origin/dev before it merges (AGENTS.md). A red release run
+# means a dev merge skipped that step: fix it on dev first.
 # The refresh hook runs main's bin/skf-cloud.mjs in every Project thread, so main must only ever
 # hold commits that passed full.
+# The job picks its tests from the changed paths with the product-kit path-gates action, which reads
+# .github/path-gates.json from the base (core rule `gates`, skill `ci-gates`, spec #195): a pull
+# request diffs its target branch; a push or a manual run runs every test. validate always runs.
+# Only the step that turns the action's skip list into test files is this repository's own.
 name: ci
 
 on:
-  push:
-    branches: [dev]
   pull_request:
-    branches: [dev, main]
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -23,32 +27,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  light:
-    if: github.event_name != 'push'
-    # A public repo: GitHub-hosted runners only, never the shared self-hosted one.
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # validate checks the skill version index against dev's history (registry-versions.json, spec #145).
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - name: install
-        run: npm ci
-      - name: validate (registry, lock, inventory)
-        run: node bin/cli.js validate
-      - name: test
-        run: npm test
-
   full:
-    if: github.event_name == 'push'
+    # A public repo: GitHub-hosted runners only, never the shared self-hosted one.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -67,10 +47,25 @@ jobs:
         run: npm ci
       - name: validate (registry, lock, inventory)
         run: node bin/cli.js validate
+      # Fails when a tracked file is in no group of .github/path-gates.json or a glob matches nothing.
+      - name: path map coverage
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        with:
+          coverage: 'true'
+      - name: pick tests (path map)
+        id: gates
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        with:
+          base: ''  # a pull request: its target branch; a push or a manual run: every test
+      # The map's skip entries are test files: run every test file the change does not let skip.
+      - name: list tests
+        env:
+          SKIP: ${{ steps.gates.outputs.skip }}
+        run: ls test/*.test.mjs | grep -vxF -f <(jq -r '.[]' <<<"$SKIP") > "$RUNNER_TEMP/tests.txt"
       - name: test (Node 22)
-        run: npm test
+        run: node --test $(cat "$RUNNER_TEMP/tests.txt")
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: test (Node 24)
-        run: npm test
+        run: node --test $(cat "$RUNNER_TEMP/tests.txt")

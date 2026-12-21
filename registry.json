@@ -592,7 +592,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.28.1",
+      "version": "0.29.0",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -656,6 +656,10 @@
         "frontend",
         "marketing",
         "site"
+      ],
+      "loadWith": [
+        "ux-copy",
+        "accessibility-review"
       ]
     },
     {
@@ -1374,7 +1378,7 @@
     {
       "type": "skill",
       "name": "job-discovery",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "scope": "custom",
       "path": "inventory/skills/job-discovery",
       "installable": true,
@@ -1385,6 +1389,7 @@
       "requires": "Briefed connector"
     },
     {
+      "type": "skill",
       "name": "go-engineering",
       "version": "0.1.0",
       "scope": "custom",
@@ -1413,7 +1418,7 @@
     {
       "type": "skill",
       "name": "job-application-pipeline",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "scope": "custom",
       "path": "inventory/skills/job-application-pipeline",
       "installable": true,
@@ -1421,13 +1426,37 @@
         "jobs",
         "productivity"
       ]
+    },
+    {
+      "type": "skill",
+      "name": "cv-writing",
+      "version": "0.1.0",
+      "scope": "custom",
+      "path": "inventory/skills/cv-writing",
+      "installable": true,
+      "tags": [
+        "jobs",
+        "writing"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "ci-gates",
+      "version": "0.2.0",
+      "scope": "custom",
+      "path": "inventory/skills/ci-gates",
+      "installable": true,
+      "tags": [
+        "ci",
+        "testing"
+      ]
     }
   ],
   "managedAgents": [
     {
       "type": "agents",
       "name": "agents-core",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "scope": "source",
       "path": "inventory/agents/core.md",
       "installable": false,
@@ -1436,7 +1465,7 @@
     {
       "type": "agents",
       "name": "codex-agents",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "scope": "codex",
       "path": "inventory/agents/codex/AGENTS.md",
       "installable": false,
@@ -1449,7 +1478,7 @@
     {
       "type": "agents",
       "name": "copilot-cli-agents",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "scope": "copilot-cli",
       "path": "inventory/agents/copilot-cli/agents.instructions.md",
       "installable": false,
@@ -1462,7 +1491,7 @@
     {
       "type": "agents",
       "name": "claude-code-agents",
-      "version": "0.1.21",
+      "version": "0.1.22",
       "scope": "claude-code",
       "path": "inventory/agents/claude-code/CLAUDE.md",
       "installable": false,
@@ -1475,7 +1504,7 @@
     {
       "type": "agents",
       "name": "grok-agents",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "scope": "grok",
       "path": "inventory/agents/grok/AGENTS.md",
       "installable": false,
@@ -1489,7 +1518,7 @@
   "instructionVariants": [
     {
       "name": "full",
-      "version": "0.1.17",
+      "version": "0.1.19",
       "description": "Today's full process instructions (core.md) for AGENTS.md, plus the Claude Code overlay for CLAUDE.md; delivered per project by skf sync.",
       "core": "inventory/agents/core.md",
       "claude": "inventory/agents/claude-code/CLAUDE.md",
@@ -1500,7 +1529,7 @@
     },
     {
       "name": "cloud",
-      "version": "0.1.14",
+      "version": "0.1.16",
       "description": "Compact workflow rules (tiers, gates, independent review, git, security, docs-with-code) for repos worked by cloud sessions and Claude Project threads; no local-only facilities. Needs the claude-code shim.",
       "core": "inventory/agents/variants/cloud/core.md",
       "claude": "inventory/agents/variants/cloud/CLAUDE.md",
@@ -1514,6 +1543,12 @@
       "version": "0.1.0",
       "description": "Operate products only through their MCP tools, CLI or API; when a tool is missing, file the gap instead of using a browser.",
       "file": "inventory/agents/opt-in/mcp-first.md"
+    },
+    {
+      "name": "release-only-ci",
+      "version": "0.1.0",
+      "description": "CI gates run only on dev-to-main release PRs, main pushes and manual runs; an independent reviewer runs the path map's gates locally before each dev merge.",
+      "file": "inventory/agents/opt-in/release-only-ci.md"
     }
   ],
   "rules": [
@@ -1555,11 +1590,35 @@
       "skip": "no repo names a kit",
       "in": [
         "cloud"
+      ],
+      "adoption": [
+        {
+          "name": "kit-named",
+          "applies": [
+            {
+              "files": [
+                "**/go.mod",
+                "**/package.json"
+              ],
+              "contains": "more-than-code/product-kit"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "product-kit"
+            }
+          ],
+          "fix": "Add the Shared kit section to AGENTS.md (product-family-stack section 8)."
+        }
       ]
     },
     {
       "name": "gates",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "Run the format, lint, build and test gates for the tier, report skips, and never call a change done without them.",
       "fits": "has tests, a linter or a build an agent can run",
       "skip": "there is nothing to run, or another provider's verification rules apply",
@@ -1568,6 +1627,30 @@
       ],
       "in": [
         "cloud"
+      ],
+      "adoption": [
+        {
+          "name": "path-map",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "path map|path-gates"
+            }
+          ],
+          "fix": "Add a path map and name it in AGENTS.md (the ci-gates skill)."
+        }
       ]
     },
     {
@@ -1680,10 +1763,10 @@
     },
     {
       "name": "no-match-skill",
-      "version": "0.1.0",
-      "description": "When no installed skill fits a task, ask once whether to check the Skill Forge catalog for a session install.",
+      "version": "0.2.0",
+      "description": "When no installed skill fits a task, look it up with SKF Cloud's suggest_skills and say which skills were loaded; without the connector, ask once whether to check the catalog.",
       "fits": "uses the Skill Forge catalog",
-      "skip": "the owner does not want the question",
+      "skip": "the owner does not want skills looked up or loaded on their own, nor the question",
       "coordinator": true,
       "in": [
         "cloud"
@@ -1738,6 +1821,93 @@
       "skip": "the products have none",
       "coordinator": true,
       "file": "inventory/agents/opt-in/mcp-first.md"
+    },
+    {
+      "name": "release-only-ci",
+      "version": "0.1.0",
+      "description": "CI gates run only on dev-to-main release PRs, main pushes and manual runs; an independent reviewer runs the path map's gates locally before each dev merge.",
+      "fits": "releases by fast-forwarding main from a dev branch and runs CI on GitHub",
+      "skip": "there is no dev branch, or outside contributors' pull requests must pass CI before review",
+      "needs": [
+        "gates",
+        "independent-review"
+      ],
+      "file": "inventory/agents/opt-in/release-only-ci.md",
+      "adoption": [
+        {
+          "name": "merge-section",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "#+ *Merging into dev"
+            }
+          ],
+          "fix": "Add a \"Merging into dev\" section to AGENTS.md (skill ci-gates)."
+        },
+        {
+          "name": "release-triggers",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request:\\s*\\n\\s*branches:\\s*\\[\\s*[\"']?main[\"']?\\s*\\]"
+            },
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "workflow_dispatch"
+            }
+          ],
+          "fix": "Run CI only on PRs into main, pushes to main and workflow_dispatch (skill ci-gates)."
+        },
+        {
+          "name": "path-selected-gates",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "INPUT_BASE=origin/dev"
+            }
+          ],
+          "fix": "Run the path map's gates locally before each dev merge (skill ci-gates)."
+        }
+      ]
     }
   ],
   "managedHooks": [

@@ -153,6 +153,9 @@ function isValidRequires(value) {
   return typeof value === 'string' && REQUIRES_PATTERN.test(value);
 }
 
+// Skills to load with this one (docs/DESIGN.md, 2026-12-21): registry names, at most LOAD_WITH_MAX.
+const LOAD_WITH_MAX = 5;
+
 function splitTags(value) {
   return value.split(',').map((tag) => tag.trim()).filter(Boolean);
 }
@@ -164,6 +167,7 @@ function toSkillSummary(skill) {
     scope: skill.scope,
     tags: skill.tags || [],
     requires: skill.requires,
+    loadWith: skill.loadWith,
     installable: skill.installable,
     path: skill.path
   };
@@ -596,6 +600,25 @@ async function validateRegistry({ strictHistory = false } = {}) {
     // A product or connector the skill needs to work (docs/DESIGN.md, 2026-12-14); general skills leave it out.
     if (skill.requires !== undefined && !isValidRequires(skill.requires)) {
       reportValidationError(errors, `${key} requires must be ${REQUIRES_RULE}, such as "Briefed connector"`);
+    }
+
+    // Skills to load with this one (docs/DESIGN.md, 2026-12-21): other registry skills, no repeats.
+    if (skill.loadWith !== undefined) {
+      const list = skill.loadWith;
+      if (!Array.isArray(list) || list.length === 0 || list.length > LOAD_WITH_MAX || !list.every((n) => typeof n === 'string')) {
+        reportValidationError(errors, `${key} loadWith must be a list of 1 to ${LOAD_WITH_MAX} skill names`);
+      } else {
+        const skills = new Map((registry.skills || []).map((s) => [s.name, s]));
+        for (const other of list) {
+          const target = skills.get(other);
+          if (other === skill.name) reportValidationError(errors, `${key} loadWith names the skill itself`);
+          else if (!target) reportValidationError(errors, `${key} loadWith names ${other}, which is not a registry skill`);
+          else if (target.installable === false || (target.tags || []).includes('retired')) {
+            reportValidationError(errors, `${key} loadWith names ${other}, which is retired or not installable`);
+          }
+        }
+        if (new Set(list).size !== list.length) reportValidationError(errors, `${key} loadWith lists a skill twice`);
+      }
     }
 
     // Third-party skills (docs/DESIGN.md, 2026-11-30): provenance and licence travel with the copy.
@@ -1122,6 +1145,66 @@ async function renderOptInRule(rule) {
   return (await fs.readFile(path.join(REPO_ROOT, rule.file), 'utf8')).replace(/\r\n/g, '\n').trimEnd();
 }
 
+const ADOPTION_CHECKS_MAX = 10;
+const ADOPTION_CONDITIONS_MAX = 5;
+const ADOPTION_GLOBS_MAX = 10;
+const ADOPTION_PATTERN_MAX = 200;
+
+/**
+ * A rule's `adoption` checks (spec #198): each { name, applies, adopted, fix }, where a test is 1 to 5 conditions
+ * { files: 1 to 10 repo-relative globs, contains?: a case-insensitive regular expression of at most 200 characters }.
+ * skf-cloud drops a malformed check; validate refuses it.
+ */
+function validateRuleAdoption(adoption, label, errors) {
+  if (!Array.isArray(adoption) || adoption.length === 0 || adoption.length > ADOPTION_CHECKS_MAX) {
+    reportValidationError(errors, `${label} adoption must list 1 to ${ADOPTION_CHECKS_MAX} checks`);
+    return;
+  }
+  const seen = new Set();
+  for (const check of adoption) {
+    const where = `${label} adoption check ${isPlainObject(check) && typeof check.name === 'string' ? check.name : '(unnamed)'}`;
+    if (!isPlainObject(check) || typeof check.name !== 'string' || !SKILL_NAME_PATTERN.test(check.name)) {
+      reportValidationError(errors, `${where} needs a name (lowercase letters, digits and hyphens)`);
+      continue;
+    }
+    if (seen.has(check.name)) reportValidationError(errors, `${where} is declared twice`);
+    seen.add(check.name);
+    if (typeof check.fix !== 'string' || check.fix.trim() === '' || /[\r\n]/.test(check.fix) || check.fix.length > RULE_HELP_MAX) {
+      reportValidationError(errors, `${where} needs a one-line fix of at most ${RULE_HELP_MAX} characters`);
+    }
+    for (const test of ['applies', 'adopted']) {
+      const conditions = check[test];
+      if (!Array.isArray(conditions) || conditions.length === 0 || conditions.length > ADOPTION_CONDITIONS_MAX) {
+        reportValidationError(errors, `${where} ${test} must list 1 to ${ADOPTION_CONDITIONS_MAX} conditions`);
+        continue;
+      }
+      for (const condition of conditions) {
+        const keys = isPlainObject(condition) ? Object.keys(condition) : [];
+        if (!isPlainObject(condition) || keys.some((key) => key !== 'files' && key !== 'contains')) {
+          reportValidationError(errors, `${where} ${test}: a condition has only files and contains`);
+          continue;
+        }
+        const files = condition.files;
+        if (!Array.isArray(files) || files.length === 0 || files.length > ADOPTION_GLOBS_MAX
+          || !files.every((glob) => typeof glob === 'string' && glob !== '' && !glob.startsWith('/') && !glob.split('/').some((part) => part === '' || part === '.' || part === '..') && !/[\\#%]/.test(glob))) {
+          reportValidationError(errors, `${where} ${test}: files must be 1 to ${ADOPTION_GLOBS_MAX} globs relative to the repo root`);
+        }
+        if (condition.contains !== undefined) {
+          if (typeof condition.contains !== 'string' || condition.contains === '' || condition.contains.length > ADOPTION_PATTERN_MAX) {
+            reportValidationError(errors, `${where} ${test}: contains must be a pattern of 1 to ${ADOPTION_PATTERN_MAX} characters`);
+          } else {
+            try {
+              new RegExp(condition.contains, 'i');
+            } catch (error) {
+              reportValidationError(errors, `${where} ${test}: contains is not a valid regular expression (${error.message})`);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 /**
  * registry.json `rules`: each entry's fields, its text (an opt-in file, or the variants' marked
  * sections, which must match the entries both ways), `needs`, and `optInRules` in step with the
@@ -1167,6 +1250,7 @@ async function validateRules(registry, errors) {
       if (typeof name === 'string' && (!names.has(name) || name === rule.name)) reportValidationError(errors, `${label} needs "${name}", which is not another rule`);
     }
     if (rule.coordinator !== undefined && typeof rule.coordinator !== 'boolean') reportValidationError(errors, `${label} has a non-boolean coordinator`);
+    if (rule.adoption !== undefined) validateRuleAdoption(rule.adoption, label, errors);
     if (Boolean(rule.file) === Boolean(rule.in)) {
       reportValidationError(errors, `${label} needs exactly one of file (an opt-in rule) and in (the variants that mark it)`);
       continue;
@@ -2778,6 +2862,7 @@ skillCommand
   .option('--set-version <semver>', 'Registry version, e.g. 0.2.0 (required when creating a new skill; named --set-version to avoid colliding with the global -V/--version flag)')
   .option('--tags <list>', 'Comma-separated tags; replaces existing tags when provided')
   .option('--requires <text>', 'Product or connector the skill needs to work, e.g. "Briefed connector"; an empty value removes it')
+  .option('--load-with <list>', 'Comma-separated registry skills to load with this one, e.g. "ux-copy,accessibility-review"; replaces the list, an empty value removes it')
   .option('--installable <bool>', '"true" or "false"; defaults to "true" for new skills, unchanged on update')
   .option('--file <assignment>', 'Additional file to write, formatted <relative-path>=<local-source-path>; repeatable. Use "SKILL.md=<path>" instead of stdin, or any other relative path for a companion file', (value, previous) => [...previous, value], [])
   .option('--remove-file <relativePath>', 'Companion file to delete from the skill directory; repeatable. Cannot remove "SKILL.md" — use "skill delete" to remove the whole skill', (value, previous) => [...previous, value], [])
@@ -2822,6 +2907,14 @@ skillCommand
       const isNew = existingIndex === -1;
       if (isNew && !options.setVersion) throw new Error('--set-version is required when creating a new skill.');
       if (isNew && options.skipSkillMd) throw new Error('--skip-skill-md cannot be used when creating a new skill; SKILL.md is required.');
+      if (options.loadWith !== undefined) {
+        const list = splitTags(options.loadWith);
+        const usable = new Set(registry.skills.filter((s) => s.installable !== false && !(s.tags || []).includes('retired')).map((s) => s.name));
+        const bad = list.filter((other) => other === name || !usable.has(other));
+        if (list.length > LOAD_WITH_MAX || new Set(list).size !== list.length || bad.length) {
+          throw new Error(`--load-with must name 1 to ${LOAD_WITH_MAX} other installable registry skills, each once${bad.length ? `; not usable: ${bad.join(', ')}` : ''}.`);
+        }
+      }
 
       const skillDir = path.join(REPO_ROOT, 'inventory/skills', name);
 
@@ -2911,6 +3004,11 @@ skillCommand
         if (options.requires !== undefined) {
           if (options.requires.trim()) entry.requires = options.requires.trim();
           else delete entry.requires;
+        }
+        if (options.loadWith !== undefined) {
+          const list = splitTags(options.loadWith);
+          if (list.length) entry.loadWith = list;
+          else delete entry.loadWith;
         }
 
         if (isNew) registry.skills.push(entry);

@@ -157,8 +157,9 @@ With fewer than `daily_quick` Tier C jobs that pass, widen the search to the lat
 - **Tier C:** the closest of `cv_templates`, with only the headline set for the role, so the
   person's send takes about 3 minutes.
 - **Tiers B and A:** a CV tailored to the posting and to what the person's history shows works,
-  plus a cover letter where it helps. When the tracker has its own CV-writing guidance
-  (an adapter says), read it first.
+  plus a cover letter where it helps. Write it with `cv-writing` (Write mode) and score it
+  with the same skill's Review mode before the person sends it. When the tracker adds its own
+  CV-writing layer (an adapter says), read that too.
 - **Name files consistently:** for example `<Name>_<Role>_<YYYY-MM-DD>.pdf`, as the person
   prefers.
 - **Claims stay true:** every claim in a CV comes from the person's own profile, CVs or
@@ -251,5 +252,5 @@ before deciding they are missing.
 ## Related
 
 - `job-discovery`: the search, duplicate and re-apply filters this skill's Discovery stage uses.
-- A CV-writing skill or the tracker's own CV guidance, for Tier B and A CVs.
+- `cv-writing`: writing and scoring the Tier B and A CVs (its Write and Review modes).
 - An interview-prep skill, for the shared Tier A track.

@@ -204,9 +204,7 @@ function main(argv) {
           const pr = JSON.parse(run('gh', ['api', `repos/${repoSlug}/pulls`, '-X', 'POST',
             '-f', `title=Update ${skill.skill} from upstream ${source.latest.slice(0, 7)}`,
             '-f', `head=${branch}`, '-f', `base=${baseBranch}`, '-F', `draft=${draft}`, '-F', `body=@${bodyFile}`]));
-          // A PR opened with GITHUB_TOKEN starts no pull_request run, so start the required
-          // light check on its branch by hand (ci.yml runs light on workflow_dispatch).
-          run('gh', ['api', `repos/${repoSlug}/actions/workflows/ci.yml/dispatches`, '-X', 'POST', '-f', `ref=${branch}`]);
+          // No CI runs on PRs into dev: the review thread runs the gates before it merges (AGENTS.md).
           summary.push(`  - ${skill.skill}: changed; opened ${pr.html_url}${draft ? ' (draft)' : ''}`);
           continue;
         }

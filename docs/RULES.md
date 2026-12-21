@@ -5,7 +5,7 @@ There are two kinds, switched the same way:
 
 - A **core rule** is a marked section of an instruction variant's text (today
   the `cloud` variant's tiers, gates, review, git, security and the rest).
-- An **opt-in rule** has its own file of at most 15 lines (today `mcp-first`)
+- An **opt-in rule** has its own file of at most 15 lines (today `mcp-first` and `release-only-ci`)
   and its own block in `AGENTS.md`.
 
 No rule has a default that fits every project. Each says what kind of project
@@ -204,6 +204,8 @@ manifest has `rulesChosen: true`. There is no organization-wide setting.
   rule the registry lacks) and `D-rule-twice` (note: a repo also carries an
   opt-in rule's block in a committed `AGENTS.md`). The doctor JSON gains
   `rules` (the same shape as `installed`'s `ruleStates`); `version` stays 1.
+  `D-rule-unadopted` (note): an adoption check applies to a repo that has not
+  adopted it (see "Adoption checks").
 - **Install report.** With SKF Cloud, the install report gains `rules`: per
   rule its `name`, `version`, `kind`, `state`, `source` (`variant`, `project`
   or the repo names joined), `description`, `fits`, `skip`, `needs` and
@@ -250,6 +252,76 @@ every rule. SKF Cloud holds names and settings only, never rule text.
   then the repo names.
 - Doctor: `D-project-rule-unknown` (issue: the Project sets a rule the registry
   lacks at the recorded ref). The doctor JSON `project` block gains `rules`.
+
+## Adoption checks
+
+Spec: [issue #198](https://github.com/more-than-code/skill-forge/issues/198)
+(the SKF Cloud half: skill-forge-cloud issue #95). A rule can say when it
+applies to a repo and when the repo has adopted it, so a new or widened rule
+finds the repos that still need a change, with no steward check written for
+it. The checks only report: nothing is changed or switched on by them.
+
+```json
+{
+  "name": "gates",
+  "adoption": [
+    {
+      "name": "path-map",
+      "applies": [{ "files": [".github/workflows/*.yml", ".github/workflows/*.yaml"], "contains": "pull_request" }],
+      "adopted": [{ "files": ["AGENTS.md", "CLAUDE.md"], "contains": "path map|path-gates" }],
+      "fix": "Add a path map and name it in AGENTS.md (the ci-gates skill)."
+    }
+  ]
+}
+```
+
+- `applies` and `adopted` are each 1 to 5 conditions; a test holds when every
+  condition holds. A condition holds when a file tracked in git matches one of
+  its `files` (1 to 10 globs relative to the repo root: `*` within a segment,
+  `**` across, `?` one character) and, with `contains` (a regular expression of
+  at most 200 characters, case ignored), one such regular file's text matches.
+  No commands, network or GitHub API: a file test cannot see whether a CI check
+  is required in a ruleset, so `gates/path-map` applies to any repo whose
+  workflows run on pull requests, and every gap is a note.
+- `fix`: one line, at most 200 characters, naming the skill or doc that says how.
+- A check is addressed as `<rule>/<check>`; names are unique within the rule.
+- Checks are not rule text: adding or changing one needs no rule or variant
+  version bump. `validate` checks the shape, the globs, that each pattern
+  compiles, and the `fix` line.
+
+Today's checks: `gates/path-map` and `kit-first/kit-named` (a repo whose
+`go.mod` or `package.json` names `more-than-code/product-kit`, and whose
+`AGENTS.md` or `CLAUDE.md` names `product-kit`), and the three checks of the opt-in rule
+`release-only-ci` ([issue #206](https://github.com/more-than-code/skill-forge/issues/206)), each
+applying to a repo whose workflows run on pull requests: `merge-section` (`AGENTS.md` or
+`CLAUDE.md` has a "Merging into dev" heading), `release-triggers` (a workflow limits
+`pull_request` to `branches: [main]`, and one has `workflow_dispatch`) and `path-selected-gates`
+(`AGENTS.md` or `CLAUDE.md` runs the path map against `INPUT_BASE=origin/dev`). A file test cannot
+see a ruleset, so a required check left on `dev` is the owner's step.
+
+**In cloud threads.** `install` records each rule's checks in `state.json`
+(`ruleStates.<name>.checks`, optional, as the registry gave them). Doctor,
+`installed` and the install report run them live on the cloned repos (with
+`SKF_FROM_REPOS=0`, not at all), only for rules that are on, so the result
+follows the repos as they are, also when a refresh did not reinstall. Each repo
+a check applies to is `adopted`, `missing` or `unknown` (more than 200 files
+match a condition with `contains`, the repo's file list cannot be read, or the
+2-second budget ran out); `unknown` is never reported as missing.
+
+- Doctor: `D-rule-unadopted` (note, owner `thread-pr`) per missing result, with
+  the check's `fix`; the doctor JSON `rules` entries gain `adoption: [{ check,
+  repo, state }]`. `version` stays 1.
+- `installed [--json]`: the same `adoption` in `ruleStates`, and a line
+  "Rules not adopted where they apply".
+- Install report: each rule entry gains `adoption` (at most 20), which SKF Cloud
+  shows on the Project page as "applies, not adopted".
+- No thread-start line: a thread fixing something else is not told.
+- The steward's diagnose item 10 (`SD-rule-adopt`) drafts each fix; with no
+  results from doctor it runs the checks itself.
+
+An older `skf-cloud` ignores `adoption`; an older SKF Cloud ignores it in the
+report. Rollback: remove `adoption` from the registry entries; the next install
+records no checks, and the next install report sends none.
 
 ## Rollback
 

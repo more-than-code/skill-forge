@@ -545,7 +545,7 @@ version no longer satisfies.
 ```bash
 skf skill list [--all] [--json]
 skf skill read <name> [--json]
-skf skill write <name> [--set-version <semver>] [--tags <a,b,c>] [--requires <text>] [--installable <true|false>] \
+skf skill write <name> [--set-version <semver>] [--tags <a,b,c>] [--requires <text>] [--load-with <a,b>] [--installable <true|false>] \
   [--file <relpath>=<localpath>]... [--remove-file <relpath>]... [--skip-skill-md] [--json]
 skf skill set-version <name> <semver> [--update-pins] [--json]
 skf skill bump <name> [--patch|--minor|--major] [--update-pins] [--json]
@@ -560,7 +560,13 @@ letters, digits, spaces and `. & + ' ( ) -`, the Site catalog's rule); the
 Site shows it as "Requires" so people can tell a product-tied skill from a
 general one, and an empty value removes it. General skills leave it out, and
 an agent tool (Claude Code, Codex) or a subject such as Vercel is not a
-requirement. Companion files (e.g. `EXAMPLES.md`, or nested paths
+requirement. `--load-with` lists up to five other installable registry
+skills that belong in the same session as this one (`landing-page` loads
+with `ux-copy` and `accessibility-review`); SKF Cloud's `list_skills` MCP
+tool returns them as `load_with`, so an agent that picks the skill loads
+its companions too. It replaces the list, and an empty value removes it.
+List only skills that always help with this one's work; a skill that
+helps only sometimes stays in the SKILL.md text. Companion files (e.g. `EXAMPLES.md`, or nested paths
 like `refs/example.md`) are staged from local disk via repeatable
 `--file <relative-path>=<local-source-path>` flags; `--file SKILL.md=<path>`
 can be used instead of stdin (any case of the skill-root name, e.g.

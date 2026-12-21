@@ -1456,7 +1456,7 @@
     {
       "type": "agents",
       "name": "agents-core",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "scope": "source",
       "path": "inventory/agents/core.md",
       "installable": false,
@@ -1465,7 +1465,7 @@
     {
       "type": "agents",
       "name": "codex-agents",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "scope": "codex",
       "path": "inventory/agents/codex/AGENTS.md",
       "installable": false,
@@ -1478,7 +1478,7 @@
     {
       "type": "agents",
       "name": "copilot-cli-agents",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "scope": "copilot-cli",
       "path": "inventory/agents/copilot-cli/agents.instructions.md",
       "installable": false,
@@ -1491,7 +1491,7 @@
     {
       "type": "agents",
       "name": "claude-code-agents",
-      "version": "0.1.21",
+      "version": "0.1.22",
       "scope": "claude-code",
       "path": "inventory/agents/claude-code/CLAUDE.md",
       "installable": false,
@@ -1504,7 +1504,7 @@
     {
       "type": "agents",
       "name": "grok-agents",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "scope": "grok",
       "path": "inventory/agents/grok/AGENTS.md",
       "installable": false,
@@ -1518,7 +1518,7 @@
   "instructionVariants": [
     {
       "name": "full",
-      "version": "0.1.18",
+      "version": "0.1.19",
       "description": "Today's full process instructions (core.md) for AGENTS.md, plus the Claude Code overlay for CLAUDE.md; delivered per project by skf sync.",
       "core": "inventory/agents/core.md",
       "claude": "inventory/agents/claude-code/CLAUDE.md",
@@ -1529,7 +1529,7 @@
     },
     {
       "name": "cloud",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "description": "Compact workflow rules (tiers, gates, independent review, git, security, docs-with-code) for repos worked by cloud sessions and Claude Project threads; no local-only facilities. Needs the claude-code shim.",
       "core": "inventory/agents/variants/cloud/core.md",
       "claude": "inventory/agents/variants/cloud/CLAUDE.md",
@@ -1757,10 +1757,10 @@
     },
     {
       "name": "no-match-skill",
-      "version": "0.1.0",
-      "description": "When no installed skill fits a task, ask once whether to check the Skill Forge catalog for a session install.",
+      "version": "0.2.0",
+      "description": "When no installed skill fits a task, look it up with SKF Cloud's suggest_skills and say which skills were loaded; without the connector, ask once whether to check the catalog.",
       "fits": "uses the Skill Forge catalog",
-      "skip": "the owner does not want the question",
+      "skip": "the owner does not want skills looked up or loaded on their own, nor the question",
       "coordinator": true,
       "in": [
         "cloud"

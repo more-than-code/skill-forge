@@ -81,6 +81,23 @@ no API for Project settings. What each line does:
   environment's project (opted in on the Console Project page or with the `update_project_skills`
   MCP tool) and install them from the registry, keeping the last list when SKF Cloud cannot be
   reached. `SKF_PROJECT_SKILLS=0` turns the read off.
+- Third-party skills (spec: issue #190): a name the registry at `SKF_REF` does not have is
+  looked up in the SKF Cloud catalog (a registry skill whose version misses a range stays a
+  registry range skip)
+  (`GET <catalog>/catalog/v1/skills`, public, no token; `https://ingest.skillforgecloud.com` by
+  default, `SKF_CATALOG_URL` to change it, `SKF_CATALOG=0` to turn it off). A live row (or,
+  for a range, the highest live or superseded version inside every range) installs from its
+  author's GitHub repository at the row's pinned commit, each file checked against the row's
+  SHA-256; a mismatch fails that skill alone. The registry wins a name both have. A skill
+  whose newest version is retired installs nothing at any version (retiring stops every
+  version), is recorded as a `catalog-retired` skip and is reported by doctor as
+  `D-catalog-skill-retired`, with what replaces it. `state.json` records the source and commit
+  under `catalog`. When the catalog cannot be read, installed copies stay as they are, from
+  the environment, the Project's list or a repo, on install, top-up and refresh; the failure
+  (`state.json` `catalogError`, doctor `D-catalog-unreachable`) makes the next thread start
+  retry.
+  `SKF_CATALOG_RAW` overrides the raw-file host (tests and mirrors); a local-path `SKF_BASE`
+  reads `<base>/catalog/skills.json` and `<base>/github/<owner>/<repo>/`.
 - Thread-start refresh (`docs/THREAD-REFRESH.md`): a thread starts from the environment's
   cached snapshot, which can be days behind `main`. After a recorded install, `install`
   writes a user-level SessionStart hook into `~/.claude/settings.json` (merged with any other
@@ -177,7 +194,8 @@ no API for Project settings. What each line does:
   kept only in `CLAUDE.md` with no `AGENTS.md`). It lists each repo's local-session `ensure`
   hook as present, missing or not needed (`localHooks`; a repo that declares skills without one
   is a `D-repo-hook-missing` note), reports a declared skill the registry tags `retired`
-  (`D-skill-retired`, with who declares it), notes a skill installed at an older published
+  (`D-skill-retired`, with who declares it), one the SKF Cloud catalog retired
+  (`D-catalog-skill-retired`), a catalog it could not read (`D-catalog-unreachable`), notes a skill installed at an older published
   version because a repo's range asks for it (`D-skill-older`; a range no published version
   fits stays `D-skill-range`, with the versions available), reports a missing home refresh hook in a thread
   (`D-refresh-hook-missing`) even when nothing is behind, and ends every report, a clean one

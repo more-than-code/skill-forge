@@ -11,13 +11,24 @@ This repository evaluates and evolves agent artifacts (instructions, skills, sub
 
 Pull requests go into `dev`; CI does not test them (above), so the gates run on a machine before each merge.
 
-- **Gates**, the same set CI runs on a release, every test included:
-  1. `npm ci`
-  2. `node bin/cli.js validate` (it needs `dev`'s full history: `git fetch --unshallow origin dev` in a shallow clone)
-  3. `curl -fsSL https://raw.githubusercontent.com/more-than-code/product-kit/d9013bbb7b70493c6df2044a45d0e56e95492c93/actions/path-gates/index.mjs -o "${TMPDIR:-/tmp}/path-gates.mjs" && INPUT_COVERAGE=true node "${TMPDIR:-/tmp}/path-gates.mjs"` (path map coverage, the action pinned in `ci.yml`)
-  4. `env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN npm test` (on Node 22; CI repeats it on Node 24)
-- **Author:** before opening the PR, merge the latest `origin/dev` into the branch and run every gate there.
-- **Merge:** an independent review thread, never the author, merges the PR into the latest `origin/dev` on its own machine, runs every gate there, and merges only if all of them pass. If `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never rebases a pushed branch.
+- **Gates**: the ones the path map selects for the PR's changes against `origin/dev`, with the same map and
+  kit action CI uses on a release (a change no group lets skip runs everything). From the repository root,
+  on the branch with the latest `origin/dev` merged in:
+  ```sh
+  set -o pipefail
+  P="${TMPDIR:-/tmp}/path-gates.mjs"; O="${TMPDIR:-/tmp}/path-gates.out"; : > "$O"
+  curl -fsSL https://raw.githubusercontent.com/more-than-code/product-kit/d9013bbb7b70493c6df2044a45d0e56e95492c93/actions/path-gates/index.mjs -o "$P"
+  INPUT_COVERAGE=true node "$P"                                 # map coverage: always
+  GITHUB_OUTPUT="$O" INPUT_BASE=origin/dev node "$P"            # each changed file's group
+  SKIP=$(sed -n 's/^skip=//p' "$O"); echo "skip: $SKIP"
+  skips() { jq -e --arg c "$1" 'index($c) != null' <<<"$SKIP" >/dev/null; }
+  npm ci
+  node bin/cli.js validate                  # needs dev's full history: git fetch --unshallow origin dev
+  ls test/*.test.mjs | grep -vxF -f <(jq -r '.[]' <<<"$SKIP") > "${TMPDIR:-/tmp}/tests.txt"
+  env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test $(cat "${TMPDIR:-/tmp}/tests.txt")   # Node 22; CI adds 24
+  ```
+- **Author:** before opening the PR, merge the latest `origin/dev` into the branch and run the gates there.
+- **Merge:** an independent review thread, never the author, merges the PR into the latest `origin/dev` on its own machine, runs the gates there, and merges only if all of them pass. If `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never rebases a pushed branch.
 - **Release:** the release PR (`dev` into `main`) runs CI once on the combined diff. A red release run means a merge into `dev` skipped the gates: fix it on `dev` first, then release.
 
 ## Inventory Skill Handling

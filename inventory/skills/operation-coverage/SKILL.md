@@ -23,7 +23,8 @@ description: >
   step needs.
 - **MCP**: an agent can do it with tools, and read back the result. A person acts only on
   the steps only a person takes (the list below), through a deep link a tool returns, and a tool
-  then reads what the person did; or approves a write the product says needs it. No browser automation stands in for a missing tool.
+  then reads what the person did; or approves a write the product says needs it. No browser
+  automation stands in for a missing tool.
 - **In-app agent**, only if the product has one: the assistant inside the product can do what an
   outside agent can do over MCP, and the reverse, or the list says why not.
 

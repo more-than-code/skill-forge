@@ -655,9 +655,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-ujVS2GaCFK/VVoXLkaDuq1M3lM0ca9d+YhfdcglAE2c=",
+      "integrity": "sha256-razp+q58BRfGxzx25vt9KcU+zp15O385pu10opozqhM=",
       "files": {
-        "SKILL.md": "sha256-tdplFEVmfsoBZbBJZR4rthnqUrNN5ooaVhF8x2goLJg="
+        "SKILL.md": "sha256-OLbRTCSlYb8fcVp0WIAkq20lHwXFrrZQJ7yBxlfw6wM="
       }
     },
     "inventory/skills/performance-analysis": {

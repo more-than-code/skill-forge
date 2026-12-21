@@ -3,8 +3,10 @@
 Skills, fixes and ideas are welcome. Open a pull request into `dev`; see
 [AGENTS.md](./AGENTS.md) for the change workflow and the checks to run
 (`npm test`, and `node bin/cli.js lock` and `node bin/cli.js validate` after any
-change to `registry.json` or `inventory/`). CI runs the same checks on every
-pull request (the `light` check), and a pull request merges only once it passes.
+change to `registry.json` or `inventory/`). Pull requests into `dev` run no CI:
+a reviewer runs every check on the pull request merged into the latest `dev`
+and merges only once they all pass (AGENTS.md, "Merging into dev"). CI runs
+them again on each release into `main`.
 
 ## License of contributions
 

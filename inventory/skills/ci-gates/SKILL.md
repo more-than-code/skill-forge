@@ -96,6 +96,41 @@ an agent reading the gates knows a skill-only or docs-only change runs less. The
 itself, the map, the classifier and the package manifests are never in a group: changing how
 checks are chosen runs every check.
 
+## Gates before a dev merge (release-only CI)
+
+Where CI runs only on the release path (opt-in rule `release-only-ci`), the same map picks the
+gates on a machine before each merge into `dev`. The workflow's triggers:
+
+```yaml
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+```
+
+The action's `base` input is `''`: a pull request diffs its target branch, a push or a manual
+run runs every check. AGENTS.md gets a "Merging into dev" section with one block that runs the
+kit action file at the SHA the workflow pins, then each check unless the map lets it skip:
+
+```sh
+(set -eo pipefail   # stops at the first failing gate; exit 0 only if all pass
+P="${TMPDIR:-/tmp}/path-gates.mjs"; O="${TMPDIR:-/tmp}/path-gates.out"; : > "$O"
+curl -fsSL https://raw.githubusercontent.com/more-than-code/product-kit/<pinned sha>/actions/path-gates/index.mjs -o "$P"
+INPUT_COVERAGE=true node "$P"                                 # map coverage: always
+GITHUB_OUTPUT="$O" INPUT_BASE=origin/dev node "$P"            # each changed file's group
+SKIP=$(sed -n 's/^skip=//p' "$O"); echo "skip: $SKIP"
+skips() { jq -e --arg c "$1" 'index($c) != null' <<<"$SKIP" >/dev/null; }
+skips <check> || <that check's commands>                      # one line per check in the map
+)
+```
+
+Run it from the repository root, on the branch with the latest `origin/dev` merged in. The
+subshell keeps `set -e` from closing an interactive shell; without `-e` a failing gate is
+followed by the next and the exit code is the last line's, a false green. Give a
+check's environment flag to every command that needs it (`FLAG=1 build && FLAG=1 guard`).
+
 ## Anti-patterns
 
 | Wrong | Right |

@@ -5,7 +5,7 @@ There are two kinds, switched the same way:
 
 - A **core rule** is a marked section of an instruction variant's text (today
   the `cloud` variant's tiers, gates, review, git, security and the rest).
-- An **opt-in rule** has its own file of at most 15 lines (today `mcp-first`)
+- An **opt-in rule** has its own file of at most 15 lines (today `mcp-first` and `release-only-ci`)
   and its own block in `AGENTS.md`.
 
 No rule has a default that fits every project. Each says what kind of project
@@ -291,7 +291,13 @@ it. The checks only report: nothing is changed or switched on by them.
 
 Today's checks: `gates/path-map` and `kit-first/kit-named` (a repo whose
 `go.mod` or `package.json` names `more-than-code/product-kit`, and whose
-`AGENTS.md` or `CLAUDE.md` names `product-kit`).
+`AGENTS.md` or `CLAUDE.md` names `product-kit`), and the three checks of the opt-in rule
+`release-only-ci` ([issue #206](https://github.com/more-than-code/skill-forge/issues/206)), each
+applying to a repo whose workflows run on pull requests: `merge-section` (`AGENTS.md` or
+`CLAUDE.md` has a "Merging into dev" heading), `release-triggers` (a workflow limits
+`pull_request` to `branches: [main]`, and one has `workflow_dispatch`) and `path-selected-gates`
+(`AGENTS.md` or `CLAUDE.md` runs the path map against `INPUT_BASE=origin/dev`). A file test cannot
+see a ruleset, so a required check left on `dev` is the owner's step.
 
 **In cloud threads.** `install` records each rule's checks in `state.json`
 (`ruleStates.<name>.checks`, optional, as the registry gave them). Doctor,

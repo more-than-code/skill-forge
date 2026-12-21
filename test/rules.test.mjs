@@ -110,8 +110,8 @@ test('the shipped cloud variant marks every core rule, and with no setting compo
   assert.doesNotMatch(core, /§\d/, 'cross-references name the rule, not a section number');
 
   const optIn = registry.rules.filter((rule) => rule.file);
-  assert.deepEqual(optIn.map((rule) => rule.name), ['mcp-first']);
-  assert.deepEqual(registry.optInRules.map((rule) => rule.name), ['mcp-first']);
+  assert.deepEqual(optIn.map((rule) => rule.name), ['mcp-first', 'release-only-ci']);
+  assert.deepEqual(registry.optInRules.map((rule) => rule.name), ['mcp-first', 'release-only-ci']);
   for (const name of ['gates', 'bug-fix', 'independent-review']) {
     assert.deepEqual(registry.rules.find((rule) => rule.name === name).needs, ['risk-tiers']);
   }

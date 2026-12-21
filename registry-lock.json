@@ -147,13 +147,13 @@
     },
     "inventory/skills/ci-gates": {
       "name": "ci-gates",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-oO9rumRb/rJazyCYZRnMBFODnlXhsrGLHg3ZW2CnSEs=",
+      "integrity": "sha256-aEgoJ7EMYkGWZYp5R4TgeDTGQZ/65cuxcyRm78pKeRQ=",
       "files": {
-        "SKILL.md": "sha256-g0SLQFv+Nt1JmXyrpmFfDzD3vZRd/VOpF9c9Stt4m9Q="
+        "SKILL.md": "sha256-bUDxzm9INhkSc60cCU3g5z5JRc2eE5q6zFVqbfgRFNo="
       }
     },
     "inventory/skills/claude-project-steward": {
@@ -1503,6 +1503,15 @@
       "integrity": "sha256-LWuw97itDiC4bbSpko2fBznnFq2zJ2/OynWAd2cc6DY=",
       "files": {
         "mcp-first.md": "sha256-ULTs3x8bdryrka/+8rN68lLcVTajXTD94ZK+9+SGdOo="
+      }
+    },
+    "rule:release-only-ci": {
+      "name": "release-only-ci",
+      "version": "0.1.0",
+      "type": "rule",
+      "integrity": "sha256-T3yq2lqVh+JU5QmMcowUKTaKpRUspuqv284NuzjIRk0=",
+      "files": {
+        "release-only-ci.md": "sha256-Eqfak9LpJUHuBEYGI1UjbMIDxRWc/GxscP+1iTW1p68="
       }
     }
   }

@@ -1442,7 +1442,7 @@
     {
       "type": "skill",
       "name": "ci-gates",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "scope": "custom",
       "path": "inventory/skills/ci-gates",
       "installable": true,
@@ -1543,6 +1543,12 @@
       "version": "0.1.0",
       "description": "Operate products only through their MCP tools, CLI or API; when a tool is missing, file the gap instead of using a browser.",
       "file": "inventory/agents/opt-in/mcp-first.md"
+    },
+    {
+      "name": "release-only-ci",
+      "version": "0.1.0",
+      "description": "CI gates run only on dev-to-main release PRs, main pushes and manual runs; an independent reviewer runs the path map's gates locally before each dev merge.",
+      "file": "inventory/agents/opt-in/release-only-ci.md"
     }
   ],
   "rules": [
@@ -1815,6 +1821,93 @@
       "skip": "the products have none",
       "coordinator": true,
       "file": "inventory/agents/opt-in/mcp-first.md"
+    },
+    {
+      "name": "release-only-ci",
+      "version": "0.1.0",
+      "description": "CI gates run only on dev-to-main release PRs, main pushes and manual runs; an independent reviewer runs the path map's gates locally before each dev merge.",
+      "fits": "releases by fast-forwarding main from a dev branch and runs CI on GitHub",
+      "skip": "there is no dev branch, or outside contributors' pull requests must pass CI before review",
+      "needs": [
+        "gates",
+        "independent-review"
+      ],
+      "file": "inventory/agents/opt-in/release-only-ci.md",
+      "adoption": [
+        {
+          "name": "merge-section",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "#+ *Merging into dev"
+            }
+          ],
+          "fix": "Add a \"Merging into dev\" section to AGENTS.md (skill ci-gates)."
+        },
+        {
+          "name": "release-triggers",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request:\\s*\\n\\s*branches:\\s*\\[\\s*[\"']?main[\"']?\\s*\\]"
+            },
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "workflow_dispatch"
+            }
+          ],
+          "fix": "Run CI only on PRs into main, pushes to main and workflow_dispatch (skill ci-gates)."
+        },
+        {
+          "name": "path-selected-gates",
+          "applies": [
+            {
+              "files": [
+                ".github/workflows/*.yml",
+                ".github/workflows/*.yaml"
+              ],
+              "contains": "pull_request"
+            }
+          ],
+          "adopted": [
+            {
+              "files": [
+                "AGENTS.md",
+                "CLAUDE.md"
+              ],
+              "contains": "INPUT_BASE=origin/dev"
+            }
+          ],
+          "fix": "Run the path map's gates locally before each dev merge (skill ci-gates)."
+        }
+      ]
     }
   ],
   "managedHooks": [

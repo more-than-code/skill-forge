@@ -729,6 +729,13 @@
         "integrity": "sha256-Dp9FsMz9+8dqDt+F5ZKOJZ2T3uF9vzxYm7vSvcSfulk="
       }
     ],
+    "operation-coverage": [
+      {
+        "version": "0.1.0",
+        "commit": "a0022e15d1464719310797b1d2953e81a62ff9c7",
+        "integrity": "sha256-MuZ4yBCdcMDnkODnZN9UHgjWcoL8KvR+kT/Iun9JFGA="
+      }
+    ],
     "phone-usability": [
       {
         "version": "0.1.0",

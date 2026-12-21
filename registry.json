@@ -656,6 +656,10 @@
         "frontend",
         "marketing",
         "site"
+      ],
+      "loadWith": [
+        "ux-copy",
+        "accessibility-review"
       ]
     },
     {
@@ -1385,6 +1389,7 @@
       "requires": "Briefed connector"
     },
     {
+      "type": "skill",
       "name": "go-engineering",
       "version": "0.1.0",
       "scope": "custom",

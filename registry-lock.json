@@ -534,6 +534,7 @@
     "inventory/skills/go-engineering": {
       "name": "go-engineering",
       "version": "0.1.0",
+      "type": "skill",
       "scope": "custom",
       "installable": true,
       "integrity": "sha256-7p+ve157LumLv6V/dkyUHTxwWDbCM6jnzQmAw1etHtQ=",

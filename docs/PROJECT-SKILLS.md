@@ -94,6 +94,47 @@ digits and single hyphens between them, at most 39 characters before `.github`; 
   their Skill Forge CLI: an older one stops with an error (`Skill "acme/posts" is not an installable
   registry skill`, exit 1). An older cloud installer skips the name and installs the rest.
 
+## Organization skills
+
+Spec: skill-forge-cloud issue #130 (section 9), approved by Joe on 2026-12-22.
+
+An organization can keep skills of its own in SKF Cloud, private to it. One is declared by its full name,
+`<organization>/<short name>`, in the same places as any other name. The Project's list is the recommended
+place: a name in a repository's `skill-forge.json` can be seen by everyone who can read the repository, and
+`skf sync` cannot read these skills yet and stops with an error on one.
+
+- **The switch.** An environment reads them only after an owner or admin allows its token: *Allow skills* on the
+  Console's Tokens page, or `set_token_skills`. The token's value stays the same. It holds while the person who
+  made the token is a member of the organization; after that the environment needs a new token.
+- **The read:** `GET <SKF_CLOUD_URL>/skills/v1/org` with the ingest token gives the organization's names (the
+  current one, then its old ones) and every version with its files' hashes (3 s limit). It is asked only when a
+  declared name has a `/` or an organization skill is installed, so other setups make no new request. A name
+  under one of those names is the organization's own; every other name resolves as before.
+- **Install:** the highest live version, or the highest live or superseded one inside every declared range. Its text
+  (`GET /skills/v1/org/<short>/<version>`, 10 s limit) is fetched only when its files differ from the copy on
+  disk, and every file is checked against its hash before anything is written.
+- **Every thread start** checks them, also when Skill Forge's `main` has not moved.
+- Short-name clashes, project removals and edited copies work as for any skill.
+
+| What the installer meets | What it does |
+|---|---|
+| Not allowed (`403`), token refused (`401`), timeout, `429`, server error | Keeps the installed copies, adds none, says why, and asks again at the next start |
+| An SKF Cloud without the route (`404`), or none configured | Adds none and keeps the installed copies; other skills are unaffected |
+| The skill is retired or deleted, or the token now belongs to another organization | Removes the copy unless it was edited, and says so |
+| A file that does not match its hash | Writes nothing of that skill and keeps the old copy |
+| An unknown name | Not installed: "not found in this organization or the catalog", whether or not another organization has it |
+
+- **Records:** `state.json` gains three optional fields: `orgSkills` (`{ "<short>": { "version", "name" } }`),
+  `orgNames` (the organization's names, the current one first; only while one is installed or declared) and
+  `orgSkillsError` (why the last read failed). A retired one is in `skipped` with reason `org-retired`. An older
+  script ignores all of it; an older state reads as none.
+- **Doctor:** `D-org-skills-off` (the environment is not allowed), `D-org-skills-unreachable` (the last read
+  failed), `D-org-skill-unknown` (no published skill of that name), `D-org-skill-retired`, all issues, and
+  `D-org-name-old` (a note: declared under an old name of the organization, which keeps working).
+- **Install report and usage** send the full name in the fields they already have. No new `reason` is sent, because
+  an SKF Cloud refuses a whole report over one it does not know; the Console Project page works out why one is
+  missing by itself.
+
 ## What it records and reports
 
 - `state.json` gains an optional `project`: `{ "skills": [name], "rules": [name], "excluded": [name],

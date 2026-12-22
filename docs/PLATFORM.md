@@ -218,6 +218,10 @@ GitHub.
 | Decision 2 | `server/` | The private repo `more-than-code/skill-forge-cloud` (open question 6) |
 | Decision 4 | Only the owner proposes | Tenant members propose |
 
+**Replaced since (2026-12-22):** an organization's private skills are not in a git registry behind a GitHub App. SKF Cloud
+stores their text itself and serves it to the organization's allowed environments (skill-forge-cloud issue #130;
+[PROJECT-SKILLS.md](PROJECT-SKILLS.md), "Organization skills"). The registry rows in this document describe the earlier plan.
+
 ## Contract diff
 
 | Surface | Before | After |

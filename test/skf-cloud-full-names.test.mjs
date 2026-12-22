@@ -86,6 +86,8 @@ async function world(base, repos = {}, project = null) {
     req.on('data', (chunk) => { body += chunk; });
     req.on('end', () => {
       if (body) cloud.bodies.push({ url: req.url, body: JSON.parse(body) });
+      // An SKF Cloud without organization skills (test/skf-cloud-org-skills.test.mjs has one with them).
+      if (req.url.startsWith('/skills/')) return res.writeHead(404).end();
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(req.url === '/ingest/v1/project-skills'
         ? JSON.stringify({ v: 1, project: { id: 'p1', name: 'Demo' }, skills: (cloud.project?.skills ?? []).map((name) => ({ name })), excluded: (cloud.project?.excluded ?? []).map((name) => ({ name })) })

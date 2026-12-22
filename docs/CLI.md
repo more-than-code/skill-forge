@@ -561,8 +561,8 @@ Site shows it as "Requires" so people can tell a product-tied skill from a
 general one, and an empty value removes it. General skills leave it out, and
 an agent tool (Claude Code, Codex) or a subject such as Vercel is not a
 requirement. `--load-with` lists up to five other installable registry
-skills that belong in the same session as this one (`landing-page` loads
-with `ux-copy` and `accessibility-review`); SKF Cloud's `list_skills` MCP
+skills, or third-party skills in the SKF Cloud catalog, that belong in the same session as this one (`ui-design-tokens`
+loads with `quiet-ui-style-guide`, for example); SKF Cloud's `list_skills` MCP
 tool returns them as `load_with`, so an agent that picks the skill loads
 its companions too. It replaces the list, and an empty value removes it.
 List only skills that always help with this one's work; a skill that

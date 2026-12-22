@@ -602,7 +602,8 @@ async function validateRegistry({ strictHistory = false } = {}) {
       reportValidationError(errors, `${key} requires must be ${REQUIRES_RULE}, such as "Briefed connector"`);
     }
 
-    // Skills to load with this one (docs/DESIGN.md, 2026-12-21): other registry skills, no repeats.
+    // Skills to load with this one (docs/DESIGN.md, 2026-12-21): other installable registry skills, or a name the
+    // registry lacks, which SKF Cloud resolves from its catalog (a third-party skill, spec #190); no repeats.
     if (skill.loadWith !== undefined) {
       const list = skill.loadWith;
       if (!Array.isArray(list) || list.length === 0 || list.length > LOAD_WITH_MAX || !list.every((n) => typeof n === 'string')) {
@@ -612,7 +613,11 @@ async function validateRegistry({ strictHistory = false } = {}) {
         for (const other of list) {
           const target = skills.get(other);
           if (other === skill.name) reportValidationError(errors, `${key} loadWith names the skill itself`);
-          else if (!target) reportValidationError(errors, `${key} loadWith names ${other}, which is not a registry skill`);
+          else if (!target && !SKILL_NAME_PATTERN.test(other)) reportValidationError(errors, `${key} loadWith names ${other}, which is not a skill name`);
+          else if (!target) {
+            // A third-party skill from the SKF Cloud catalog; a misspelt name would be dropped there, so say so.
+            warnings.push(`${key} loadWith names ${other}, which is not in this registry: SKF Cloud loads it only while it is a live catalog skill`);
+          }
           else if (target.installable === false || (target.tags || []).includes('retired')) {
             reportValidationError(errors, `${key} loadWith names ${other}, which is retired or not installable`);
           }
@@ -2862,7 +2867,7 @@ skillCommand
   .option('--set-version <semver>', 'Registry version, e.g. 0.2.0 (required when creating a new skill; named --set-version to avoid colliding with the global -V/--version flag)')
   .option('--tags <list>', 'Comma-separated tags; replaces existing tags when provided')
   .option('--requires <text>', 'Product or connector the skill needs to work, e.g. "Briefed connector"; an empty value removes it')
-  .option('--load-with <list>', 'Comma-separated registry skills to load with this one, e.g. "ux-copy,accessibility-review"; replaces the list, an empty value removes it')
+  .option('--load-with <list>', 'Comma-separated skills to load with this one (registry skills, or third-party skills in the SKF Cloud catalog), e.g. "ui-design-tokens,phone-usability"; replaces the list, an empty value removes it')
   .option('--installable <bool>', '"true" or "false"; defaults to "true" for new skills, unchanged on update')
   .option('--file <assignment>', 'Additional file to write, formatted <relative-path>=<local-source-path>; repeatable. Use "SKILL.md=<path>" instead of stdin, or any other relative path for a companion file', (value, previous) => [...previous, value], [])
   .option('--remove-file <relativePath>', 'Companion file to delete from the skill directory; repeatable. Cannot remove "SKILL.md" — use "skill delete" to remove the whole skill', (value, previous) => [...previous, value], [])
@@ -2909,10 +2914,12 @@ skillCommand
       if (isNew && options.skipSkillMd) throw new Error('--skip-skill-md cannot be used when creating a new skill; SKILL.md is required.');
       if (options.loadWith !== undefined) {
         const list = splitTags(options.loadWith);
-        const usable = new Set(registry.skills.filter((s) => s.installable !== false && !(s.tags || []).includes('retired')).map((s) => s.name));
-        const bad = list.filter((other) => other === name || !usable.has(other));
+        // A name the registry lacks is a third-party skill from the SKF Cloud catalog (spec #190).
+        const known = new Map(registry.skills.map((s) => [s.name, s]));
+        const unusable = (s) => s.installable === false || (s.tags || []).includes('retired');
+        const bad = list.filter((other) => other === name || !SKILL_NAME_PATTERN.test(other) || (known.has(other) && unusable(known.get(other))));
         if (list.length > LOAD_WITH_MAX || new Set(list).size !== list.length || bad.length) {
-          throw new Error(`--load-with must name 1 to ${LOAD_WITH_MAX} other installable registry skills, each once${bad.length ? `; not usable: ${bad.join(', ')}` : ''}.`);
+          throw new Error(`--load-with must name 1 to ${LOAD_WITH_MAX} other installable registry skills or SKF Cloud catalog skills, each once${bad.length ? `; not usable: ${bad.join(', ')}` : ''}.`);
         }
       }
 

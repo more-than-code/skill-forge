@@ -51,7 +51,9 @@ import {
   resolveHostsFile
 } from '../lib/hosts.js';
 import { composeRuleSections, parseRuleSections } from '../lib/rule-sections.js';
-import { catalogConfig, fetchCatalogSkill, pickCatalogRow, readCatalog } from '../lib/catalog.js';
+import {
+  IMPORT_SHORT_NAMES, OFFICIAL_NAMESPACE, catalogConfig, fetchCatalogSkill, fullNamesFor, pickCatalogRow, readCatalog, shortOf
+} from '../lib/catalog.js';
 import {
   VERSION_INDEX_NAME, buildVersionIndex, changedWithoutBump, checkVersionIndex, historyState, lockReader, resolveOlderSkill, versionIndexPath
 } from '../lib/version-index.js';
@@ -255,7 +257,8 @@ function resolveSkill(registry, requested) {
 
   if (scoped) {
     const [scope, name, extra] = requested.split('/');
-    const match = !extra && scope === 'custom'
+    // An official skill's full name, skill-forge/<name>, means the same as its short name.
+    const match = !extra && (scope === 'custom' || scope === OFFICIAL_NAMESPACE)
       ? skills.find((skill) => skill.scope === 'custom' && skill.name === name)
       : skills.find((skill) => skillKey(skill) === requested);
     return { skill: match, ambiguous: false };
@@ -563,6 +566,10 @@ async function validateRegistry({ strictHistory = false } = {}) {
     if (skillKeys.has(key)) reportValidationError(errors, `duplicate skill key ${key}`);
     skillKeys.add(key);
     names.set(skill.name, [...(names.get(skill.name) || []), key]);
+    // Projects declare these third-party skills by short name, and the registry wins every name it has.
+    if (IMPORT_SHORT_NAMES.has(skill.name)) {
+      reportValidationError(errors, `${key} takes the short name of a third-party skill in the SKF Cloud catalog, which keeps it for good; choose another name`);
+    }
 
     if (!skill.name) reportValidationError(errors, `skill at ${skill.path} missing name`);
     if (!skill.version) reportValidationError(errors, `${key} missing version`);
@@ -1676,25 +1683,43 @@ function skillSourceDir(skill) {
   return skill.sourceDir ?? assertPathWithinInventorySkills(skill.path);
 }
 
+/** One declaration of a skill, grouped by its short name (the folder), so both spellings of a name are one skill. */
+function addDeclared(byShort, declared, range, origin) {
+  const short = shortOf(declared);
+  byShort.set(short, [...(byShort.get(short) || []), { declared, range, origin }]);
+}
+
+/**
+ * The one skill every declaration in a group (addDeclared) means: from the registry, else from `catalog`
+ * (resolveCatalogSkills, which has already refused two different skills). A name neither has is an error: a full name
+ * never falls back to another skill with the same short name.
+ */
+function resolveDeclared(registry, catalog, name, ranges) {
+  const official = resolveSkill(registry, name).skill;
+  const fromCatalog = catalog.get(name);
+  const unknown = ranges.find(({ declared }) => !resolveSkill(registry, declared).skill?.installable && !fromCatalog?.names.has(declared));
+  if (unknown) throw new Error(`Skill "${unknown.declared}" is not an installable registry skill. See "${CLI_NAME} list".`);
+  const item = { name, ranges: ranges.map(({ range }) => range) };
+  const namespaced = ranges.some(({ declared }) => declared.includes('/'));
+  if (fromCatalog) {
+    return { ...item, skill: fromCatalog.skill, full: fromCatalog.full, shortMeansThis: fromCatalog.shortMeansThis, namespaced };
+  }
+  const miss = ranges.find(({ range }) => !satisfiesRange(official.version, range));
+  return { ...item, skill: miss ? olderSkillOrThrow(official, ranges, miss) : official, full: `${OFFICIAL_NAMESPACE}/${name}`, shortMeansThis: true, namespaced };
+}
+
 function resolveOverlay(registry, overlay, resolution, catalog = new Map()) {
   const tracked = new Set([...resolution.resolved.map(({ name }) => name), ...resolution.locals.map(({ name }) => name)]);
   const resolved = [];
   const deps = Object.entries(overlay?.skills?.dependencies || {}).sort((a, b) => a[0].localeCompare(b[0]));
-  for (const [name, range] of deps) {
-    if (tracked.has(name)) {
-      throw new Error(`"${name}" is already declared in ${PROJECT_MANIFEST_NAME}; remove it from ${PROJECT_OVERLAY_NAME}.`);
+  const rangesByShort = new Map();
+  for (const [declared, range] of deps) {
+    if (tracked.has(shortOf(declared))) {
+      throw new Error(`"${declared}" is already declared in ${PROJECT_MANIFEST_NAME}; remove it from ${PROJECT_OVERLAY_NAME}.`);
     }
-    const { skill } = resolveSkill(registry, name);
-    if ((!skill || !skill.installable) && catalog.has(name)) {
-      resolved.push({ name, skill: catalog.get(name) });
-      continue;
-    }
-    if (!skill || !skill.installable) {
-      throw new Error(`Skill "${name}" is not an installable registry skill. See "${CLI_NAME} list".`);
-    }
-    const ranges = [{ range, origin: PROJECT_OVERLAY_NAME }];
-    resolved.push({ name, skill: satisfiesRange(skill.version, range) ? skill : olderSkillOrThrow(skill, ranges, ranges[0]) });
+    addDeclared(rangesByShort, declared, range, PROJECT_OVERLAY_NAME);
   }
+  for (const [name, ranges] of rangesByShort) resolved.push(resolveDeclared(registry, catalog, name, ranges));
   return resolved;
 }
 
@@ -1894,7 +1919,8 @@ async function gitTrackedPaths(projectRoot, relPaths) {
  * Registry skills the $HOME profile already installs at a version every range of this repo
  * accepts: with ignored copies, the project needs no second copy (Claude Code prefers the
  * personal one anyway). `conflicts` are $HOME copies outside a range, which would win anyway.
- * SKF_NO_HOME=1 (sync --no-home) turns it off.
+ * SKF_NO_HOME=1 (sync --no-home) turns it off. A $HOME copy of another skill with the same short name provides
+ * nothing and is a conflict too (`other`, its full name).
  */
 async function homeProvidedSkills(projectRoot, resolution, noHome) {
   const provided = new Map();
@@ -1902,7 +1928,7 @@ async function homeProvidedSkills(projectRoot, resolution, noHome) {
   const home = os.homedir();
   if (noHome || path.resolve(projectRoot) === path.resolve(home)) return { provided, conflicts };
   const homeLock = await fs.readJson(projectLockPath(home)).catch(() => null);
-  for (const { name, ranges } of resolution.resolved) {
+  for (const { name, ranges, full, shortMeansThis } of resolution.resolved) {
     const entry = homeLock?.skills?.[name];
     if (!isManagedSource(entry?.source) || typeof entry.version !== 'string') continue;
     const homeCopy = path.join(home, PROJECT_NEUTRAL_SKILL_DIR, name);
@@ -1912,6 +1938,11 @@ async function homeProvidedSkills(projectRoot, resolution, noHome) {
     // An edited or damaged $HOME copy is not a substitute: the project then installs its own.
     if ((await hashTree(homeCopy)).integrity !== entry.integrity) continue;
     const version = printableOnly(entry.version);
+    // An entry with no namespace was declared by its short name.
+    if (entry.namespace === undefined ? !shortMeansThis : `${entry.namespace}/${name}` !== full) {
+      conflicts.push({ name, version, ranges, full, other: entry.namespace === undefined ? name : printableOnly(`${entry.namespace}/${name}`) });
+      continue;
+    }
     if (ranges.every((range) => satisfiesRange(entry.version, range))) provided.set(name, version);
     else conflicts.push({ name, version, ranges });
   }
@@ -1920,18 +1951,21 @@ async function homeProvidedSkills(projectRoot, resolution, noHome) {
 
 /**
  * Every name the profile and overlay declare, with its ranges, that the registry has no installable skill for, resolved
- * from the SKF Cloud catalog (spec #190) and fetched into the cache. Reads the catalog only when such a name exists; a
- * name the catalog lacks too is left for resolveProjectProfile's usual error.
+ * from the SKF Cloud catalog (spec #190) and fetched into the cache, keyed by short name: { skill, full, names (the
+ * declared names that mean it), shortMeansThis }. Reads the catalog only when such a name exists; a name the catalog
+ * lacks too is left for resolveDeclared's usual error. Two different skills with one short name are an error here: they
+ * would share a folder.
  */
 async function resolveCatalogSkills(registry, manifest, overlay = null) {
   const wanted = new Map();
-  const add = (name, range) => wanted.set(name, [...(wanted.get(name) || []), range]);
+  const add = (name, range, origin) => addDeclared(wanted, name, range, origin);
   for (const profileName of manifest.extends || []) {
-    for (const [name, range] of Object.entries((registry.profiles || {})[profileName] || {})) add(name, range);
+    for (const [name, range] of Object.entries((registry.profiles || {})[profileName] || {})) add(name, range, `profile "${profileName}"`);
   }
-  for (const [name, range] of Object.entries(manifest.skills?.dependencies || {})) add(name, range);
-  for (const [name, range] of Object.entries(overlay?.skills?.dependencies || {})) add(name, range);
-  const missing = [...wanted.entries()].filter(([name]) => !resolveSkill(registry, name).skill?.installable);
+  for (const [name, range] of Object.entries(manifest.skills?.dependencies || {})) add(name, range, PROJECT_MANIFEST_NAME);
+  for (const [name, range] of Object.entries(overlay?.skills?.dependencies || {})) add(name, range, PROJECT_OVERLAY_NAME);
+  const isOfficial = (name) => Boolean(resolveSkill(registry, name).skill?.installable);
+  const missing = [...wanted.values()].flat().map(({ declared }) => declared).filter((name) => !isOfficial(name));
   const found = new Map();
   const config = catalogConfig();
   if (missing.length === 0 || !config) return found;
@@ -1939,25 +1973,49 @@ async function resolveCatalogSkills(registry, manifest, overlay = null) {
   try {
     rows = await readCatalog(config);
   } catch (error) {
-    const names = missing.map(([name]) => `"${name}"`).join(', ');
+    const names = [...new Set(missing)].map((name) => `"${name}"`).join(', ');
     throw new Error(`Skill ${names} is not an installable registry skill, and ${error.message}.`);
   }
-  for (const [name, ranges] of missing.sort((a, b) => a[0].localeCompare(b[0]))) {
-    const pick = pickCatalogRow(rows, name, ranges);
-    if (!pick) continue;
-    if (pick.problem) throw new Error(`Skill "${name}" ${pick.problem}.`);
+  // What each declared name means: `id` is the name the catalog declares the skill by, so both spellings share it.
+  const identify = (name) => {
+    if (isOfficial(name)) return { id: `${OFFICIAL_NAMESPACE}/${shortOf(name)}`, full: `${OFFICIAL_NAMESPACE}/${shortOf(name)}` };
+    const row = rows.find((entry) => (name.includes('/') ? entry.full : entry.name) === name);
+    return row ? { id: row.name, full: row.full } : null;
+  };
+  for (const [short, declarations] of [...wanted.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (declarations.every(({ declared }) => isOfficial(declared))) continue;
+    const known = [];
+    for (const entry of declarations) {
+      const meaning = identify(entry.declared);
+      if (meaning) {
+        known.push({ ...entry, ...meaning });
+        continue;
+      }
+      const options = entry.declared.includes('/') ? [] : fullNamesFor(rows, entry.declared);
+      if (options.length > 0) throw new Error(`Skill "${entry.declared}" is not an installable registry skill. The SKF Cloud catalog has ${options.join(' and ')}: declare it by its full name.`);
+    }
+    const [first] = known;
+    const other = known.find(({ id }) => id !== first.id);
+    if (other) {
+      throw new Error(`"${first.full}" (${first.origin}) and "${other.full}" (${other.origin}) are different skills with the same short name, and both would be installed in ${toPosix(PROJECT_NEUTRAL_SKILL_DIR)}/${short}; remove one of them.`);
+    }
+    if (!first || isOfficial(first.declared)) continue;
+    const pick = pickCatalogRow(rows, first.id, known.map(({ range }) => range));
+    if (pick.problem) throw new Error(`Skill "${first.declared}" ${pick.problem}.`);
     const { row } = pick;
-    found.set(name, { name, version: row.version, commit: row.commit, catalog: row.source, sourceDir: await fetchCatalogSkill(config, row) });
+    found.set(short, {
+      full: row.full,
+      names: new Set(known.map(({ declared }) => declared)),
+      shortMeansThis: row.name === short,
+      skill: { name: short, version: row.version, commit: row.commit, catalog: row.source, sourceDir: await fetchCatalogSkill(config, row) }
+    });
   }
   return found;
 }
 
 function resolveProjectProfile(registry, manifest, catalog = new Map()) {
   const rangesByName = new Map();
-  const addRange = (name, range, origin) => {
-    if (!rangesByName.has(name)) rangesByName.set(name, []);
-    rangesByName.get(name).push({ range, origin });
-  };
+  const addRange = (name, range, origin) => addDeclared(rangesByName, name, range, origin);
 
   for (const profileName of manifest.extends || []) {
     const profile = (registry.profiles || {})[profileName];
@@ -1991,16 +2049,7 @@ function resolveProjectProfile(registry, manifest, catalog = new Map()) {
 
   const resolved = [];
   for (const [name, ranges] of [...rangesByName.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    const { skill } = resolveSkill(registry, name);
-    if ((!skill || !skill.installable) && catalog.has(name)) {
-      resolved.push({ name, skill: catalog.get(name), ranges: ranges.map(({ range }) => range) });
-      continue;
-    }
-    if (!skill || !skill.installable) {
-      throw new Error(`Skill "${name}" is not an installable registry skill. See "${CLI_NAME} list".`);
-    }
-    const miss = ranges.find(({ range }) => !satisfiesRange(skill.version, range));
-    resolved.push({ name, skill: miss ? olderSkillOrThrow(skill, ranges, miss) : skill, ranges: ranges.map(({ range }) => range) });
+    resolved.push(resolveDeclared(registry, catalog, name, ranges));
   }
   return { resolved, locals };
 }
@@ -2086,10 +2135,12 @@ async function buildProjectLock(projectRoot, registry, resolution, source = 'reg
   const lockIntegrity = await hashBytes(await fs.readFile(REGISTRY_LOCK_PATH));
 
   const skills = {};
-  for (const { name, skill } of resolution.resolved) {
+  for (const { name, skill, full, namespaced } of resolution.resolved) {
     const { integrity } = await hashTree(skillSourceDir(skill));
     const entrySource = skill.catalog && source === 'registry' ? 'catalog' : source;
     skills[name] = { version: skill.version, integrity, source: entrySource, ...(skill.commit ? { commit: skill.commit } : {}) };
+    // Only for a skill declared by its full name, so a lock from before full names stays as it was.
+    if (namespaced) skills[name].namespace = full.slice(0, full.indexOf('/'));
   }
   for (const { name, relPath } of resolution.locals) {
     const absPath = path.join(projectRoot, relPath);
@@ -2555,7 +2606,11 @@ async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HO
       : `.gitignore still has the "${GITIGNORE_BLOCK_START}" block, but "generated" is not "ignored"; run "${CLI_NAME} sync" to remove it.`);
   }
   if (ignoredMode) {
-    for (const { name, version, ranges } of home.conflicts) {
+    for (const { name, version, ranges, full, other } of home.conflicts) {
+      if (other) {
+        issues.push(`$HOME has another skill named ${name} (${other}@${version}), not this repo's ${full}; Claude Code prefers the personal copy, so remove it from ~/${PROJECT_MANIFEST_NAME} and run "${CLI_NAME} home sync".`);
+        continue;
+      }
       issues.push(`$HOME has ${name}@${version}, outside this repo's range ${ranges.join(', ')}; Claude Code prefers the personal copy, so update the $HOME profile ("${CLI_NAME} home sync") or this range.`);
     }
     const tree = git ?? await gitWorkTreeInfo(projectRoot);
@@ -3140,26 +3195,28 @@ async function collectStalePins(skillName, version) {
     } catch {
       continue;
     }
-    const range = manifest.skills?.dependencies?.[skillName];
-    if (!range) continue;
-    let ok = false;
-    try {
-      ok = satisfiesRange(version, range);
-    } catch {
-      ok = false;
+    for (const declared of [shortOf(skillName), `${OFFICIAL_NAMESPACE}/${shortOf(skillName)}`]) {
+      const range = manifest.skills?.dependencies?.[declared];
+      if (!range) continue;
+      let ok = false;
+      try {
+        ok = satisfiesRange(version, range);
+      } catch {
+        ok = false;
+      }
+      if (!ok) stale.push({ kind, root, range, declared });
     }
-    if (!ok) stale.push({ kind, root, range });
   }
   return stale;
 }
 
-async function rewritePins(stalePins, skillName, nextVersion) {
+async function rewritePins(stalePins, nextVersion) {
   const nextRange = `^${nextVersion}`;
   const updated = [];
   for (const pin of stalePins) {
     const manifest = await readProjectManifest(pin.root);
-    const from = manifest.skills.dependencies[skillName];
-    manifest.skills.dependencies[skillName] = nextRange;
+    const from = manifest.skills.dependencies[pin.declared];
+    manifest.skills.dependencies[pin.declared] = nextRange;
     await writeProjectManifest(pin.root, manifest);
     updated.push({ kind: pin.kind, root: pin.root, from, to: nextRange });
   }
@@ -3191,7 +3248,7 @@ async function maybeUpdateStalePins(skillName, nextVersion, options) {
   }
 
   if (shouldUpdate) {
-    return { stalePins: [], updatedPins: await rewritePins(stalePins, skillName, nextVersion) };
+    return { stalePins: [], updatedPins: await rewritePins(stalePins, nextVersion) };
   }
 
   return {
@@ -3500,6 +3557,16 @@ async function promptForRegistrySkills(registry) {
   }
 }
 
+/**
+ * The key `project add` writes for a skill: the name it is declared by, or the spelling the manifest already has.
+ * Another skill with the same short name is refused, as sync would.
+ */
+function declaredKey(registry, manifest, skill, full) {
+  const key = Object.keys(manifest.skills.dependencies).find((name) => shortOf(name) === shortOf(skill.name));
+  if (!key || [skill.name, full].includes(key) || resolveSkill(registry, key).skill === skill) return key ?? skill.name;
+  throw new Error(`"${full}" has the same short name as "${key}", which is already declared, and both would be installed in one folder; remove that one first.`);
+}
+
 async function runProjectAdd(projectRoot, skillNames, { syncHint }) {
   const registry = await readRegistry();
   const manifest = await readProjectManifest(projectRoot);
@@ -3531,18 +3598,26 @@ async function runProjectAdd(projectRoot, skillNames, { syncHint }) {
       });
       const pick = pickCatalogRow(catalogRows, name);
       if (pick?.problem) throw new Error(`Skill "${name}" ${pick.problem}.`);
-      if (pick) skill = { name, version: pick.row.version, installable: true, tags: (Array.isArray(pick.row.tags) ? pick.row.tags : []).filter((tag) => typeof tag === 'string') };
+      if (pick) skill = { name: pick.row.name, full: pick.row.full, version: pick.row.version, installable: true, tags: (Array.isArray(pick.row.tags) ? pick.row.tags : []).filter((tag) => typeof tag === 'string') };
     }
     if (!skill || !skill.installable) {
+      const options = name.includes('/') ? [] : fullNamesFor(catalogRows ?? [], name);
+      if (options.length > 0) throw new Error(`Skill "${name}" is not an installable registry skill. The SKF Cloud catalog has ${options.join(' and ')}: add it by its full name.`);
       throw new Error(`Skill "${name}" is not an installable registry skill or SKF Cloud catalog skill. See "${CLI_NAME} list".`);
     }
-    if (manifest.skills.local?.[skill.name]) {
-      throw new Error(`"${skill.name}" is already declared in skills.local; a name cannot be both.`);
+    const short = shortOf(skill.name);
+    if (manifest.skills.local?.[short]) {
+      throw new Error(`"${short}" is already declared in skills.local; a name cannot be both.`);
     }
     const range = `^${skill.version}`;
-    manifest.skills.dependencies[skill.name] = range;
+    // A skill already declared in its other spelling keeps that one, so it is never declared twice.
+    const key = declaredKey(registry, manifest, skill, skill.full ?? `${OFFICIAL_NAMESPACE}/${skill.name}`);
+    manifest.skills.dependencies[key] = range;
     const tags = (skill.tags || []).join(', ') || '—';
-    console.log(chalk.green(`+ ${skill.name} ${range}`) + chalk.gray(` (tags: ${tags})`));
+    console.log(chalk.green(`+ ${key} ${range}`) + chalk.gray(` (tags: ${tags})`));
+    if (key.includes('/')) {
+      console.log(chalk.yellow(`  note: ${key} is a full name. A Skill Forge CLI from before full names stops with an error on it, so everyone who runs "${syncHint}" here needs an updated one.`));
+    }
   }
 
   await writeProjectManifest(projectRoot, manifest);
@@ -3570,7 +3645,7 @@ async function runOverlayAdd(projectRoot, skillNames) {
     if (!skill || !skill.installable) {
       throw new Error(`Skill "${name}" is not an installable registry skill. See "${CLI_NAME} list".`);
     }
-    if (tracked.has(skill.name)) {
+    if (tracked.has(shortOf(skill.name))) {
       throw new Error(`"${skill.name}" is already declared in ${PROJECT_MANIFEST_NAME}; it needs no overlay.`);
     }
     overlay.skills.dependencies[skill.name] = `^${skill.version}`;
@@ -3580,7 +3655,7 @@ async function runOverlayAdd(projectRoot, skillNames) {
   await fs.writeJson(overlayManifestPath(projectRoot), overlay, { spaces: 2 });
   // Excluded at once, so the new file never shows in git status, even before a sync.
   await writeOverlayExclude(git, [
-    ...overlayExcludeLines(git, Object.keys(overlay.skills.dependencies), {
+    ...overlayExcludeLines(git, new Set(Object.keys(overlay.skills.dependencies).map(shortOf)), {
       manifest: true,
       lock: await fs.pathExists(overlayLockPath(projectRoot))
     }),
@@ -3600,7 +3675,7 @@ async function runProjectOverlay(projectRoot, { clear }) {
     const deps = Object.entries(overlay.skills?.dependencies || {});
     console.log(chalk.blue.bold(`\nOverlay (${PROJECT_OVERLAY_NAME}, untracked)`));
     for (const [name, range] of deps) {
-      const locked = storedOverlayLock?.skills?.[name]?.version;
+      const locked = storedOverlayLock?.skills?.[shortOf(name)]?.version;
       console.log(`- ${name} ${range}${locked ? ` (locked ${locked})` : chalk.yellow(' (not synced)')}`);
     }
     if (deps.length === 0) console.log(chalk.gray('Overlay declares no skills.'));
@@ -3609,7 +3684,7 @@ async function runProjectOverlay(projectRoot, { clear }) {
 
   // Never remove a copy the tracked profile owns, even if the overlay still names it.
   const trackedLock = await fs.pathExists(projectLockPath(projectRoot)) ? await fs.readJson(projectLockPath(projectRoot)) : null;
-  const names = [...new Set([...Object.keys(overlay?.skills?.dependencies || {}), ...Object.keys(storedOverlayLock?.skills || {})])]
+  const names = [...new Set([...Object.keys(overlay?.skills?.dependencies || {}).map(shortOf), ...Object.keys(storedOverlayLock?.skills || {})])]
     .filter((name) => !trackedLock?.skills?.[name]);
   for (const name of names) await fs.remove(path.join(projectRoot, PROJECT_NEUTRAL_SKILL_DIR, name));
   await fs.remove(overlayManifestPath(projectRoot));

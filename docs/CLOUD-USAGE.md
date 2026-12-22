@@ -44,7 +44,8 @@ only whether it is present and well formed. It can only add records to its own e
   was installed, `missing`, `excluded` when the project removed a declared skill in SKF Cloud: `skipped` reason
   `project-excluded`, [PROJECT-SKILLS.md](PROJECT-SKILLS.md)), plus `rules` when rule states are recorded: each rule's name, version, kind, state (`on`,
 `off`, `new`), source (`variant`, `project` or the repos' names, at most 300 characters) and its registry text
-([RULES.md](RULES.md)). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
+([RULES.md](RULES.md)), and `clashes` when a declared skill was refused for its short name: both full names and who declares
+  each ([PROJECT-SKILLS.md](PROJECT-SKILLS.md), "Full names"; at most 50). After a refresh the report is awaited while at least 10 s of the hook's 30 s budget are
   left (one request, 5 s cap), else it runs detached (`usage --report-installs refresh`). A change in a running thread
   sends it too, with `trigger: topup`: an `install --top-up` that added a skill, and an `ensure --upgrade` of the
   environment's own `~/.claude` copy (not a repo-level copy) (spec issue #165). A failure is logged and never fails the

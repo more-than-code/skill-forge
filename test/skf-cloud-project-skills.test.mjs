@@ -475,7 +475,7 @@ test('unsafe excluded names are ignored, excluded null means none, and a non-arr
   const homeDir = await tempDir('skf-ps-home-');
   const reposDir = await tempDir('skf-ps-repos-');
   await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0' } } }) });
-  let body = { ...list([]), excluded: [{ name: '../x' }, { name: 'a/b' }, { name: 'alpha' }, { name: 7 }] };
+  let body = { ...list([]), excluded: [{ name: '../x' }, { name: 'a/b/c' }, { name: 'alpha' }, { name: 7 }] };
   const cloud = await fakeCloud(() => ({ status: 200, body }));
   const extra = { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir };
   const out = await setup(mirror, homeDir, extra);

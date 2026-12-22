@@ -50,7 +50,7 @@ async function catalogServer(rows) {
       if (state.status !== 200) return res.writeHead(state.status).end();
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ v: 1, skills: state.rows }));
     }
-    const match = /^\/raw\/gitroomhq\/postiz-agent\/([0-9a-f]{40})\/skills\/postiz\/(.+)$/.exec(req.url);
+    const match = /^\/raw\/(?:gitroomhq\/postiz-agent|acme\/tools)\/([0-9a-f]{40})\/skills\/postiz\/(.+)$/.exec(req.url);
     const body = match && state.raw[match[1]]?.[decodeURIComponent(match[2])];
     if (body === undefined) return res.writeHead(404).end();
     state.rawCalls += 1;
@@ -77,7 +77,11 @@ async function fixture(rows) {
   write.child.stdin.end(DEMO);
   await write;
   const projectRoot = await tempDir('skf-catalog-project-');
-  const inProject = (args) => run('node', [CLI, ...args], { cwd: projectRoot, env });
+  const inProject = (args, extra = {}) => {
+    const all = { ...env, ...extra };
+    for (const [key, value] of Object.entries(all)) if (value === undefined) delete all[key];
+    return run('node', [CLI, ...args], { cwd: projectRoot, env: all });
+  };
   await inProject(['project', 'init']);
   const manifestPath = path.join(projectRoot, 'skill-forge.json');
   return {
@@ -161,4 +165,110 @@ test('the registry wins a name both have; retired, tampered and unreadable catal
   await assert.rejects(fx.inProject(['sync']), /"postiz" is not an installable registry skill, and could not read the SKF Cloud catalog .*HTTP 503/);
   const { stdout } = await fx.inProject(['project', 'add', 'demo-skill']);
   assert.match(stdout, /\+ demo-skill/, 'a registry name needs no catalog');
+});
+
+// Full names (spec skill-forge-cloud#122, part B): <namespace>/<short name>, installed in the short name's folder.
+const named = (version, status, commit, files, name, extra = {}) => ({ ...row(version, status, commit, files), name, namespace: name.includes('/') ? name.split('/')[0] : 'gitroomhq', short_name: 'postiz', ...extra });
+
+test('a skill declared by its full name is installed in its short folder, and the lock records its namespace', async () => {
+  const fx = await fixture([named('0.1.0', 'superseded', PIN1, v1, 'gitroomhq/postiz'), named('0.2.0', 'live', PIN2, v2, 'gitroomhq/postiz')]);
+  const { stdout } = await fx.inProject(['project', 'add', 'gitroomhq/postiz']);
+  assert.match(stdout, /\+ gitroomhq\/postiz \^0\.2\.0/);
+  assert.match(stdout, /note: gitroomhq\/postiz is a full name\. A Skill Forge CLI from before full names stops with an error/);
+  await fx.inProject(['sync']);
+  assert.equal(await fx.read('.agents/skills/postiz/SKILL.md'), v2['SKILL.md']);
+  assert.equal(await fx.exists('.agents/skills/gitroomhq'), false);
+  const lock = await fx.readLock();
+  assert.deepEqual(Object.keys(lock.skills), ['postiz']);
+  assert.equal(lock.skills.postiz.namespace, 'gitroomhq');
+  assert.match((await fx.inProject(['sync', '--check'])).stdout, /in sync/);
+
+  // Its short name alone means nothing: the error gives the name to use, for sync and for project add.
+  await fx.setDependencies({ postiz: '^0.2.0' });
+  await assert.rejects(fx.inProject(['sync']), /"postiz" is not an installable registry skill\. The SKF Cloud catalog has gitroomhq\/postiz: declare it by its full name/);
+  await fx.setDependencies({});
+  await assert.rejects(fx.inProject(['project', 'add', 'postiz']), /The SKF Cloud catalog has gitroomhq\/postiz: add it by its full name/);
+
+  // A local skill in the same folder is refused.
+  const manifest = JSON.parse(await fx.read('skill-forge.json'));
+  manifest.skills = { ...manifest.skills, dependencies: { 'gitroomhq/postiz': '^0.2.0' }, local: { postiz: 'my/postiz' } };
+  await fs.writeFile(path.join(fx.projectRoot, 'skill-forge.json'), JSON.stringify(manifest));
+  await assert.rejects(fx.inProject(['sync']), /"postiz" is declared as both a dependency and a local skill/);
+});
+
+test('both spellings of a name are one skill under both ranges; short declarations leave the lock as it was', async () => {
+  const rows = [named('0.1.0', 'superseded', PIN1, v1, 'postiz'), named('0.2.0', 'live', PIN2, v2, 'postiz')];
+  const fx = await fixture(rows);
+  await fx.setDependencies({ postiz: '~0.1.0', 'gitroomhq/postiz': '^0.1.0', 'skill-forge/demo-skill': '^0.1.0', 'demo-skill': '^0.1.0' });
+  await fx.inProject(['sync']);
+  let lock = await fx.readLock();
+  assert.equal(lock.skills.postiz.version, '0.1.0');
+  assert.equal(lock.skills.postiz.namespace, 'gitroomhq');
+  assert.equal(lock.skills['demo-skill'].namespace, 'skill-forge');
+  assert.equal(await fx.read('.agents/skills/demo-skill/SKILL.md'), DEMO);
+
+  // An answer from before full names (no namespace) and one with them give the same lock, with no namespace in it.
+  await fx.setDependencies({ postiz: '^0.2.0', 'demo-skill': '^0.1.0' });
+  fx.cloud.state.rows = [row('0.2.0', 'live', PIN2, v2)];
+  await fx.inProject(['sync']);
+  lock = await fx.readLock();
+  assert.equal(Object.values(lock.skills).some((entry) => 'namespace' in entry), false);
+  fx.cloud.state.rows = rows;
+  assert.match((await fx.inProject(['sync', '--check'])).stdout, /in sync/);
+
+  // project add keeps the spelling the manifest has.
+  await fx.setDependencies({ 'gitroomhq/postiz': '~0.1.0' });
+  await fx.inProject(['project', 'add', 'postiz']);
+  assert.deepEqual(JSON.parse(await fx.read('skill-forge.json')).skills.dependencies, { 'gitroomhq/postiz': '^0.2.0' });
+});
+
+test('two skills with one short name are an error naming both, and an unknown full name never falls back', async () => {
+  const acme = named('0.2.0', 'live', PIN2, v2, 'acme/postiz', { source: 'github:acme/tools' });
+  const fx = await fixture([named('0.1.0', 'live', PIN1, v1, 'postiz'), acme, { ...acme, name: 'acme/demo-skill' }]);
+  await fx.setDependencies({ postiz: '^0.1.0', 'acme/postiz': '^0.2.0' });
+  await assert.rejects(fx.inProject(['sync']), /"gitroomhq\/postiz" \(skill-forge\.json\) and "acme\/postiz" \(skill-forge\.json\) are different skills with the same short name/);
+  assert.equal(await fx.exists('.agents/skills/postiz'), false);
+
+  await fx.setDependencies({ 'demo-skill': '^0.1.0', 'acme/demo-skill': '^0.2.0' });
+  await assert.rejects(fx.inProject(['sync']), /"skill-forge\/demo-skill" .* and "acme\/demo-skill" .* are different skills/);
+
+  await fx.setDependencies({ 'other/demo-skill': '^0.1.0' });
+  await assert.rejects(fx.inProject(['sync']), /Skill "other\/demo-skill" is not an installable registry skill/);
+  await fx.setDependencies({ 'other/demo-skill': '^0.1.0', 'demo-skill': '^0.1.0' });
+  await assert.rejects(fx.inProject(['sync']), /Skill "other\/demo-skill" is not an installable registry skill/);
+
+  await fx.setDependencies({ postiz: '^0.1.0' });
+  await assert.rejects(fx.inProject(['project', 'add', 'acme/postiz']), /"acme\/postiz" has the same short name as "postiz", which is already declared/);
+});
+
+test('a $HOME copy of another skill with the same short name is reported and never stands in for this repo\'s', async () => {
+  const acme = named('0.2.0', 'live', PIN2, v2, 'acme/postiz', { source: 'github:acme/tools' });
+  const fx = await fixture([named('0.1.0', 'live', PIN1, v1, 'postiz'), acme]);
+  const home = await tempDir('skf-catalog-user-');
+  const withHome = { HOME: home, SKF_NO_HOME: undefined };
+  await run('git', ['init', '-q'], { cwd: fx.projectRoot });
+  await fs.copyFile(path.join(fx.projectRoot, 'skill-forge.json'), path.join(home, 'skill-forge.json'));
+  const setHome = async (dependencies) => {
+    const file = path.join(home, 'skill-forge.json');
+    await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, 'utf8')), skills: { dependencies, shims: ['claude-code'] } }));
+    await fx.inProject(['home', 'sync'], withHome);
+  };
+  await setHome({ postiz: '^0.1.0' });
+  const manifest = JSON.parse(await fx.read('skill-forge.json'));
+  const declare = (dependencies) => fs.writeFile(path.join(fx.projectRoot, 'skill-forge.json'), JSON.stringify({ ...manifest, generated: 'ignored', skills: { ...manifest.skills, dependencies, shims: ['claude-code'] } }));
+
+  // The same skill in its other spelling is provided by $HOME, so the repo needs no copy.
+  await declare({ 'gitroomhq/postiz': '^0.1.0' });
+  await fx.inProject(['sync'], withHome);
+  assert.equal(await fx.exists('.agents/skills/postiz'), false);
+
+  await declare({ 'acme/postiz': '^0.2.0' });
+  await fx.inProject(['sync'], withHome);
+  assert.equal(await fx.read('.agents/skills/postiz/SKILL.md'), v2['SKILL.md']);
+  await assert.rejects(fx.inProject(['sync', '--check'], withHome), /\$HOME has another skill named postiz \(postiz@0\.1\.0\), not this repo's acme\/postiz/);
+
+  // $HOME moving to the repo's skill settles it.
+  await setHome({ 'acme/postiz': '^0.2.0' });
+  await fx.inProject(['sync'], withHome);
+  assert.equal(await fx.exists('.agents/skills/postiz'), false);
 });

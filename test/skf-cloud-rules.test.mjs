@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 // the Project's setting in SKF Cloud, then the cloned repos', then the variant; ~/.claude/rules/skill-forge.md holds
 // only the core rules that are on, without marker lines.
 
+// A thread's own study settings would make the installer write their hooks.
+for (const name of ['TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN']) delete process.env[name];
 const run = promisify(execFile);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'bin', 'cli.js');

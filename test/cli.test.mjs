@@ -16,6 +16,8 @@ import {
   parseSemver
 } from '../lib/skill-helpers.js';
 
+// A thread's own study settings would make the installer write their hooks.
+for (const name of ['TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN']) delete process.env[name];
 const run = promisify(execFile);
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO_ROOT, 'bin', 'cli.js');

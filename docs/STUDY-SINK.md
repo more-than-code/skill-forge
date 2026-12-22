@@ -2,7 +2,8 @@
 
 Spec: [issue #127](https://github.com/more-than-code/skill-forge/issues/127), approved by Joe on 2026-12-08. Tracked as
 Skill Forge DD `tgfi`. Status: built, **off** until an environment sets both variables below. The first store is Tutored
-(its DD `f9f7`); nothing in the installer is specific to it. The `tutored-harness` skill says what a session notes and
+(its DD `f9f7`), and the settings carry its name (Joe, 2026-12-22, DD `9v04`; `SKF_STUDY_*` in the first release).
+Nothing else in the installer is specific to it. The `tutored-harness` skill says what a session notes and
 how it cleans it.
 
 The model writes only the owner's cleaned message. A turn-end hook adds the session's reply, read from the transcript,
@@ -16,9 +17,9 @@ so the model never writes a reply twice.
 
    | Variable | Value |
    |---|---|
-   | `SKF_STUDY_URL` | The full address notes are posted to, for Tutored `https://learn.tutored.app/api/study-notes/log` (https; plain http only to `127.0.0.1`/`localhost`) |
-   | `SKF_STUDY_TOKEN` | The token. Paste it there yourself, never into an agent chat |
-   | `SKF_STUDY` | Optional: `0` turns it off without removing the token |
+   | `TUTORED_STUDY_URL` | The full address notes are posted to, for Tutored `https://learn.tutored.app/api/study-notes/log` (https; plain http only to `127.0.0.1`/`localhost`) |
+   | `TUTORED_STUDY_TOKEN` | The token. Paste it there yourself, never into an agent chat |
+   | `TUTORED_STUDY` | Optional: `0` turns it off without removing the token |
 
 3. Under **Allowed domains** in the same environment's Network access settings, add the address's host
    (`learn.tutored.app`), when network access is limited.
@@ -76,7 +77,7 @@ The token is read from the process environment only. It is never written to a fi
 
 ## The request
 
-`POST <SKF_STUDY_URL>` with `Authorization: Bearer <token>` and
+`POST <TUTORED_STUDY_URL>` with `Authorization: Bearer <token>` and
 `{"entries":[{text, corrections, input, language, source, said_at, reply}]}`, at most 20 entries, oldest message first,
 5 s, through `HTTPS_PROXY`/`NO_PROXY` like the usage push ([CLOUD-USAGE.md](CLOUD-USAGE.md)). The store answers
 `{stored, updated, duplicates, refused, capture, pending}`.
@@ -95,7 +96,7 @@ The JSON report has a `study` block: `on`, `queued`, `lastSent`, `error`.
 
 | Finding | When |
 |---|---|
-| `D-study-token-missing` | One variable without the other, or a malformed URL or token |
+| `D-study-token-missing` | One variable without the other, a malformed URL or token, or only the old `SKF_STUDY_*` names (they are not read) |
 | `D-study-send-blocked` | The last failure was "host not allowed" |
 | `D-study-token-rejected` | The store answered `401`, or its own `403` |
 | `D-study-send-failed` | Any other failure |
@@ -111,5 +112,5 @@ token or any text.
   coordinator chat has no hooks, so a feed thread reads it and notes its messages (`tutored-harness`, `feed.md`).
 - Notes still queued when a container is lost are lost with it.
 
-Rollback: unset the variables or set `SKF_STUDY=0`. The next thread start removes the hooks and the queue, `--note`
+Rollback: unset the variables or set `TUTORED_STUDY=0`. The next thread start removes the hooks and the queue, `--note`
 exits `3`, and the skill uses the connector.

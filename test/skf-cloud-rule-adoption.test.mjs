@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 // (`checks`) at install, then evaluated live on the cloned repos by doctor, `installed` and the install report.
 // Only rules that are on are checked; a repo a check applies to is `adopted`, `missing` or `unknown`.
 
+// A thread's own study settings would make the installer write their hooks.
+for (const name of ['TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN']) delete process.env[name];
 const run = promisify(execFile);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'bin', 'cli.js');

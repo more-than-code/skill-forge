@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
 delete process.env.CLAUDE_CODE_REMOTE;
+// A thread's own study settings would make the installer write their hooks.
+for (const name of ['TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN']) delete process.env[name];
 delete process.env.SKF_USAGE;
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');

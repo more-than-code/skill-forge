@@ -70,7 +70,8 @@ Spec: skill-forge-cloud issue #122, approved by Joe on 2026-12-22.
 A skill's **full name** is `<namespace>/<short name>`: `skill-forge/code-quality` for an official
 skill, `anthropics/ux-copy` for a third-party one (its GitHub owner in lower case, or
 `<owner>.github` when an organization in SKF Cloud holds that name). `SKF_SKILLS`, the Project list,
-its exclusions and a repository's `skills.dependencies` accept either form.
+its exclusions and a repository's `skills.dependencies` accept either form. A namespace is lower-case letters,
+digits and single hyphens between them, at most 39 characters before `.github`; any other is a bad name.
 
 - **A short name keeps its meaning for good.** It means the official skill, or one of the 25
   third-party skills listed before full names (`IMPORT_SHORT_NAMES` in `lib/catalog.js`; `validate`

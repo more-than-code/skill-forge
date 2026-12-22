@@ -300,3 +300,21 @@ test('with the catalog down, a recorded clash with a skill declared by its short
     assert.deepEqual([state.clashes, state.skillSources], [clashes, skillSources]);
   }
 });
+
+test('a namespace GitHub would not give is a bad name, so no install report carries one', async () => {
+  const base = await mirror([]);
+  const long = 'a'.repeat(39);
+  const bad = ['ac_me/alpha', 'acme-/alpha', 'ac--me/alpha', '-acme/alpha', `${long}a/alpha`, 'acme.gitlab/alpha', 'Acme/alpha'];
+  const w = await world(base, { app: { alpha: '^0.1.0' }, web: Object.fromEntries(bad.map((name) => [name, '^0.1.0'])) });
+  const said = await w.install();
+  for (const name of bad) assert.ok(said.includes(`skipped web dependency ${JSON.stringify(name)}: bad name or range`), `${name}: ${said}`);
+  assert.deepEqual(await w.skills(), { alpha: 'alpha' });
+  assert.equal((await w.state()).clashes, undefined);
+  assert.equal(w.report().clashes, undefined);
+
+  await w.setRepos({ web: { [`${long}.github/alpha`]: '^0.1.0' } });
+  await w.install();
+  assert.equal(w.report().clashes[0].refused, `${long}.github/alpha`, 'the longest name SKF Cloud takes');
+  const patterns = await Promise.all(['bin/skf-cloud.mjs', 'lib/catalog.js'].map(async (file) => /^const FULL_NAME = (.+);$/m.exec(await fs.readFile(path.join(REPO, file), 'utf8'))[1]));
+  assert.equal(patterns[0], patterns[1], 'the installer and skf sync read the same names');
+});

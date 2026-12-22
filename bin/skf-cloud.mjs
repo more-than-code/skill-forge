@@ -156,8 +156,9 @@ const isSafeName = (name) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
 // Skill names (docs/PROJECT-SKILLS.md, "Full names"): a skill is declared by its short name, or by its full name,
 // <namespace>/<short name>. The namespace is Skill Forge's for an official skill, else its author's GitHub name in lower
 // case (with ".github" when an organization in SKF Cloud holds that name). The installed folder is the short name.
+// The pattern is SKF Cloud's own: it refuses a whole install report that names a skill in any other form.
 const OFFICIAL_NAMESPACE = 'skill-forge';
-const FULL_NAME = /^[a-z0-9][a-z0-9_-]{0,38}(?:\.github)?\/[a-z0-9][a-z0-9-]{0,63}$/;
+const FULL_NAME = /^(?=[a-z0-9-]{1,39}[./])[a-z0-9]+(?:-[a-z0-9]+)*(?:\.github)?\/[a-z0-9][a-z0-9-]{0,63}$/;
 const isDeclaredName = (name) => isSafeName(name) || FULL_NAME.test(name);
 const shortOf = (name) => name.slice(name.lastIndexOf('/') + 1);
 /** A catalog source's namespace, when the row does not carry one: the GitHub owner in lower case. */

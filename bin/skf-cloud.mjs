@@ -1130,7 +1130,12 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     if (name.includes('/')) return name;
     if (inRegistry(name)) return `${OFFICIAL_NAMESPACE}/${name}`;
     const rows = await readCatalogOnce();
-    if (rows === null) return previous?.catalog?.[name] ? namesOfInstalled(previous, name).find((entry) => entry.includes('/')) : undefined;
+    if (rows === null) {
+      // As last recorded: the skill the name was refused for, or the installed one when the name means it.
+      const refused = Object.entries(previous?.clashes ?? {}).find(([, clash]) => clash.names.includes(name));
+      if (refused) return refused[0];
+      return previous?.catalog?.[name] && isRecorded(previous, name) ? namesOfInstalled(previous, name).find((entry) => entry.includes('/')) : undefined;
+    }
     return rows.find((row) => row.name === name)?.full ?? null;
   };
   /** Declared skills, in order: { short, id, names, env: [name], project: [name], wants: [{ repo, range, name }] }. */
@@ -1194,25 +1199,30 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     return false;
   };
 
+  // Environment skills that cannot install: the failure is reported, and the folder goes to the next skill with that
+  // short name; when there is none, the name stays the environment's and an installed copy stays (after the loop).
+  const envFailed = [];
   const planEnv = async (group) => {
     const name = group.env[0];
     const found = lookupSkill(lookupName(group));
-    const kept = ownedUnder(path.join(root, 'skills', group.short));
-    skillSources[group.short] = 'env';
     if (found.problem === 'workstation-only') {
-      fail(`skill ${name}`, 'workstation-only; it does not belong in a cloud environment', kept);
+      fail(`skill ${name}`, 'workstation-only; it does not belong in a cloud environment');
+      envFailed.push({ short: group.short, name });
     } else if (found.problem) {
       const listed = await fromCatalog(lookupName(group));
-      if (listed?.row) await planCatalog(listed.row);
-      else if (listed && 'unreadable' in listed) keepCatalogCopy(lookupName(group), listed);
-      else if (listed?.retired !== undefined) {
-        delete skillSources[group.short];
-        skipRetired(group, listed, 'env');
-      } else {
-        if (name.includes('/')) fullNames[group.short] = name;
-        fail(`skill ${name}`, listed?.problem ?? found.problem, kept);
+      if (listed?.row) {
+        skillSources[group.short] = 'env';
+        await planCatalog(listed.row);
+      } else if (listed && 'unreadable' in listed) {
+        skillSources[group.short] = 'env';
+        keepCatalogCopy(lookupName(group), listed);
+      } else if (listed?.retired !== undefined) skipRetired(group, listed, 'env');
+      else {
+        fail(`skill ${name}`, listed?.problem ?? found.problem);
+        envFailed.push({ short: group.short, name });
       }
     } else {
+      skillSources[group.short] = 'env';
       await planSkill(found);
     }
   };
@@ -1344,6 +1354,12 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     else await planProject(group);
     // A skill that was skipped leaves its folder to the next one with its short name.
     if (group.id !== null && Object.hasOwn(skillSources, group.short)) first.set(group.short, { id: group.id, by: declaredBy(group) });
+  }
+  for (const { short, name } of envFailed) {
+    if (Object.hasOwn(skillSources, short)) continue;
+    skillSources[short] = 'env';
+    if (name.includes('/') && !lookupSkill(name).skill) fullNames[short] = name;
+    for (const dest of ownedUnder(path.join(root, 'skills', short))) failedDests.add(dest);
   }
 
   if (decl.projectRulesFile) {

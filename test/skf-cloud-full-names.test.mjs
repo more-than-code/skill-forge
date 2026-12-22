@@ -265,3 +265,38 @@ test('ensure installs a full name in the short folder and refuses the second of 
   await ensure();
   assert.match(await fs.readFile(path.join(repo, '.claude/skills/posts/SKILL.md'), 'utf8'), /acme\/posts@0\.2\.0/);
 });
+
+test('an environment name that nothing has is reported, and leaves the folder to the next skill with that short name', async () => {
+  const base = await mirror([row('acme', 'acme/posts')]);
+  const w = await world(base, { app: { alpha: '^0.1.0', 'acme/posts': '^0.2.0' } });
+  const SKF_SKILLS = 'nosuch/alpha nosuch/posts nosuch/other';
+  await w.install();
+  for (const again of [() => w.install({ SKF_SKILLS }), () => w.refresh({ SKF_SKILLS }), () => w.install({ SKF_SKILLS })]) {
+    await again();
+    assert.deepEqual(await w.skills(), { alpha: 'alpha', posts: 'acme/posts@0.2.0' });
+    const state = await w.state();
+    assert.equal(state.clashes, undefined);
+    assert.deepEqual([state.skillSources.alpha, state.skillSources.posts, state.skillSources.other], [['app'], ['app'], 'env']);
+    assert.deepEqual(state.fullNames, { posts: 'acme/posts', other: 'nosuch/other' });
+    assert.deepEqual(state.failed.filter((entry) => entry.startsWith('skill nosuch/')).sort(),
+      ['alpha', 'other', 'posts'].map((name) => `skill nosuch/${name} (unknown or not installable)`));
+  }
+});
+
+test('with the catalog down, a recorded clash with a skill declared by its short name stays recorded', async () => {
+  const base = await mirror([row('acme', 'acme/posts'), row('zeta', 'posts')]);
+  const w = await world(base, { app: { 'acme/posts': '^0.2.0' }, web: { posts: '^0.2.0' } });
+  await w.install();
+  const { clashes, skillSources } = await w.state();
+  assert.deepEqual(clashes, { 'zeta/posts': { installed: 'acme/posts', installedBy: ['app'], refusedBy: ['web'], names: ['posts'] } });
+  const down = http.createServer((req, res) => res.writeHead(503).end());
+  await new Promise((resolve) => down.listen(0, '127.0.0.1', resolve));
+  servers.push(down);
+  const SKF_CATALOG_URL = `http://127.0.0.1:${down.address().port}`;
+  for (const again of [() => w.refresh({ SKF_CATALOG_URL }), () => w.install({ SKF_CATALOG_URL }), () => w.refresh()]) {
+    await again();
+    assert.deepEqual(await w.skills(), { posts: 'acme/posts@0.2.0' });
+    const state = await w.state();
+    assert.deepEqual([state.clashes, state.skillSources], [clashes, skillSources]);
+  }
+});

@@ -1,4 +1,35 @@
 {
+  "checks": [
+    "validate",
+    "tests",
+    "test/hooks.test.mjs",
+    "test/hosts.test.mjs",
+    "test/skf-cloud-ensure.test.mjs",
+    "test/skf-cloud-opt-in-rules.test.mjs",
+    "test/skf-cloud-project-rules.test.mjs",
+    "test/skf-cloud-project-skills.test.mjs",
+    "test/skf-cloud-push.test.mjs",
+    "test/skf-cloud-read.test.mjs",
+    "test/skf-cloud-usage-retired.test.mjs",
+    "test/skf-cloud-work.test.mjs"
+  ],
+  "commands": {
+    "validate": [
+      "npm ci",
+      "node bin/cli.js validate"
+    ],
+    "tests": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test $(ls test/*.test.mjs | grep -vxF -f <(jq -r '.checks[]' .github/path-gates.json))",
+    "test/hooks.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/hooks.test.mjs",
+    "test/hosts.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/hosts.test.mjs",
+    "test/skf-cloud-ensure.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-ensure.test.mjs",
+    "test/skf-cloud-opt-in-rules.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-opt-in-rules.test.mjs",
+    "test/skf-cloud-project-rules.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-project-rules.test.mjs",
+    "test/skf-cloud-project-skills.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-project-skills.test.mjs",
+    "test/skf-cloud-push.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-push.test.mjs",
+    "test/skf-cloud-read.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-read.test.mjs",
+    "test/skf-cloud-usage-retired.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-usage-retired.test.mjs",
+    "test/skf-cloud-work.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-work.test.mjs"
+  },
   "groups": [
     {
       "name": "skills",
@@ -24,6 +55,7 @@
     {
       "name": "everything else",
       "paths": ["**"],
+      "except": ["inventory/skills/**", "showcase/**", "registry.json", "registry-lock.json", "registry-versions.json"],
       "skip": []
     }
   ]

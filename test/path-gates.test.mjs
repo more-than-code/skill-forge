@@ -27,3 +27,9 @@ test('every skip entry is a tracked test file, and validation and skill-reading 
     for (const kept of NEVER_SKIPPED) assert.ok(!group.skip.includes(kept), `${group.name} never skips ${kept}`);
   }
 });
+
+test('every test file with its own check runs in it, since the tests check leaves those files out', () => {
+  for (const check of MAP.checks.filter((name) => name.startsWith('test/'))) {
+    assert.equal(MAP.commands[check], `env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test ${check}`);
+  }
+});

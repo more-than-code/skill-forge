@@ -296,7 +296,7 @@ Today's checks: `gates/path-map` and `kit-first/kit-named` (a repo whose
 applying to a repo whose workflows run on pull requests: `merge-section` (`AGENTS.md` or
 `CLAUDE.md` has a "Merging into dev" heading), `release-triggers` (a workflow limits
 `pull_request` to `branches: [main]`, and one has `workflow_dispatch`) and `path-selected-gates`
-(`AGENTS.md` or `CLAUDE.md` runs the path map against `INPUT_BASE=origin/dev`). A file test cannot
+(`AGENTS.md` or `CLAUDE.md` runs the kit's `run` command, or the older block with `INPUT_BASE=origin/dev`). A file test cannot
 see a ruleset, so a required check left on `dev` is the owner's step.
 
 **In cloud threads.** `install` records each rule's checks in `state.json`

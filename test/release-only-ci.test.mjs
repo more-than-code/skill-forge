@@ -54,3 +54,10 @@ test('pull requests into main alone, with no manual trigger, are not adopted', (
 test('a repo with no workflow on pull requests is not checked', () => {
   assert.deepEqual(states({ 'AGENTS.md': '# Repo\n' }), {});
 });
+
+test('the kit\'s run command counts as path-selected gates; other text about the map does not', () => {
+  const state = (text) => states({ ...ADOPTED, 'AGENTS.md': `## Merging into dev\n\n${text}\n` })['path-selected-gates'];
+  assert.equal(state('  node "$gates" run'), 'adopted');
+  assert.equal(state('node actions/path-gates/index.mjs run'), 'adopted');
+  assert.equal(state('The path-gates map says what to run. node cli.js run'), 'missing');
+});

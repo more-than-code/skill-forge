@@ -1442,7 +1442,7 @@
     {
       "type": "skill",
       "name": "ci-gates",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "scope": "custom",
       "path": "inventory/skills/ci-gates",
       "installable": true,
@@ -1902,7 +1902,7 @@
                 "AGENTS.md",
                 "CLAUDE.md"
               ],
-              "contains": "INPUT_BASE=origin/dev"
+              "contains": "INPUT_BASE=origin/dev|node \"?(\\$gates|[^\\s\"]*path-gates/index\\.mjs)\"? run\\b"
             }
           ],
           "fix": "Run the path map's gates locally before each dev merge (skill ci-gates)."

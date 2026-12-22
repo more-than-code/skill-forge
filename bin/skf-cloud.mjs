@@ -153,8 +153,40 @@ const logPath = () => path.join(home(), 'skf-setup.log');
 const isSafeRelative = (rel) => typeof rel === 'string' && rel !== '' && !path.isAbsolute(rel) && !/[?#%\\]/.test(rel)
   && rel.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 const isSafeName = (name) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
+// Skill names (docs/PROJECT-SKILLS.md, "Full names"): a skill is declared by its short name, or by its full name,
+// <namespace>/<short name>. The namespace is Skill Forge's for an official skill, else its author's GitHub name in lower
+// case (with ".github" when an organization in SKF Cloud holds that name). The installed folder is the short name.
+const OFFICIAL_NAMESPACE = 'skill-forge';
+const FULL_NAME = /^[a-z0-9][a-z0-9_-]{0,38}(?:\.github)?\/[a-z0-9][a-z0-9-]{0,63}$/;
+const isDeclaredName = (name) => isSafeName(name) || FULL_NAME.test(name);
+const shortOf = (name) => name.slice(name.lastIndexOf('/') + 1);
+/** A catalog source's namespace, when the row does not carry one: the GitHub owner in lower case. */
+const ownerOf = (source) => (/^github:([^/]+)\//.exec(source)?.[1] ?? '').toLowerCase();
+/**
+ * The names the skill in folder `short` may be declared by, as recorded: only its full name for a skill the catalog
+ * declares by it, else the short name and the full name.
+ */
+function namesOfInstalled(state, short) {
+  if (state.fullNames[short]) return [state.fullNames[short]];
+  const row = state.catalog[short];
+  return [short, `${row ? row.namespace ?? ownerOf(row.source) : OFFICIAL_NAMESPACE}/${short}`];
+}
+/** Whether the skill recorded in the folder of declared name `name` is that skill (not another with the same short name). */
+const isRecorded = (state, name) => Object.hasOwn(state.skillSources, shortOf(name)) && namesOfInstalled(state, shortOf(name)).includes(name);
+/** The name an installed skill is declared, counted and reported by. */
+const labelOf = (state, short) => state.fullNames[short] ?? short;
+/** The recorded clash that refused declared name `name`, or undefined. */
+const clashOf = (state, name) => Object.values(state.clashes).find((clash) => clash.names.includes(name));
+/** What the repositories declare (readRepoNeeds) for the skill installed in folder `short`, in either spelling. */
+const wantsOf = (state, needs, short) => namesOfInstalled(state, short).flatMap((name) => needs.get(name) ?? []);
+const reposOf = (wants) => [...new Set(wants.map((want) => want.repo))];
+/** Who declares the skill installed in folder `short`: "environment", "project" and repository names. */
+function declarersOf(state, needs, short) {
+  const source = state.skillSources[short];
+  return [...new Set([...(source === 'env' ? ['environment'] : source === 'project' ? ['project'] : source), ...reposOf(wantsOf(state, needs, short))])];
+}
 // A name for a log line: as is when safe, else quoted (escapes control characters) and cut short.
-const shownName = (name) => (isSafeName(name) ? name : JSON.stringify(String(name).slice(0, 80)));
+const shownName = (name) => (isDeclaredName(name) ? name : JSON.stringify(String(name).slice(0, 80)));
 const isWorkstationOnly = (skill) => (Array.isArray(skill.tags) && skill.tags.includes('workstation-only')) || skill.workstationOnly === true;
 // An install destination we may own: a file under <target>/{rules,agents,skills}.
 const isOwnedDest = (dest, root = claudeDir()) => typeof dest === 'string' && path.isAbsolute(dest)
@@ -195,7 +227,7 @@ function readState(root = claudeDir()) {
   // Version 1 state has no sources: everything it installed came from SKF_SKILLS. A name the project removed
   // (spec #178) stays in `skills` but was not installed.
   const skillSources = {};
-  for (const name of skills) if (!['project-excluded', 'catalog-retired'].includes(object(raw.skipped)[name]?.reason)) skillSources[name] = 'env';
+  for (const name of skills) if (!name.includes('/') && !['project-excluded', 'catalog-retired'].includes(object(raw.skipped)[name]?.reason)) skillSources[name] = 'env';
   for (const [name, source] of Object.entries(object(raw.skillSources))) {
     if (!isSafeName(name)) continue;
     if (source === 'env' || source === 'project') skillSources[name] = source;
@@ -203,7 +235,7 @@ function readState(root = claudeDir()) {
   }
   const skipped = {};
   for (const [name, entry] of Object.entries(object(raw.skipped))) {
-    if (isSafeName(name) && typeof entry?.reason === 'string') {
+    if (isDeclaredName(name) && typeof entry?.reason === 'string') {
       skipped[name] = {
         reason: entry.reason,
         repos: strings(entry.repos),
@@ -213,7 +245,9 @@ function readState(root = claudeDir()) {
         ...(typeof entry.available === 'string' ? { available: entry.available } : {}),
         // A skill retired in the SKF Cloud catalog (spec #190): who declared it and what replaces it.
         ...(['env', 'project', 'repos'].includes(entry.from) ? { from: entry.from } : {}),
-        ...(typeof entry.replacedBy === 'string' ? { replacedBy: entry.replacedBy } : {})
+        ...(typeof entry.replacedBy === 'string' ? { replacedBy: entry.replacedBy } : {}),
+        // The name SKF Cloud knows the skill by, when it was declared in the other form (issue skill-forge-cloud#122).
+        ...(typeof entry.name === 'string' && isDeclaredName(entry.name) ? { name: entry.name } : {})
       };
     }
   }
@@ -233,7 +267,15 @@ function readState(root = claudeDir()) {
     // Where install read the repos, and whether it added the default skills (null in a state from before these fields).
     reposDir: typeof raw.reposDir === 'string' && path.isAbsolute(raw.reposDir) ? raw.reposDir : null,
     defaults: typeof raw.defaults === 'boolean' ? raw.defaults : null,
-    retired: strings(raw.retired).filter(isSafeName),
+    retired: strings(raw.retired).filter(isDeclaredName),
+    // Skills declared by their full name, { short: full } (empty in a state from before full names).
+    fullNames: Object.fromEntries(Object.entries(object(raw.fullNames)).filter(([name, full]) => isSafeName(name)
+      && typeof full === 'string' && FULL_NAME.test(full) && shortOf(full) === name)),
+    // Declared skills refused because another with the same short name was first: { refused full name: { installed,
+    // installedBy, refusedBy, names } } (empty in a state from before full names). `names`: the spellings declared.
+    clashes: Object.fromEntries(Object.entries(object(raw.clashes)).filter(([refused, clash]) => FULL_NAME.test(refused)
+      && typeof clash?.installed === 'string' && FULL_NAME.test(clash.installed))
+      .map(([refused, clash]) => [refused, { installed: clash.installed, installedBy: strings(clash.installedBy), refusedBy: strings(clash.refusedBy), names: strings(clash.names) }])),
     // Skills installed from the version index at an older version (spec #145; empty in a state from before the field).
     older: Object.fromEntries(Object.entries(object(raw.older)).filter(([name, entry]) => isSafeName(name)
       && typeof entry?.version === 'string' && typeof entry.commit === 'string' && typeof entry.latest === 'string')),
@@ -593,14 +635,14 @@ function readProjectCache(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : null);
   return {
-    skills: [...new Set(Array.isArray(raw.skills) ? raw.skills.filter((name) => typeof name === 'string' && isSafeName(name)) : [])].slice(0, PROJECT_SKILLS_MAX),
+    skills: [...new Set(Array.isArray(raw.skills) ? raw.skills.filter((name) => typeof name === 'string' && isDeclaredName(name)) : [])].slice(0, PROJECT_SKILLS_MAX),
     // null: a cache written before Project rules, whose ETag may already cover rules it never stored (so it is not reused).
     rules: Array.isArray(raw.rules) ? [...new Set(raw.rules.filter((name) => typeof name === 'string' && RULE_NAME.test(name)))].slice(0, PROJECT_RULES_MAX) : null,
     // Every rule the Project sets, on or off (spec #157); null: a cache written before rule switches (its ETag is not reused).
     ruleStates: readSettingMap(raw.ruleStates),
     rulesChosen: raw.rulesChosen === true,
     // The names the project removed (spec #178); null: a cache written before exclusions (its ETag is not reused).
-    excluded: Array.isArray(raw.excluded) ? [...new Set(raw.excluded.filter((name) => typeof name === 'string' && isSafeName(name)))].slice(0, PROJECT_SKILLS_MAX) : null,
+    excluded: Array.isArray(raw.excluded) ? [...new Set(raw.excluded.filter((name) => typeof name === 'string' && isDeclaredName(name)))].slice(0, PROJECT_SKILLS_MAX) : null,
     etag: text(raw.etag, 200),
     fetchedAt: text(raw.fetchedAt, 40),
     id: text(raw.id, 100),
@@ -709,7 +751,7 @@ function readRepoNeeds(repos, log) {
       continue;
     }
     for (const [name, range] of Object.entries(dependencies)) {
-      if (!isSafeName(name) || typeof range !== 'string' || satisfiesRange('0.0.0', range) === null) {
+      if (!isDeclaredName(name) || typeof range !== 'string' || satisfiesRange('0.0.0', range) === null) {
         log(`skipped ${repo.name} dependency ${shownName(name)}: bad name or range`);
         continue;
       }
@@ -802,6 +844,9 @@ function catalogRawBase(base, owner, repo, env = process.env) {
   return base.startsWith('/') ? path.join(base, 'github', owner, repo) : `https://raw.githubusercontent.com/${owner}/${repo}`;
 }
 
+/** A catalog row's namespace: as given, else (a catalog from before full names) its source's GitHub owner. */
+const catalogNamespace = (row) => (typeof row.namespace === 'string' && FULL_NAME.test(`${row.namespace}/x`) ? row.namespace : ownerOf(row.source));
+
 /**
  * The catalog's installable rows, checked: a safe name, x.y.z version, live, superseded or retired, a github: source,
  * a full commit, a safe path and files with safe paths and sha256 hashes. [] when a mirror has none; null when the
@@ -836,12 +881,13 @@ async function readCatalog(base, log, deadline = null) {
     return { error: 'the answer is not a catalog' };
   }
   const isHash = (value) => typeof value === 'string' && /^sha256-[A-Za-z0-9+/]{43}=$/.test(value);
-  const rows = body.skills.filter((row) => row && !row.official && isSafeName(row.name ?? '') && SEMVER.test(row.version ?? '')
+  const rows = body.skills.filter((row) => row && !row.official && typeof row.name === 'string' && isDeclaredName(row.name) && SEMVER.test(row.version ?? '')
     && CATALOG_STATUSES.has(row.status) && GITHUB_SOURCE.test(row.source ?? '') && /^[0-9a-f]{40}$/.test(row.commit ?? '')
     && isSafeRelative(row.path ?? '') && row.files && typeof row.files === 'object' && !Array.isArray(row.files)
     && Object.keys(row.files).length > 0 && Object.entries(row.files).every(([rel, hash]) => isSafeRelative(rel) && isHash(hash))
-    && (row.replaced_by === undefined || isSafeName(String(row.replaced_by))))
-    .map((row) => ({ name: row.name, version: row.version, status: row.status, source: row.source, commit: row.commit, path: row.path,
+    && (row.replaced_by === undefined || isDeclaredName(String(row.replaced_by))))
+    // `name` is the name the skill is declared by, short or full; `full` is always its full name.
+    .map((row) => ({ name: row.name, full: row.name.includes('/') ? row.name : `${catalogNamespace(row)}/${row.name}`, version: row.version, status: row.status, source: row.source, commit: row.commit, path: row.path,
       files: row.files, license: String(row.license ?? '').slice(0, 100), ...(row.replaced_by ? { replaced_by: row.replaced_by } : {}) }));
   return rows;
 }
@@ -971,8 +1017,9 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     }
   }
 
-  const lookupSkill = (name) => {
-    const skill = isSafeName(name) ? (registry.skills || []).find((entry) => entry.name === name) : null;
+  const lookupSkill = (declared) => {
+    const name = shortOf(declared);
+    const skill = isDeclaredName(declared) && [name, `${OFFICIAL_NAMESPACE}/${name}`].includes(declared) ? (registry.skills || []).find((entry) => entry.name === name) : null;
     const locked = skill && skill.path === `inventory/skills/${name}` ? packages[skill.path] : null;
     if (!locked || skill.installable === false) return { problem: 'unknown or not installable' };
     if (isWorkstationOnly(skill)) return { skill, problem: 'workstation-only' };
@@ -999,6 +1046,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     return catalogRows;
   };
   const inRegistry = (name) => (registry.skills || []).some((entry) => entry.name === name);
+  const fullNames = {};
   /**
    * The catalog's row for name: the live one, or with ranges the highest live or superseded one inside every range.
    * { row } to install, { retired, problem } when the skill is retired (its newest version is: retiring stops every
@@ -1006,10 +1054,11 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
    * not have the name (or is off).
    */
   const fromCatalog = async (name, ranges = []) => {
-    if (!isSafeName(name) || inRegistry(name)) return null;
+    if (!isDeclaredName(name) || inRegistry(name) || name.startsWith(`${OFFICIAL_NAMESPACE}/`)) return null;
     const rows = await readCatalogOnce();
     if (rows === null) return { unreadable: catalogError };
-    const mine = rows.filter((row) => row.name === name);
+    // A short name never means a skill that has to be declared by its full name.
+    const mine = rows.filter((row) => (name.includes('/') ? row.full : row.name) === name);
     if (mine.length === 0) return null;
     const newest = [...mine].sort((a, b) => compareSemver(b.version, a.version))[0];
     if (newest.status === 'retired') {
@@ -1027,26 +1076,26 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
    * (its reason, such as "HTTP 503" or "timed out") makes the next thread start retry it.
    */
   const keepCatalogCopy = (name, listed) => {
-    const kept = ownedUnder(path.join(root, 'skills', name));
-    const version = previous?.versions?.[`skill:${name}`];
+    const short = shortOf(name);
+    const kept = ownedUnder(path.join(root, 'skills', short));
+    const version = previous?.versions?.[`skill:${short}`];
     if (kept.length > 0 && version) {
-      versions[`skill:${name}`] = version;
-      if (previous.catalog?.[name]) catalog[name] = previous.catalog[name];
-    }
+      versions[`skill:${short}`] = version;
+      if (previous.catalog?.[short]) catalog[short] = previous.catalog[short];
+      if (previous.fullNames?.[short]) fullNames[short] = previous.fullNames[short];
+    } else if (name.includes('/')) fullNames[short] = name;
     fail(`skill ${name} from the SKF Cloud catalog`, listed.unreadable || 'unreadable', kept);
-  };
-  /** A retired catalog skill: recorded as a skip (doctor: D-catalog-skill-retired) with who declares it. */
-  const skipRetired = (name, listed, repos, from) => {
-    skipped[name] = { reason: 'catalog-retired', repos, detail: listed.problem, version: null, from, ...(listed.retired ? { replacedBy: listed.retired } : {}) };
-    log(`skipped skill ${name} (${listed.problem})`);
   };
   const planCatalog = async (row) => {
     const [, owner, repo] = GITHUB_SOURCE.exec(row.source);
-    versions[`skill:${row.name}`] = row.version;
-    catalog[row.name] = { version: row.version, source: row.source, commit: row.commit };
+    const short = shortOf(row.name);
+    const namespace = row.full.slice(0, row.full.indexOf('/'));
+    versions[`skill:${short}`] = row.version;
+    catalog[short] = { version: row.version, source: row.source, commit: row.commit, ...(namespace !== ownerOf(row.source) ? { namespace } : {}) };
+    if (row.name.includes('/')) fullNames[short] = row.name;
     log(`skill ${row.name}: ${row.version} from the SKF Cloud catalog (${row.source} at ${row.commit.slice(0, 12)}, ${row.license})`);
     await inBatches(Object.entries(row.files), ([rel, expected]) => verified(`${row.path}/${rel}`, expected,
-      path.join(root, 'skills', row.name, rel), `skill ${row.name}`, row.commit, catalogRawBase(decl.base, owner, repo)));
+      path.join(root, 'skills', short, rel), `skill ${row.name}`, row.commit, catalogRawBase(decl.base, owner, repo)));
   };
 
   // The version index (spec #145): superseded versions with the last commit that carried each, read once and only on
@@ -1071,87 +1120,141 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   };
   const older = {};
 
-  // A Project exclusion (spec #178): a name the project removed is left out whatever declares it (SKF_SKILLS, a
+  // One skill installs per short name, since that is its folder. Names declared in both forms are one skill; two skills
+  // with one short name are a clash: the first is installed, the others refused and recorded (doctor:
+  // D-skill-name-clash). Order: the environment's list (the steward before all), the Project's, then repositories by name.
+  const excludedNames = decl.excluded ?? [];
+  const isSteward = (name) => [STEWARD, `${OFFICIAL_NAMESPACE}/${STEWARD}`].includes(name);
+  /** A declared name's full name; null when nothing has that short name, undefined when the catalog could not be read. */
+  const identify = async (name) => {
+    if (name.includes('/')) return name;
+    if (inRegistry(name)) return `${OFFICIAL_NAMESPACE}/${name}`;
+    const rows = await readCatalogOnce();
+    if (rows === null) return previous?.catalog?.[name] ? namesOfInstalled(previous, name).find((entry) => entry.includes('/')) : undefined;
+    return rows.find((row) => row.name === name)?.full ?? null;
+  };
+  /** Declared skills, in order: { short, id, names, env: [name], project: [name], wants: [{ repo, range, name }] }. */
+  const groups = [];
+  const skillSources = {};
+  for (const name of decl.skills.filter((entry) => !isDeclaredName(entry))) {
+    skillSources[name] = 'env';
+    fail(`skill ${shownName(name)}`, 'unknown or not installable');
+  }
+  const inOrder = [
+    ...decl.skills.filter(isDeclaredName).sort((a, b) => isSteward(b) - isSteward(a)).map((name) => ({ name, kind: 'env' })),
+    ...(decl.project ?? []).map((name) => ({ name, kind: 'project' })),
+    ...[...repoNeeds].flatMap(([name, wants]) => wants.map((want) => ({ name, kind: 'wants', ...want })))
+      .sort((a, b) => a.repo.localeCompare(b.repo))
+  ];
+  // Folders another skill has already (a top-up): short name -> { id, by }.
+  const held = decl.held ?? new Map();
+  const spellings = new Map();
+  for (const name of [...inOrder.map((entry) => entry.name), ...excludedNames, ...[...held.values()].map((entry) => entry.id)]) spellings.set(shortOf(name), (spellings.get(shortOf(name)) ?? new Set()).add(name));
+  for (const { name, kind, ...want } of inOrder) {
+    const short = shortOf(name);
+    // The usual case, one spelling, needs no identity (nor the catalog to find it).
+    const id = spellings.get(short).size > 1 ? await identify(name) : name;
+    let group = groups.find((entry) => entry.short === short && (entry.id === id || entry.id === undefined || id === undefined));
+    if (!group) groups.push(group = { short, id, names: [], env: [], project: [], wants: [] });
+    group.id ??= id;
+    if (!group.names.includes(name)) group.names.push(name);
+    group[kind].push(kind === 'wants' ? { ...want, name } : name);
+  }
+  // Repositories' skills by name, as they are listed; two with one short name keep their order (the sort is stable).
+  const fromReposOnly = (group) => group.env.length === 0 && group.project.length === 0;
+  groups.sort((a, b) => (fromReposOnly(a) - fromReposOnly(b)) || (fromReposOnly(a) ? a.short.localeCompare(b.short) : 0));
+  /** The name a group is looked up by: its full name when known. */
+  const lookupName = (group) => group.id ?? group.names.find((name) => name.includes('/')) ?? group.names[0];
+  const declaredBy = (group) => [...(group.env.length > 0 ? ['environment'] : []), ...(group.project.length > 0 ? ['project'] : []), ...reposOf(group.wants)];
+
+  const skipped = {};
+  /** Records a skip under each spelling its declarers use, with SKF Cloud's name for the skill when that differs. */
+  const skip = (group, entry) => {
+    const name = lookupName(group);
+    const known = lookupSkill(name).skill ? group.short : (catalogRows ?? []).find((row) => (name.includes('/') ? row.full : row.name) === name)?.name;
+    for (const spelled of group.wants.length > 0 && entry.reason !== 'project-excluded' ? new Set(group.wants.map((want) => want.name)) : group.names) {
+      skipped[spelled] = { ...entry, repos: reposOf(group.wants.filter((want) => want.name === spelled)), ...(known && known !== spelled ? { name: known } : {}) };
+    }
+  };
+  /** A retired catalog skill: recorded as a skip (doctor: D-catalog-skill-retired) with who declares it. */
+  const skipRetired = (group, listed, from) => {
+    skip(group, { reason: 'catalog-retired', repos: [], detail: listed.problem, version: null, from, ...(listed.retired ? { replacedBy: listed.retired } : {}) });
+    log(`skipped skill ${group.names[0]} (${listed.problem})`);
+  };
+
+  // A Project exclusion (spec #178): a skill the project removed is left out whatever declares it (SKF_SKILLS, a
   // default, the Project list or a cloned repo), except the steward, which is how the Project is repaired. It is
   // recorded as a skip with the repos that declare it, so the skills line, doctor and the install report say why.
-  const excluded = new Set((decl.excluded ?? []).filter((name) => name !== STEWARD));
-  if ((decl.excluded ?? []).includes(STEWARD)) log(`kept ${STEWARD}: it is never removed for a project, since it repairs the Project`);
-  const skipped = {};
-  const exclude = (name) => {
-    if (Object.hasOwn(skipped, name)) return;
-    skipped[name] = { reason: 'project-excluded', repos: (repoNeeds.get(name) ?? []).map((want) => want.repo), detail: 'removed for this project', version: null };
-    log(`skipped skill ${name} (removed for this project in SKF Cloud)`);
-  };
-  const skillSources = {};
-  for (const name of decl.skills) {
-    if (excluded.has(name)) {
-      exclude(name);
-      continue;
+  if (excludedNames.some(isSteward)) log(`kept ${STEWARD}: it is never removed for a project, since it repairs the Project`);
+  const isExcluded = async (group) => {
+    for (const name of excludedNames) {
+      if (shortOf(name) !== group.short || isSteward(name)) continue;
+      if (group.names.includes(name) || (group.id && await identify(name) === group.id)) return true;
     }
-    const found = lookupSkill(name);
-    const kept = isSafeName(name) ? ownedUnder(path.join(root, 'skills', name)) : [];
-    skillSources[name] = 'env';
+    return false;
+  };
+
+  const planEnv = async (group) => {
+    const name = group.env[0];
+    const found = lookupSkill(lookupName(group));
+    const kept = ownedUnder(path.join(root, 'skills', group.short));
+    skillSources[group.short] = 'env';
     if (found.problem === 'workstation-only') {
       fail(`skill ${name}`, 'workstation-only; it does not belong in a cloud environment', kept);
     } else if (found.problem) {
-      const listed = await fromCatalog(name);
+      const listed = await fromCatalog(lookupName(group));
       if (listed?.row) await planCatalog(listed.row);
-      else if (listed && 'unreadable' in listed) keepCatalogCopy(name, listed);
+      else if (listed && 'unreadable' in listed) keepCatalogCopy(lookupName(group), listed);
       else if (listed?.retired !== undefined) {
-        delete skillSources[name];
-        skipRetired(name, listed, [], 'env');
-      } else fail(`skill ${shownName(name)}`, listed?.problem ?? found.problem, kept);
+        delete skillSources[group.short];
+        skipRetired(group, listed, 'env');
+      } else {
+        if (name.includes('/')) fullNames[group.short] = name;
+        fail(`skill ${name}`, listed?.problem ?? found.problem, kept);
+      }
     } else {
       await planSkill(found);
     }
-  }
+  };
 
-  // Project skills (SKF Cloud's list for the environment's project): names SKF_SKILLS gives already stay the
-  // environment's, and names a cloned repo declares are left to the repo below, with its ranges. A name the registry
+  // Project skills (SKF Cloud's list for the environment's project): a skill SKF_SKILLS gives already stays the
+  // environment's, and one a cloned repo declares is left to the repo below, with its ranges. A name the registry
   // lacks is a skip with no repos, which the skills line and doctor name as a Project skill.
-  for (const name of decl.project ?? []) {
-    if (higher.has(name) || skillSources[name] || repoNeeds.has(name)) continue;
-    if (excluded.has(name)) {
-      exclude(name);
-      continue;
-    }
-    const found = lookupSkill(name);
-    const listed = found.problem && found.problem !== 'workstation-only' ? await fromCatalog(name) : null;
+  const planProject = async (group) => {
+    const found = lookupSkill(lookupName(group));
+    const listed = found.problem && found.problem !== 'workstation-only' ? await fromCatalog(lookupName(group)) : null;
     if (listed?.row) {
-      skillSources[name] = 'project';
+      skillSources[group.short] = 'project';
       await planCatalog(listed.row);
-      continue;
+      return;
     }
     if (listed && 'unreadable' in listed) {
-      skillSources[name] = 'project';
-      keepCatalogCopy(name, listed);
-      continue;
+      skillSources[group.short] = 'project';
+      keepCatalogCopy(lookupName(group), listed);
+      return;
     }
     if (listed?.retired !== undefined) {
-      skipRetired(name, listed, [], 'project');
-      continue;
+      skipRetired(group, listed, 'project');
+      return;
     }
     if (found.problem) {
       const workstation = found.problem === 'workstation-only';
-      skipped[name] = { reason: workstation ? 'workstation-only' : 'not-in-registry', repos: [], detail: workstation ? 'workstation-only' : listed?.problem ?? 'not in the registry', version: null };
-      log(`skipped Project skill ${name} (${skipped[name].detail})`);
-      continue;
+      const detail = workstation ? 'workstation-only' : listed?.problem ?? 'not in the registry';
+      skip(group, { reason: workstation ? 'workstation-only' : 'not-in-registry', repos: [], detail, version: null });
+      log(`skipped Project skill ${group.names[0]} (${detail})`);
+      return;
     }
-    skillSources[name] = 'project';
+    skillSources[group.short] = 'project';
     await planSkill(found);
-  }
+  };
 
   // Repo-declared skills a higher level does not provide: one copy each, at the version pinned
   // by SKF_REF, only when it satisfies every declaring repo's range. A skip is not a failure:
   // the repos asked for something this environment cannot give, and doctor says who fixes it.
-  for (const [name, wants] of [...repoNeeds].sort(([a], [b]) => a.localeCompare(b))) {
-    if (higher.has(name)) continue;
-    if (excluded.has(name)) {
-      exclude(name);
-      continue;
-    }
-    const repos = wants.map((want) => want.repo);
-    const found = lookupSkill(name);
+  const planRepos = async (group) => {
+    const { short: name, wants } = group;
+    const repos = reposOf(wants);
+    const found = lookupSkill(lookupName(group));
     const outside = found.skill ? wants.filter((want) => !satisfiesRange(found.skill.version, want.range)) : [];
     let reason = null;
     let detail = '';
@@ -1159,20 +1262,20 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     if (found.problem === 'workstation-only') {
       reason = 'workstation-only';
     } else if (found.problem) {
-      const listed = await fromCatalog(name, wants.map((want) => want.range));
+      const listed = await fromCatalog(lookupName(group), wants.map((want) => want.range));
       if (listed?.row) {
         skillSources[name] = repos;
         await planCatalog(listed.row);
-        continue;
+        return;
       }
       if (listed && 'unreadable' in listed) {
         skillSources[name] = repos;
-        keepCatalogCopy(name, listed);
-        continue;
+        keepCatalogCopy(lookupName(group), listed);
+        return;
       }
       if (listed?.retired !== undefined) {
-        skipRetired(name, listed, repos, 'repos');
-        continue;
+        skipRetired(group, listed, 'repos');
+        return;
       }
       reason = listed ? 'range' : 'not-in-registry';
       detail = listed?.problem ?? 'not an installable registry skill at SKF_REF';
@@ -1197,13 +1300,13 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
           // Like any other failure: the copy already on disk stays.
           fail(`skill ${name}@${fit.version}`, error.name === 'TimeoutError' || error.name === 'AbortError' ? 'timed out' : error.message,
             ownedUnder(path.join(root, 'skills', name)));
-          continue;
+          return;
         }
         log(`skill ${name}: ${fit.version} from ${fit.commit.slice(0, 12)} (${outside.map((want) => `${want.repo} wants ${want.range}`).join(', ')}; SKF_REF has ${found.skill.version})`);
         skillSources[name] = repos;
         older[name] = { version: fit.version, commit: fit.commit, latest: found.skill.version };
         await planSkill({ skill: found.skill, locked }, fit.commit, fit.version);
-        continue;
+        return;
       }
       reason = 'range';
       const available = [...entries.map((entry) => entry.version), found.skill.version].sort(compareSemver);
@@ -1211,12 +1314,36 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
       range = available.length > 1 ? `${available[0]} to ${available.at(-1)}` : available[0];
     }
     if (reason) {
-      skipped[name] = { reason, repos, detail, version: found.skill?.version ?? null, ...(range ? { available: range } : {}) };
-      log(`skipped skill ${name} (${reason}${detail ? `: ${detail}` : ''})`);
-      continue;
+      skip(group, { reason, repos, detail, version: found.skill?.version ?? null, ...(range ? { available: range } : {}) });
+      log(`skipped skill ${group.names[0]} (${reason}${detail ? `: ${detail}` : ''})`);
+      return;
     }
     skillSources[name] = repos;
     await planSkill(found);
+  };
+
+  const clashes = {};
+  const first = new Map(held);
+  for (const group of groups) {
+    if (await isExcluded(group)) {
+      skip(group, { reason: 'project-excluded', repos: [], detail: 'removed for this project', version: null });
+      log(`skipped skill ${group.names[0]} (removed for this project in SKF Cloud)`);
+      continue;
+    }
+    const winner = first.get(group.short);
+    if (winner && group.id !== null) {
+      // Held and not known to be another skill (the catalog could not be read): the next install or refresh decides.
+      if (group.id === undefined || group.id === winner.id) continue;
+      clashes[group.id] = { installed: winner.id, installedBy: winner.by, refusedBy: declaredBy(group), names: group.names };
+      log(`refused skill ${group.id} (declared by ${declaredBy(group).join(', ')}): ${winner.id} (${winner.by.join(', ')}) has the same short name, so the same folder`);
+      continue;
+    }
+    if (winner && group.env.length > 0) fail(`skill ${group.env[0]}`, 'unknown or not installable');
+    else if (group.env.length > 0) await planEnv(group);
+    else if (group.wants.length > 0) await planRepos(group);
+    else await planProject(group);
+    // A skill that was skipped leaves its folder to the next one with its short name.
+    if (group.id !== null && Object.hasOwn(skillSources, group.short)) first.set(group.short, { id: group.id, by: declaredBy(group) });
   }
 
   if (decl.projectRulesFile) {
@@ -1272,9 +1399,9 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     }
   }
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
-  const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => isSafeName(name)
-    && (registry.skills || []).some((entry) => entry.name === name && Array.isArray(entry.tags) && entry.tags.includes('retired'))).sort();
-  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, catalogError, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
+  const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => lookupSkill(name).skill
+    && (registry.skills || []).some((entry) => entry.name === shortOf(name) && Array.isArray(entry.tags) && entry.tags.includes('retired'))).sort();
+  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, catalogError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
 }
 
 /**
@@ -1306,6 +1433,11 @@ function catalogFields(versions, ...sources) {
   }
   return Object.keys(catalog).length > 0 ? { catalog } : {};
 }
+
+/** state.json `fullNames` and `clashes` (skill-forge-cloud issue #122), each absent when there are none. */
+const nameFields = (fullNames, clashes) => ({
+  ...(Object.keys(fullNames).length > 0 ? { fullNames } : {}), ...(Object.keys(clashes).length > 0 ? { clashes } : {})
+});
 
 /** Refuses a destination whose path below the target root runs through a symlink (we never write through links). */
 function assertNoSymlink(dest, root = claudeDir()) {
@@ -1448,6 +1580,7 @@ async function runInstall() {
       skipped: plan.skipped,
       ...olderFields(plan.versions, plan.older),
       ...catalogFields(plan.versions, plan.catalog),
+      ...nameFields(plan.fullNames, plan.clashes),
       catalogError: plan.catalogError ?? undefined,
       retired: plan.retired,
       ...(plan.optIn ? { optIn: plan.optIn } : {}),
@@ -1535,14 +1668,16 @@ async function runTopUp(args) {
       const higher = new Set(Object.entries(state.skillSources)
         .filter(([name, source]) => source === 'env' || fs.existsSync(path.join(claudeDir(), 'skills', name, 'SKILL.md')))
         .map(([name]) => name));
+      const present = (name) => higher.has(shortOf(name)) && isRecorded(state, name);
       // Read first: a name the project removed (spec #178) is not added, and one no longer removed is added again.
       const project = await readProjectSkills(state.project, log);
       const excluded = new Set(project?.excluded ?? []);
-      const stillOut = (name) => state.skipped[name]?.reason !== 'project-excluded' || excluded.has(name);
-      const missing = [...needs].filter(([name, wants]) => !higher.has(name)
+      const removed = (name, skip) => excluded.has(name) || excluded.has(skip?.name);
+      const stillOut = (name) => state.skipped[name]?.reason !== 'project-excluded' || removed(name, state.skipped[name]);
+      const missing = [...needs].filter(([name, wants]) => !present(name) && !clashOf(state, name)
         && !(Object.hasOwn(state.skipped, name) && stillOut(name) && stillSkipped(state.skipped[name], wants)));
       // Project skills listed now and not installed; one the registry lacked at this ref stays skipped.
-      const projectMissing = (project?.skills ?? []).filter((name) => !higher.has(name) && !needs.has(name)
+      const projectMissing = (project?.skills ?? []).filter((name) => !present(name) && !clashOf(state, name) && !needs.has(name)
         && !(state.skipped[name]?.repos.length === 0 && stillOut(name)));
       // Opt-in rules a repo or the Project's list switches on and not installed; one the registry lacked at this ref stays skipped.
       // A core rule is never a file of its own, and an opt-in rule the Project sets off stays off; top-up composes nothing.
@@ -1562,9 +1697,11 @@ async function runTopUp(args) {
         const decl = {
           ref: state.ref, base: process.env.SKF_BASE || DEFAULT_BASE, rules: '', agents: '', skills: [], projectRulesFile: '', project: projectMissing, excluded: [...excluded],
           optIn: rulesMissing.length > 0 ? new Map(rulesMissing.filter((name) => ruleNeeds.has(name)).map((name) => [name, ruleNeeds.get(name)])) : null,
-          projectRules: rulesMissing.filter((name) => projectRuleNames.includes(name))
+          projectRules: rulesMissing.filter((name) => projectRuleNames.includes(name)),
+          held: new Map([...higher].filter((short) => [...missing.map(([name]) => name), ...projectMissing].some((name) => shortOf(name) === short))
+            .map((short) => [short, { id: namesOfInstalled(state, short).find((name) => name.includes('/')), by: declarersOf(state, needs, short) }]))
         };
-        const plan = await planInstall(decl, null, log, new Map(missing), higher);
+        const plan = await planInstall(decl, null, log, new Map(missing), new Set([...higher].filter((short) => !state.fullNames[short] && !state.catalog[short])));
         const applied = applyInstall(plan.planned, null, new Set(), log);
         // A file kept because a folder of that name is not ours counts against its skill: it is not added.
         failed = [...plan.failed, ...applied.failed, ...applied.kept.map((dest) => `${dest} (kept: not installed by skill-forge)`)];
@@ -1586,14 +1723,19 @@ async function runTopUp(args) {
           }
         }
         const skillSources = { ...state.skillSources, ...plan.skillSources };
+        // An added skill replaces what was recorded for its folder (a copy whose SKILL.md was gone).
+        const others = (entries) => Object.fromEntries(Object.entries(entries).filter(([name]) => !added.includes(name)));
+        const merged = { skillSources, fullNames: { ...others(state.fullNames), ...plan.fullNames }, catalog: { ...others(state.catalog), ...plan.catalog } };
         for (const [name, source] of Object.entries(skillSources)) {
-          if (source !== 'env' && needs.has(name)) skillSources[name] = needs.get(name).map((want) => want.repo);
+          const wants = wantsOf(merged, needs, name);
+          if (source !== 'env' && wants.length > 0) skillSources[name] = reposOf(wants);
         }
         // Skips are kept only for names still declared (by a repo, or for a Project skill by the list) or still removed
         // for the project; a name added now is no longer skipped.
         const listed = new Set(project?.skills ?? []);
         const skipped = Object.fromEntries(Object.entries({ ...state.skipped, ...plan.skipped })
-          .filter(([name, skip]) => (skip.reason === 'project-excluded' ? excluded.has(name) : skip.repos.length === 0 ? listed.has(name) : needs.has(name)) && !added.includes(name)));
+          .filter(([name, skip]) => (skip.reason === 'project-excluded' ? removed(name, skip) : skip.repos.length === 0 ? listed.has(name) : needs.has(name))
+            && !(added.includes(shortOf(name)) && isRecorded(merged, name))));
         const earlier = state.failed.filter((entry) => !added.some((name) => failedFor(entry, name)));
         next = {
           ...next,
@@ -1602,19 +1744,28 @@ async function runTopUp(args) {
           skipped,
           retired: [...new Set([...state.retired, ...plan.retired])].sort(),
           ...(optIn ? { optIn } : {}),
-          ...olderFields({ ...state.versions, ...plan.versions }, state.older, plan.older),
-          ...catalogFields({ ...state.versions, ...plan.versions }, state.catalog, plan.catalog),
+          older: undefined,
+          catalog: undefined,
+          ...olderFields({ ...state.versions, ...plan.versions }, others(state.older), plan.older),
+          ...catalogFields({ ...state.versions, ...plan.versions }, merged.catalog),
+          fullNames: Object.keys(merged.fullNames).length > 0 ? merged.fullNames : undefined,
+          clashes: { ...state.clashes, ...plan.clashes },
           versions: { ...state.versions, ...plan.versions },
           failed: [...new Set([...earlier, ...failed])],
           files: { ...state.files, ...applied.files }
         };
-        log(`added: ${[...added, ...rulesAdded.map((name) => `rule ${name}`)].join(', ') || 'none'}${Object.keys(plan.skipped).length > 0 ? `; skipped: ${Object.keys(plan.skipped).join(', ')}` : ''}`);
+        log(`added: ${[...added.map((name) => labelOf(merged, name)), ...rulesAdded.map((name) => `rule ${name}`)].join(', ') || 'none'}${Object.keys(plan.skipped).length > 0 ? `; skipped: ${Object.keys(plan.skipped).join(', ')}` : ''}${Object.keys(plan.clashes).length > 0 ? `; refused: ${Object.keys(plan.clashes).join(', ')}` : ''}`);
       }
+      // A clash whose refused skill nobody declares any more, or the project removed, is settled.
+      const stillClash = (clash) => clash.names.some((name) => needs.has(name) || project?.skills.includes(name) || state.skills.includes(name)) && !clash.names.some((name) => excluded.has(name));
+      const clashes = Object.fromEntries(Object.entries(next.clashes ?? {}).filter(([, clash]) => Array.isArray(clash?.names) && stillClash(clash)));
+      if (Object.keys(clashes).length > 0) next.clashes = clashes;
+      else delete next.clashes;
       // Top-up removes nothing: a name dropped from the list goes at the next refresh or setup, which read the list again.
       if (project) next.project = project;
       else delete next.project;
       // A project-excluded skip for a name no longer removed is dropped even when nothing was added.
-      const staleSkips = Object.keys(next.skipped ?? {}).filter((name) => next.skipped[name]?.reason === 'project-excluded' && !excluded.has(name));
+      const staleSkips = Object.keys(next.skipped ?? {}).filter((name) => next.skipped[name]?.reason === 'project-excluded' && !removed(name, next.skipped[name]));
       for (const name of staleSkips) delete next.skipped[name];
       if (missing.length > 0 || projectMissing.length > 0 || rulesMissing.length > 0 || JSON.stringify(project) !== JSON.stringify(state.project)) {
         writeAtomic(statePath(), `${JSON.stringify(next, null, 2)}\n`);
@@ -2101,11 +2252,14 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   const state = readState(root);
   if (!state?.ref) return null;
   const reposDir = reposDirOf(state, reposDirFlag);
-  const installed = (name) => isFile(path.join(root, 'skills', name, 'SKILL.md'));
-  const version = (name) => state.versions[`skill:${name}`] ?? '?';
+  // By declared name: the folder holds the skill, and not another with the same short name.
+  const installed = (name) => isFile(path.join(root, 'skills', shortOf(name), 'SKILL.md')) && (!Object.hasOwn(state.skillSources, shortOf(name)) || isRecorded(state, name));
+  const named = (short) => labelOf(state, short);
+  const version = (name) => state.versions[`skill:${shortOf(name)}`] ?? '?';
   const clip = (text) => String(text).replace(/\s+/g, ' ').slice(0, 200);
   const inUse = new Map();
-  for (const [name, source] of Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [short, source] of Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))) {
+    const name = named(short);
     if (!installed(name)) continue;
     for (const owner of source === 'env' ? ['environment'] : source === 'project' ? ['project'] : source) {
       if (!inUse.has(owner)) inUse.set(owner, []);
@@ -2135,33 +2289,35 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
     else missing.set(name, why);
   }
   for (const entry of state.failed) {
-    const name = entry.replace(/\\/g, '/').match(/(?:^|\/)skills\/([^/]+)\//)?.[1];
-    if (!name || !isSafeName(name) || Object.hasOwn(state.skipped, name)) continue;
+    const short = entry.replace(/\\/g, '/').match(/(?:^|\/)skills\/([^/]+)\//)?.[1];
+    const name = short && isSafeName(short) ? named(short) : null;
+    if (!name || Object.hasOwn(state.skipped, name)) continue;
     const target = installed(name) ? stale : missing;
     if (!target.has(name)) target.set(name, installed(name) ? `kept at ${version(name)}: ${clip(entry)}` : clip(entry));
   }
   // An environment name (SKF_SKILLS, a default) or a Project skill with no copy on disk: its failure is recorded by name,
   // not by path.
-  for (const [name, source] of Object.entries(state.skillSources)) {
-    if ((source !== 'env' && source !== 'project') || !isSafeName(name) || installed(name) || missing.has(name)) continue;
+  for (const [short, source] of Object.entries(state.skillSources)) {
+    const name = named(short);
+    if ((source !== 'env' && source !== 'project') || installed(name) || missing.has(name)) continue;
     missing.set(name, clip(state.failed.find((entry) => entry.startsWith(`skill ${name} (`)) ?? 'not installed'));
   }
   for (const label of Array.isArray(state.refresh?.kept) ? state.refresh.kept : []) {
     const match = typeof label === 'string' && label.match(/^([^\s/]+) \((.*)\)$/);
-    if (match && isSafeName(match[1]) && !stale.has(match[1])) stale.set(match[1], `edited copy kept at ${version(match[1])} (${clip(match[2])})`);
+    if (match && isSafeName(match[1]) && !stale.has(named(match[1]))) stale.set(named(match[1]), `edited copy kept at ${version(match[1])} (${clip(match[2])})`);
   }
   const needs = state.fromRepos ? readRepoNeeds(findRepos(reposDir), () => {}) : new Map();
   for (const [name, wants] of needs) {
-    if (installed(name) || missing.has(name) || Object.hasOwn(state.skipped, name)) continue;
+    if (installed(name) || missing.has(name) || Object.hasOwn(state.skipped, name) || clashOf(state, name)) continue;
     missing.set(name, `declared by ${wants.map((want) => want.repo).join(', ')}, not installed yet`);
   }
   // Retired names someone still declares, with who and the stub's own pointer to its replacement.
   const retired = [];
   for (const name of state.retired) {
-    const source = state.skillSources[name];
+    const source = isRecorded(state, name) ? state.skillSources[shortOf(name)] : undefined;
     const owners = [...new Set([...(needs.get(name) ?? []).map((want) => want.repo), ...(source === 'env' ? ['environment'] : [])])];
     if (owners.length === 0) continue;
-    const description = skillDescription(path.join(root, 'skills', name, 'SKILL.md'));
+    const description = skillDescription(path.join(root, 'skills', shortOf(name), 'SKILL.md'));
     retired.push(`${name} (declared by ${owners.join(', ')}${description ? `; ${description.slice(0, 160)}` : ''})`);
   }
   // A declared name the registry no longer has may be a retired skill after its stub was deleted.
@@ -2181,9 +2337,13 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   const older = Object.entries(state.older).filter(([name]) => installed(name)).sort(([a], [b]) => a.localeCompare(b));
   if (older.length > 0) {
     lines.push(`Older than latest: ${older.map(([name, entry]) => {
-      const wants = needs.get(name)?.map((want) => `${want.repo} wants ${want.range}`).join(', ');
+      const wants = wantsOf(state, needs, name).map((want) => `${want.repo} wants ${want.range}`).join(', ');
       return `${name} ${entry.version} (${wants ? `${wants}; ` : ''}latest ${entry.latest})`;
     }).join('; ')}`);
+  }
+  const clashes = Object.entries(state.clashes);
+  if (clashes.length > 0) {
+    lines.push(`Not installed, same short name as another skill: ${clashes.map(([refused, clash]) => `${refused} (declared by ${clash.refusedBy.join(', ')}); ${clash.installed} (${clash.installedBy.join(', ')}) is installed`).join('; ')}`);
   }
   if (removed.length > 0) lines.push(`Removed for this project: ${removed.join('; ')}`);
   // Opt-in rules on (docs/RULES.md): named so the agent knows the rule came from a switch; nothing when none is on.
@@ -2215,6 +2375,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   }
   if (problems) asks.push(`tell the user in one or two sentences which declared skills are missing or could not be updated, and why${failedRefresh || caughtUp ? ', and pass on the Snapshot request' : ''}`);
   else if (caughtUp) asks.push('pass on the Snapshot request to the user in one sentence');
+  if (clashes.length > 0) asks.push('tell the user which two declared skills share a short name, so only the first is installed, and offer the fix: remove one of them for this project in SKF Cloud (the claude-project-steward skill or the Console\'s Project page), which changes no repository');
   if (retired.length > 0) asks.push('tell the user which declared skills are retired and what replaces them');
   if (usage) asks.push('tell the user in one sentence that this thread\'s skill usage is not reaching SKF Cloud, and the fix the Usage line names');
   if (expiring) asks.push(`tell the user in one sentence that this environment's SKF Cloud token expires on ${cloud.expiring.on}, and the fix the Usage line names`);
@@ -2272,7 +2433,10 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   const script = self && path.basename(self) === `skf-cloud-${ref}.mjs` && isFile(self)
     ? fs.readFileSync(self)
     : await fetchBytes(base, ref, 'bin/skf-cloud.mjs', decl.deadline);
+  // Folders whose old copy stays: which skill that is stays recorded too.
+  const restored = new Set();
   const keepRecorded = (key) => {
+    if (key.startsWith('skill:')) restored.add(key.slice('skill:'.length));
     if (previous.versions[key] === undefined) delete plan.versions[key];
     else plan.versions[key] = previous.versions[key];
   };
@@ -2307,9 +2471,12 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   // catalog is not a retirement, so its copies stay (keepCatalogCopy).
   const goes = new Set(['project-excluded', 'catalog-retired']);
   for (const [name, source] of Object.entries(previous.skillSources)) {
-    if (source === 'env' || source === 'project' || plan.skillSources[name] !== undefined || goes.has(plan.skipped[name]?.reason)) continue;
+    if (source === 'env' || source === 'project' || plan.skillSources[name] !== undefined
+      || namesOfInstalled(previous, name).some((declared) => goes.has(plan.skipped[declared]?.reason))) continue;
     keepSkill(name);
-    plan.skillSources[name] = needs.has(name) ? needs.get(name).map((want) => want.repo) : source;
+    restored.add(name);
+    const wants = wantsOf(previous, needs, name);
+    plan.skillSources[name] = wants.length > 0 ? reposOf(wants) : source;
     if (previous.versions[`skill:${name}`] !== undefined) plan.versions[`skill:${name}`] = previous.versions[`skill:${name}`];
   }
   // Skips of names no cloned repo declares right now are kept too; a Project skill's skip (no repos) and a project
@@ -2350,15 +2517,22 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     if (kind === 'agents') keepRecorded(`agents:${decl.agents}`);
     if (kind !== 'skills') kept.push(path.relative(root, dest));
   }
-  const changed = Object.entries(plan.versions).filter(([key, version]) => previous.versions[key] !== version)
-    .map(([key, version]) => `${key.replace(/^skill:/, '')} ${previous.versions[key] ?? 'new'} -> ${version}`);
+  const recordedSkills = (field) => Object.fromEntries(Object.keys(plan.skillSources).map((name) => [name, (restored.has(name) ? previous : plan)[field][name]]).filter(([, entry]) => entry));
+  const fullNames = recordedSkills('fullNames');
+  // With no repository found (not cloned yet), the recorded clashes between repositories' skills stay.
+  const earlier = decl.fromRepos && repos.length === 0
+    ? Object.entries(previous.clashes).filter(([, clash]) => !clash.names.some((name) => decl.excluded.includes(name))) : [];
+  const clashes = { ...Object.fromEntries(earlier), ...plan.clashes };
+  const changed = Object.entries(plan.versions).filter(([key, version]) => previous.versions[key] !== version
+    || (key.startsWith('skill:') && previous.fullNames[key.slice('skill:'.length)] !== fullNames[key.slice('skill:'.length)]))
+    .map(([key, version]) => `${key.startsWith('skill:') ? fullNames[key.slice('skill:'.length)] ?? key.slice('skill:'.length) : key} ${previous.versions[key] ?? 'new'} -> ${version}`);
   const failed = [...plan.failed, ...applied.failed];
   // A fetch that may pass next time (a timeout, a dropped connection, HTTP 429 or 5xx) also keeps the ref, so the
   // next start in this container retries it; a 404 or a hash mismatch advances, since a retry cannot fix it.
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, ...current } = readJsonFile(statePath()) ?? {};
+  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, fullNames: _oldNames, clashes: _oldClashes, ...current } = readJsonFile(statePath()) ?? {};
   if (project) current.project = project;
   if (plan.optIn) current.optIn = plan.optIn;
   Object.assign(current, ruleStateFields(plan));
@@ -2368,7 +2542,8 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     retired: [...new Set([...plan.retired, ...previous.retired.filter((name) => !needs.has(name))])].sort(),
     // A kept skill keeps its mark while it keeps its version.
     ...olderFields(plan.versions, previous.older, plan.older),
-    ...catalogFields(plan.versions, previous.catalog, plan.catalog),
+    ...catalogFields(plan.versions, recordedSkills('catalog')),
+    ...nameFields(fullNames, clashes),
     catalogError: plan.catalogError ?? undefined,
     versions: plan.versions, failed, files: applied.files, refresh
   }, null, 2)}\n`);
@@ -2505,17 +2680,18 @@ function bootstrapCommand(ref, hash, hook, previous = false) {
 function findCopies(name, startDir, repoRoot) {
   const copies = [];
   const user = userClaudeDir();
+  const short = shortOf(name);
   // Real paths, so a symlinked $HOME with the repo under the real home does not count the user copy twice.
   const realUser = realPath(user);
   for (let dir = path.resolve(startDir); ; dir = path.dirname(dir)) {
     const root = path.join(dir, '.claude');
-    if (isFile(path.join(root, 'skills', name, 'SKILL.md')) && !samePath(realPath(root), realUser)) {
+    if (isFile(path.join(root, 'skills', short, 'SKILL.md')) && !samePath(realPath(root), realUser)) {
       const inside = samePath(dir, repoRoot) || isUnder(dir, repoRoot);
       copies.push({ level: inside ? 'repo' : 'parent', dir, root });
     }
     if (path.dirname(dir) === dir) break;
   }
-  if (isFile(path.join(user, 'skills', name, 'SKILL.md'))) copies.push({ level: 'user', dir: home(), root: user });
+  if (isFile(path.join(user, 'skills', short, 'SKILL.md'))) copies.push({ level: 'user', dir: home(), root: user });
   for (const copy of copies) Object.assign(copy, copyVersion(name, copy));
   return copies;
 }
@@ -2525,16 +2701,19 @@ function findCopies(name, startDir, repoRoot) {
  * Files recorded with no version are an install that stopped part way: owned and incomplete, so it is repaired.
  */
 function copyVersion(name, copy) {
-  const skillDir = path.join(copy.root, 'skills', name);
+  const short = shortOf(name);
+  const skillDir = path.join(copy.root, 'skills', short);
   const state = readState(copy.root);
   const files = Object.keys(state?.files ?? {}).filter((dest) => isUnder(dest, skillDir));
-  const recorded = state?.versions?.[`skill:${name}`];
+  const recorded = state?.versions?.[`skill:${short}`];
   if (files.length > 0) {
+    // Another skill with the same short name is there: kept, and never taken for this one.
+    if (!namesOfInstalled(state, short).includes(name)) return { version: null, owned: false, complete: true, other: labelOf(state, short) };
     const version = SEMVER.test(String(recorded)) ? recorded : null;
     return { version, owned: true, complete: version !== null && files.every((dest) => fs.existsSync(dest)) };
   }
   if (isLink(path.join(copy.root, 'skills'))) {
-    const locked = readJsonFile(path.join(copy.dir, MANIFEST_LOCK_NAME))?.skills?.[name]?.version;
+    const locked = readJsonFile(path.join(copy.dir, MANIFEST_LOCK_NAME))?.skills?.[short]?.version;
     if (SEMVER.test(String(locked))) return { version: locked, owned: false, complete: true };
   }
   return { version: null, owned: false, complete: true };
@@ -2561,7 +2740,7 @@ function discover(needs, startDir, repoRoot, withSteward) {
       name,
       range,
       status,
-      wins: wins ? { level: wins.level, dir: wins.dir, version: wins.version, owned: wins.owned } : null,
+      wins: wins ? { level: wins.level, dir: wins.dir, version: wins.version, owned: wins.owned, ...(wins.other ? { other: wins.other } : {}) } : null,
       copies: copies.map((copy) => ({ level: copy.level, dir: copy.dir, version: copy.version, owned: copy.owned })),
       duplicate: copies.length > 1
     };
@@ -2578,7 +2757,7 @@ function describe(entry) {
     case 'incomplete': return `${entry.name}: files missing from ${at}`;
     case 'older': return `${entry.name}: ${at} is older than declared ${entry.range}; it ${entry.wins.level === 'user' ? 'wins over any repo copy' : 'is the copy that loads'}. Upgrade it in place (the claude-project-steward skill offers it)`;
     case 'newer': return `${entry.name}: ${at} is newer than declared ${entry.range}; kept`;
-    case 'unknown': return `${entry.name}: ${at}, version unknown; kept`;
+    case 'unknown': return `${entry.name}: ${at}, ${entry.wins.other ? `another skill with the same short name (${entry.wins.other})` : 'version unknown'}; kept`;
     default: return `${entry.name}: ${at}${entry.wins?.level === 'parent' ? `; it loads only in sessions started in ${entry.wins.dir}` : ''}${entry.update ? `; ${entry.update} is available at the pinned commit (the claude-project-steward skill offers the upgrade)` : ''}`;
   }
 }
@@ -2660,14 +2839,19 @@ async function installInto(root, names, ref, needs, log) {
   if (unsafe) throw new Error(unsafe);
   const previous = readState(root);
   const raw = readJsonFile(statePath(root));
-  const skillDir = (name) => path.join(root, 'skills', name);
+  const skillDir = (name) => path.join(root, 'skills', shortOf(name));
   const mine = (dest) => names.some((name) => isUnder(dest, skillDir(name)));
   const scoped = previous && { ...previous, files: Object.fromEntries(Object.entries(previous.files).filter(([dest]) => mine(dest))) };
   const decl = { ref, base: process.env.SKF_BASE || DEFAULT_BASE, rules: '', agents: '', skills: names.filter((name) => !needs.has(name)), projectRulesFile: '' };
   const repoNeeds = new Map(names.filter((name) => needs.has(name)).map((name) => [name, needs.get(name)]));
   const plan = await planInstall(decl, scoped, log, repoNeeds, new Set(), root);
+  // Two declared skills with one short name: the first is installed, the other reported.
+  const clashes = Object.entries(plan.clashes).map(([refused, clash]) => `${refused} has the same short name as ${clash.installed}`);
+  const refusedNames = new Set(Object.values(plan.clashes).flatMap((clash) => clash.names));
+  names = names.filter((name) => !refusedNames.has(name));
+  const versionKey = (name) => `skill:${shortOf(name)}`;
   // A name the pinned commit cannot give (out of range, not in the registry), or not all of it, keeps the copy it has.
-  const unfetched = names.filter((name) => plan.skipped[name] || plan.failed.some((entry) => failedFor(entry, name)));
+  const unfetched = names.filter((name) => plan.skipped[name] || plan.failed.some((entry) => failedFor(entry, shortOf(name))));
   for (const name of unfetched) {
     for (const dest of Object.keys(scoped?.files ?? {})) if (isUnder(dest, skillDir(name))) plan.failedDests.add(dest);
   }
@@ -2676,24 +2860,30 @@ async function installInto(root, names, ref, needs, log) {
   const failed = [...plan.failed, ...applied.failed];
   const skillOf = (dest) => path.relative(path.join(root, 'skills'), dest).split(path.sep)[0];
   const kept = new Set(planned.filter(({ dest, content }) => applied.files[dest] !== hashBytes(content)).map(({ dest }) => skillOf(dest)));
-  const added = names.filter((name) => plan.versions[`skill:${name}`] && !kept.has(name) && !failed.some((entry) => failedFor(entry, name)));
-  const keepOthers = (object) => Object.fromEntries(Object.entries(object ?? {}).filter(([key]) => !names.includes(key.replace(/^skill:/, ''))));
+  const added = names.filter((name) => plan.versions[versionKey(name)] && !kept.has(shortOf(name)) && !failed.some((entry) => failedFor(entry, shortOf(name))));
+  const keepOthers = (object) => Object.fromEntries(Object.entries(object ?? {}).filter(([key]) => !names.includes(key)));
+  const addedShort = added.map(shortOf);
+  /** What is recorded by folder, with this run's skills replaced. */
+  const replaced = (before, now) => ({ ...Object.fromEntries(Object.entries(before ?? {}).filter(([key]) => !addedShort.includes(key))),
+    ...Object.fromEntries(Object.entries(now).filter(([key]) => addedShort.includes(key))) });
   const versions = { ...(previous?.versions ?? {}) };
-  for (const name of added) versions[`skill:${name}`] = plan.versions[`skill:${name}`];
+  for (const name of added) versions[versionKey(name)] = plan.versions[versionKey(name)];
   // A skill not fetched this run keeps its old copy whole, and so its version.
-  for (const name of names) if (!added.includes(name) && !unfetched.includes(name)) delete versions[`skill:${name}`];
+  for (const name of names) if (!added.includes(name) && !unfetched.includes(name)) delete versions[versionKey(name)];
   const skillSources = { ...(previous?.skillSources ?? {}) };
-  for (const name of added) if (skillSources[name] !== 'env') skillSources[name] = plan.skillSources[name] ?? 'env';
+  for (const name of addedShort) if (skillSources[name] !== 'env') skillSources[name] = plan.skillSources[name] ?? 'env';
   const state = previous
     ? { ...raw, version: STATE_VERSION, versions, skillSources, files: { ...Object.fromEntries(Object.entries(previous.files).filter(([dest]) => !mine(dest))), ...applied.files } }
     : { version: STATE_VERSION, ref, base: decl.base, skillSources, skipped: plan.skipped, versions, failed, files: applied.files };
   if (previous) state.skipped = { ...keepOthers(previous.skipped), ...plan.skipped };
   delete state.older;
-  Object.assign(state, olderFields(versions, previous?.older, plan.older));
+  Object.assign(state, olderFields(versions, replaced(previous?.older, plan.older)));
   delete state.catalog;
-  Object.assign(state, catalogFields(versions, previous?.catalog, plan.catalog));
+  Object.assign(state, catalogFields(versions, replaced(previous?.catalog, plan.catalog)));
+  delete state.fullNames;
+  Object.assign(state, nameFields(replaced(previous?.fullNames, plan.fullNames), {}));
   writeAtomic(statePath(root), `${JSON.stringify(state, null, 2)}\n`);
-  return { added, failed, skipped: Object.keys(plan.skipped), kept: [...kept] };
+  return { added, failed, skipped: Object.keys(plan.skipped), kept: [...kept], clashes };
 }
 
 /** Writes or replaces this tool's SessionStart hook in <repo>/.claude/settings.json, keeping everything else. */
@@ -2856,7 +3046,7 @@ async function runEnsure(args) {
       else {
         const root = entry.wins.level === 'user' ? userClaudeDir() : path.join(entry.wins.dir, '.claude');
         // Checked before anything is written: one edited or foreign file refuses the whole skill, never half of it.
-        const changed = changedFiles(root, name);
+        const changed = changedFiles(root, shortOf(name));
         const fits = changed.length > 0
           ? `${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ` and ${changed.length - 3} more` : ''} in ${where(entry.wins)}/${name} changed since install (or were not installed by Skill Forge)`
           : await upgradeFits(entry, ref, repoRoot);
@@ -2888,9 +3078,9 @@ async function runEnsure(args) {
     }
     const wanted = report.filter((entry) => entry.status === 'missing' || entry.status === 'incomplete').map((entry) => entry.name);
     if (wanted.length === 0) return finish(warnings.length > 0 ? 1 : 0, context);
-    const tracked = readGit(repoRoot, ['ls-files', '--', ...wanted.map((name) => `.claude/skills/${name}`)]);
+    const tracked = readGit(repoRoot, ['ls-files', '--', ...wanted.map((name) => `.claude/skills/${shortOf(name)}`)]);
     const trackedNames = new Set((tracked?.out ?? '').split('\n').filter(Boolean).map((rel) => rel.split('/')[2]));
-    const names = wanted.filter((name) => !trackedNames.has(name));
+    const names = wanted.filter((name) => !trackedNames.has(shortOf(name)));
     for (const name of trackedNames) warnings.push(`skill-forge: ${name} is tracked in .claude/skills; not written`);
     if (names.length > 0 && !ref) warnings.push(`skill-forge: ${names.join(', ')} not installed: no pinned commit (give --ref, or run the hook's command)`);
     else if (names.length > 0) {
@@ -2908,6 +3098,7 @@ async function runEnsure(args) {
       }
       if (result.failed.length > 0) warnings.push(`skill-forge: could not install ${result.failed.length} file(s); the session goes on without them`);
       if (result.kept.length > 0) warnings.push(`skill-forge: kept ${result.kept.join(', ')}: a file there is not the installer's or was edited`);
+      if (result.clashes.length > 0) warnings.push(`skill-forge: not installed: ${result.clashes.join('; ')}, so they share a folder; declare one of them`);
       if (result.skipped.length > 0) warnings.push(`skill-forge: skipped ${result.skipped.join(', ')}: the pinned commit has no version in the declared range`);
     }
     return finish(warnings.length > 0 ? 1 : 0, { ...context, skills: report });
@@ -2916,6 +3107,9 @@ async function runEnsure(args) {
     return finish(1, {});
   }
 }
+
+/** Whether a declared name can be one of the registry's skills (it has no author's namespace). */
+const officialShort = (name) => !name.includes('/') || name.startsWith(`${OFFICIAL_NAMESPACE}/`);
 
 /** Skill versions in the registry at `ref` (name to version), or null when it cannot be read in time. */
 async function pinnedVersions(ref) {
@@ -2938,7 +3132,7 @@ async function markUpdates(report, ref, repoRoot) {
   const versions = await pinnedVersions(ref);
   if (!versions) return;
   for (const entry of candidates) {
-    const pinned = versions.get(entry.name);
+    const pinned = officialShort(entry.name) ? versions.get(shortOf(entry.name)) : undefined;
     // Every range the copy serves, as --upgrade checks, so an offered upgrade is one it accepts.
     if (pinned && compareVersions(pinned, entry.wins.version) > 0 && rangesOf(entry, repoRoot).every((item) => satisfiesRange(pinned, item.range))) entry.update = pinned;
   }
@@ -2952,7 +3146,7 @@ async function upgradeFits(entry, ref, repoRoot) {
   } catch (error) {
     return `could not read the registry (${error.message})`;
   }
-  const version = (registry.skills || []).find((skill) => skill.name === entry.name)?.version;
+  const version = (registry.skills || []).find((skill) => officialShort(entry.name) && skill.name === shortOf(entry.name))?.version;
   if (!SEMVER.test(String(version))) return `${entry.name} is not in the registry at ${ref.slice(0, 12)}`;
   const order = compareVersions(version, entry.wins.version ?? '0.0.0');
   if (order === null || order <= 0) return `the pinned commit has ${version}, not newer than ${entry.wins.version}`;
@@ -3355,8 +3549,9 @@ async function checkRefBehind(findings, state, offline, base) {
     if (kind === 'agents') return (latest.managedSubagents || []).find((entry) => entry.scope === name)?.version;
     return undefined;
   };
+  const imported = (key) => key.startsWith('skill:') && (state.catalog[key.slice('skill:'.length)] || state.fullNames[key.slice('skill:'.length)]);
   const behind = Object.entries(state.versions)
-    .filter(([key, version]) => typeof version === 'string' && isNewer(current(key), version))
+    .filter(([key, version]) => !imported(key) && typeof version === 'string' && isNewer(current(key), version))
     .map(([key, version]) => `${key} ${version} -> ${current(key)}`);
   if (behind.length > 0) {
     const hooked = hasRefreshHook();
@@ -3376,7 +3571,7 @@ function repoSkillNames(repo) {
   const names = [];
   const skills = readRepoJson(repo.dir, MANIFEST_NAME)?.skills;
   for (const key of ['dependencies', 'local']) {
-    if (skills?.[key] && typeof skills[key] === 'object') names.push(...Object.keys(skills[key]));
+    if (skills?.[key] && typeof skills[key] === 'object') names.push(...Object.keys(skills[key]).map(shortOf));
   }
   const skillsDir = path.join(repo.dir, '.claude', 'skills');
   if (linkedSkillsTarget(repo.dir, skillsDir) !== undefined) names.push(...listDir(skillsDir));
@@ -3563,7 +3758,8 @@ function skillFiles(repoDir, rel, budget = { files: 200 }) {
 function ownSkillDirs(repo, profile, envSkills) {
   const local = profile?.skills?.local && typeof profile.skills.local === 'object' ? profile.skills.local : {};
   const deps = profile?.skills?.dependencies && typeof profile.skills.dependencies === 'object' ? profile.skills.dependencies : {};
-  const isCopy = (name) => !Object.hasOwn(local, name) && (envSkills.has(name) || Object.hasOwn(deps, name));
+  const declared = new Set(Object.keys(deps).map(shortOf));
+  const isCopy = (name) => !Object.hasOwn(local, name) && (envSkills.has(name) || declared.has(name));
   const dirs = new Map();
   let repoReal;
   try {
@@ -3865,7 +4061,8 @@ function checkRepos(findings, repos, state, localHooks = []) {
       // Registry copies the repo declares (installed in threads or not, such as workstation-only ones)
       // are generated like the rest; only a folder that is neither declared nor the repo's own needs a decision.
       const deps = profile?.skills?.dependencies && typeof profile.skills.dependencies === 'object' ? profile.skills.dependencies : {};
-      const generated = listed.filter((name) => (copies.includes(name) || Object.hasOwn(deps, name)) && !own.includes(name)).sort();
+      const declaredFolders = new Set(Object.keys(deps).map(shortOf));
+      const generated = listed.filter((name) => (copies.includes(name) || declaredFolders.has(name)) && !own.includes(name)).sort();
       const leftovers = listed.filter((name) => !generated.includes(name) && !own.includes(name)).sort();
       const skfLayout = target === '.agents/skills' && Object.entries(ownSkills)
         .every(([name, rel]) => isSafeName(name) && String(rel).replace(/\/+$/, '') === `${target}/${name}`);
@@ -3902,7 +4099,7 @@ function checkRepos(findings, repos, state, localHooks = []) {
     const locked = readRepoJson(repo.dir, MANIFEST_LOCK_NAME)?.skills;
     for (const [name, entry] of Object.entries(locked && typeof locked === 'object' ? locked : {})) {
       const installed = Object.hasOwn(state.versions, `skill:${name}`) ? state.versions[`skill:${name}`] : undefined;
-      if (isSafeName(name) && entry?.source === 'registry' && typeof entry.version === 'string' && /^\d+\.\d+\.\d+$/.test(entry.version)
+      if (isSafeName(name) && !state.fullNames[name] && entry?.source === 'registry' && typeof entry.version === 'string' && /^\d+\.\d+\.\d+$/.test(entry.version)
         && typeof installed === 'string' && entry.version !== installed) {
         findings.push(finding('D-skill-version-drift', 'note', 'thread-pr', `${repo.name} locks ${name} ${entry.version}; threads run ${installed} (from SKF_REF)`,
           `Usually nothing: the version satisfies ${repo.name}'s range. To match, a PR in ${repo.name} re-locks with skf sync (a thread runs it from a Skill Forge clone at main; the claude-project-steward skill has the steps).`));
@@ -3923,12 +4120,14 @@ function checkRepos(findings, repos, state, localHooks = []) {
   if (!state) return;
   const workstationOnly = new Map();
   for (const [name, owners] of declaredByRepos) {
-    if (envSkills.has(name)) continue;
-    const repoHasIt = owners.some((owner) => fs.existsSync(path.join(repos.find((repo) => repo.name === owner).dir, '.claude', 'skills', name)));
+    // Another skill with its short name is in the folder: checkClashes reports it once an install recorded that.
+    if (clashOf(state, name)) continue;
+    if (envSkills.has(shortOf(name)) && (!Object.hasOwn(state.skillSources, shortOf(name)) || isRecorded(state, name))) continue;
+    const repoHasIt = owners.some((owner) => fs.existsSync(path.join(repos.find((repo) => repo.name === owner).dir, '.claude', 'skills', shortOf(name))));
     const recorded = state.fromRepos && Object.hasOwn(state.skipped, name) ? state.skipped[name] : undefined;
     const skip = recorded && stillSkipped(recorded, wants.get(name) || []) ? recorded : undefined;
     // Recorded as installed but absent: the install failed, and D-setup-failed already says so.
-    if (state.fromRepos && !skip && Object.hasOwn(state.skillSources, name)) continue;
+    if (state.fromRepos && !skip && isRecorded(state, name)) continue;
     // Removed for this project in SKF Cloud: checkProjectSkills reports it. Retired in the catalog: checkCatalog does.
     if (skip?.reason === 'project-excluded' || skip?.reason === 'catalog-retired') continue;
     if (skip?.reason === 'workstation-only') {
@@ -3960,24 +4159,26 @@ function checkRepos(findings, repos, state, localHooks = []) {
   }
   // A skill installed at an older published version because a repo's range asks for it (spec #145): a note.
   for (const [name, entry] of Object.entries(state.older).sort(([a], [b]) => a.localeCompare(b))) {
-    if (!declaredByRepos.has(name) || !isFile(path.join(claudeDir(), 'skills', name, 'SKILL.md'))) continue;
-    const pins = (wants.get(name) ?? []).map((want) => `${want.repo}'s ${want.range}`).join(', ') || declaredByRepos.get(name).join(', ');
+    const own = wantsOf(state, wants, name);
+    if (own.length === 0 || !isFile(path.join(claudeDir(), 'skills', name, 'SKILL.md'))) continue;
+    const pins = own.map((want) => `${want.repo}'s ${want.range}`).join(', ');
     findings.push(finding('D-skill-older', 'note', 'thread-pr', `skill ${name} ${entry.version} installed for ${pins}; latest is ${entry.latest}`,
-      `PR in ${declaredByRepos.get(name).join(', ')}: read what changed in ${name} up to ${entry.latest}, then move the range in ${MANIFEST_NAME}.`));
+      `PR in ${reposOf(own).join(', ')}: read what changed in ${name} up to ${entry.latest}, then move the range in ${MANIFEST_NAME}.`));
   }
   // A repo-sourced skill (installed at setup or by --top-up) whose repos all stopped declaring it.
   // Only when every recorded repo is cloned here: one that is not may still declare it.
   const cloned = new Set(repos.map((repo) => repo.name));
   for (const [name, source] of Object.entries(state.fromRepos ? state.skillSources : {})) {
-    if (!Array.isArray(source) || declaredByRepos.has(name) || !source.every((repo) => cloned.has(repo))) continue;
+    if (!Array.isArray(source) || wantsOf(state, wants, name).length > 0 || !source.every((repo) => cloned.has(repo))) continue;
     // A manifest that does not parse may still declare it (a thread mid-edit): say nothing.
     if (source.some((owner) => readRepoJson(repos.find((repo) => repo.name === owner).dir, MANIFEST_NAME) === null)) continue;
-    findings.push(finding('D-skill-repo-leftover', 'note', 'thread', `skill ${name} was installed for ${source.join(', ')}, which no longer declare${source.length === 1 ? 's' : ''} it; it stays in ~/.claude/skills in this thread`,
+    findings.push(finding('D-skill-repo-leftover', 'note', 'thread', `skill ${labelOf(state, name)} was installed for ${source.join(', ')}, which no longer declare${source.length === 1 ? 's' : ''} it; it stays in ~/.claude/skills in this thread`,
       'Nothing to do: the next environment rebuild drops it.'));
   }
   if (profiles === 0) return;
   for (const name of state.skills) {
-    if (!declaredByRepos.has(name) && !ALWAYS_USEFUL_SKILLS.includes(name)) {
+    const inRepos = declaredByRepos.has(name) || (isRecorded(state, name) && wantsOf(state, wants, shortOf(name)).length > 0);
+    if (!inRepos && !(officialShort(name) && ALWAYS_USEFUL_SKILLS.includes(shortOf(name)))) {
       findings.push(finding('D-skill-unused', 'note', 'owner-paste', `the environment installs ${name}, which no repo profile declares`,
         `Drop ${name} from SKF_SKILLS unless threads need it.`));
     }
@@ -4108,7 +4309,7 @@ function checkCatalog(findings, state) {
   for (const [name, skip] of Object.entries(state.skipped)) {
     if (skip.reason !== 'catalog-retired') continue;
     const owners = skip.repos.length > 0 ? skip.repos : [skip.from === 'project' ? 'the Project\'s skill list in SKF Cloud' : 'the environment (SKF_SKILLS)'];
-    const replacement = typeof skip.replacedBy === 'string' && isSafeName(skip.replacedBy) ? skip.replacedBy : null;
+    const replacement = typeof skip.replacedBy === 'string' && isDeclaredName(skip.replacedBy) ? skip.replacedBy : null;
     const swap = replacement ? `swap ${name} for ${replacement}` : `drop ${name}`;
     findings.push(finding('D-catalog-skill-retired', 'issue', skip.repos.length > 0 ? 'thread-pr' : 'owner-paste',
       `skill ${name} is retired in the SKF Cloud catalog and still declared by ${owners.join(', ')}; no version of it installs`,
@@ -4120,13 +4321,22 @@ function checkCatalog(findings, state) {
   }
 }
 
+/** Two declared skills with one short name, so one folder: the installer kept the first (skill-forge-cloud issue #122). */
+function checkClashes(findings, state) {
+  for (const [refused, clash] of Object.entries(state?.clashes ?? {})) {
+    findings.push(finding('D-skill-name-clash', 'issue', 'owner-account',
+      `skill ${refused} declared by ${clash.refusedBy.join(', ')} is not installed: ${clash.installed}, declared by ${clash.installedBy.join(', ')}, has the same short name and was first, and skills install in a folder named by the short name`,
+      'Keep one of them for this Project: on the Console Project page (or with update_project_skills) remove the other for the project, by its full name; the one left installs at the next thread start and no repository changes. Or change SKF_SKILLS or the repository\'s skill-forge.json that declares the one not wanted.'));
+  }
+}
+
 /** Declared skills the registry tags `retired` at the recorded install: one finding per name, with who declares it. */
 function checkRetired(findings, repos, state) {
   if (!state || state.retired.length === 0) return;
   const needs = readRepoNeeds(repos, () => {});
   for (const name of state.retired) {
     const declaring = (needs.get(name) ?? []).map((want) => want.repo);
-    const env = state.skillSources[name] === 'env';
+    const env = isRecorded(state, name) && state.skillSources[shortOf(name)] === 'env';
     if (declaring.length === 0 && !env) continue;
     const owners = [...declaring, ...(env ? ['the environment (SKF_SKILLS)'] : [])];
     findings.push(finding('D-skill-retired', 'issue', declaring.length > 0 ? 'thread-pr' : 'owner-paste',
@@ -4209,7 +4419,7 @@ function runInstalled(args) {
     skills: Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))
       .filter(([name]) => isFile(path.join(root, 'skills', name, 'SKILL.md')))
       .map(([name, source]) => ({
-        name, version: state.versions[`skill:${name}`] ?? null, source,
+        name: labelOf(state, name), version: state.versions[`skill:${name}`] ?? null, source,
         ...(state.older[name] ? { latest: state.older[name].latest, commit: state.older[name].commit } : {})
       }))
   };
@@ -4324,6 +4534,7 @@ async function runDoctor(args) {
   checkRepos(findings, repos, state, localHooks);
   checkRetired(findings, repos, state);
   checkCatalog(findings, state);
+  checkClashes(findings, state);
   checkOptIn(findings, repos, state);
   checkRuleStates(findings, state);
   const adoption = state?.fromRepos ? ruleAdoption(state, repos) : {};
@@ -5155,7 +5366,7 @@ async function readProjectSkills(cached, log, deadline = null) {
     || (body.rule_states !== undefined && !Array.isArray(body.rule_states)) || (body.excluded !== undefined && body.excluded !== null && !Array.isArray(body.excluded)) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
     return keep('the answer is not a Project skills list');
   }
-  const names = body.skills.map((entry) => entry?.name).filter((name) => typeof name === 'string' && isSafeName(name));
+  const names = body.skills.map((entry) => entry?.name).filter((name) => typeof name === 'string' && isDeclaredName(name));
   if (names.length < body.skills.length) log(`Project skills: ${body.skills.length - names.length} unsafe name(s) ignored`);
   const skills = [...new Set(names)].slice(0, PROJECT_SKILLS_MAX);
   const ruleNames = (body.rules ?? []).map((entry) => entry?.name).filter((name) => typeof name === 'string' && RULE_NAME.test(name));
@@ -5174,7 +5385,7 @@ async function readProjectSkills(cached, log, deadline = null) {
   const rulesChosen = body.rules_chosen === true;
   // excluded (spec #178): names the project removed, whatever declares them; an SKF Cloud from before it sends none, and
   // null (a Go nil slice) means none too.
-  const excludedNames = (body.excluded ?? []).map((entry) => entry?.name).filter((name) => typeof name === 'string' && isSafeName(name));
+  const excludedNames = (body.excluded ?? []).map((entry) => entry?.name).filter((name) => typeof name === 'string' && isDeclaredName(name));
   if (excludedNames.length < (body.excluded ?? []).length) log(`Project exclusions: ${body.excluded.length - excludedNames.length} unsafe name(s) ignored`);
   const excluded = [...new Set(excludedNames)].slice(0, PROJECT_SKILLS_MAX);
   const off = Object.keys(ruleStates).filter((name) => ruleStates[name] === 'off');
@@ -5270,7 +5481,7 @@ function servedSkillTexts(records) {
  * The records to send from one session's transcript: lines from `from` on (the cursor), and its subagents'.
  * DD claims and stage marks are read from the whole transcript, so a turn inside a claim gets work_ref and stage.
  */
-function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {}, now = Date.now(), end = null }) {
+function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {}, fullNames = {}, now = Date.now(), end = null }) {
   const lines = readTranscriptLines(transcript);
   const from = Number.isInteger(cursor[transcript]) && cursor[transcript] <= lines.length ? cursor[transcript] : 0;
   const records = lines.map(parseLine);
@@ -5322,7 +5533,7 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
       const cwd = newRecords.find((record) => Array.isArray(record?.message?.content) && record.message.content.some((block) => block?.id === call.id))?.cwd;
       const origin = skillOrigin(name, versions, cwd, skillSources);
       if (origin.version !== undefined && !servesInstalled(name, served.get(call.id))) delete origin.version;
-      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: name, ...origin, sidechain });
+      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: origin.source === 'declared' && fullNames[name] ? fullNames[name] : name, ...origin, sidechain });
     }
   };
   const mainNew = records.slice(from).filter(Boolean);
@@ -5450,7 +5661,7 @@ async function runCloudPush(args) {
   const release = dryRun ? () => {} : takeLock(cloudLockPath());
   if (!release) return;
   try {
-    const { records, cursor: next } = cloudRecords({ transcript: file, cursor: cursor.files, versions: state?.versions ?? {}, skillSources: state?.skillSources ?? {}, end: Number.isFinite(endAt) ? endAt : null });
+    const { records, cursor: next } = cloudRecords({ transcript: file, cursor: cursor.files, versions: state?.versions ?? {}, skillSources: state?.skillSources ?? {}, fullNames: state?.fullNames ?? {}, end: Number.isFinite(endAt) ? endAt : null });
     // The agent is a constant: this script reads Claude Code transcripts only.
     const head = { v: 1, session: sessionId, agent: 'claude-code', ...(/^[0-9a-f]{40}$/.test(state?.ref ?? '') ? { harness: `skf@${state.ref}` } : {}) };
     const batches = cloudBatches(head, records);
@@ -5521,26 +5732,28 @@ async function reportInstalls(trigger, log) {
     const installed = lstatOf(path.join(claudeDir(), 'skills', name, 'SKILL.md'))?.isFile() && !failed.some((entry) => failedFor(entry, name));
     const declaredBy = Array.isArray(source) ? source.map((repo) => slugs.get(repo)).find(Boolean) : null;
     return {
-      name,
+      name: labelOf(state, name),
       ...(typeof version === 'string' ? { version } : {}),
-      origin: source === 'project' ? 'project' : source !== 'env' ? 'repo' : state.skills.includes(name) ? 'home' : 'default',
+      origin: source === 'project' ? 'project' : source !== 'env' ? 'repo' : namesOfInstalled(state, name).some((declared) => state.skills.includes(declared)) ? 'home' : 'default',
       ...(declaredBy ? { declared_by: declaredBy } : {}),
       state: !installed ? 'missing' : changedFiles(claudeDir(), name, state.files).length > 0 ? 'edited' : 'current',
       // An older published version a repo's range asks for (spec #145): the registry's latest.
       ...(installed && state.older[name]?.version === version ? { latest: state.older[name].latest } : {})
     };
   });
-  for (const [name, skip] of Object.entries(state.skipped)) {
-    if (state.skillSources[name]) continue;
+  for (const [declared, skip] of Object.entries(state.skipped)) {
+    // By SKF Cloud's name for it, once, whichever way it is declared.
+    const name = skip.name ?? declared;
+    if (isRecorded(state, declared) || skills.some((skill) => skill.name === name)) continue;
     if (skip.reason === 'project-excluded') {
       // Removed for this project (spec #178): who declares it, so the Console shows this environment applied it.
       const declaredBy = skip.repos.map((repo) => slugs.get(repo)).find(Boolean);
-      skills.push({ name, origin: skip.repos.length > 0 ? 'repo' : state.skills.includes(name) ? 'home' : 'project', ...(declaredBy ? { declared_by: declaredBy } : {}), state: 'excluded' });
+      skills.push({ name, origin: skip.repos.length > 0 ? 'repo' : state.skills.includes(declared) ? 'home' : 'project', ...(declaredBy ? { declared_by: declaredBy } : {}), state: 'excluded' });
       continue;
     }
     // A skip with no repos is a Project skill the registry lacks. Why, and who pins what (spec #145, section 7):
     // optional fields of the same v 1 report, which SKF Cloud shows on the project and repository pages.
-    const wanted = (needs.get(name) ?? []).map((want) => ({ repo: slugs.get(want.repo), range: want.range })).filter((want) => want.repo).slice(0, 20);
+    const wanted = (needs.get(declared) ?? []).map((want) => ({ repo: slugs.get(want.repo), range: want.range })).filter((want) => want.repo).slice(0, 20);
     skills.push({
       name,
       origin: skip.repos.length === 0 ? 'project' : 'repo',
@@ -5560,9 +5773,14 @@ async function reportInstalls(trigger, log) {
     description: entry.description, fits: entry.fits, skip: entry.skip, needs: entry.needs.slice(0, 20), coordinator: entry.coordinator,
     ...(adoption[name] ? { adoption: adoption[name].slice(0, 20).map((result) => ({ ...result, repo: oneLine(result.repo).slice(0, 100) })) } : {})
   }));
+  // Skills refused for their short name (additive; SKF Cloud before migration 0022 ignores it): at most 50, 20 declarers a side.
+  const declarers = (list) => list.map((entry) => (entry === 'environment' || entry === 'project' ? entry : slugs.get(entry))).filter(Boolean).slice(0, 20);
+  const clashes = Object.entries(state.clashes).slice(0, 50).map(([refused, clash]) => ({
+    installed: clash.installed, installed_by: declarers(clash.installedBy), refused, refused_by: declarers(clash.refusedBy)
+  }));
   const sent = await postCloud(config, '/ingest/v1/installs', {
     v: 1, install_id: crypto.randomBytes(16).toString('hex'), at: new Date().toISOString(),
-    ...(/^[0-9a-f]{40}$/.test(state.ref) ? { skf_ref: state.ref } : {}), trigger, skills, ...(state.ruleStates ? { rules } : {})
+    ...(/^[0-9a-f]{40}$/.test(state.ref) ? { skf_ref: state.ref } : {}), trigger, skills, ...(state.ruleStates ? { rules } : {}), ...(clashes.length > 0 ? { clashes } : {})
   });
   if (sent.ok) {
     log(`install state -> SKF Cloud (${skills.length} skill(s)${state.ruleStates ? `, ${rules.length} rule(s)` : ''})`);
@@ -5594,7 +5812,7 @@ function checkProjectSkills(findings, state) {
     }
   }
   for (const name of project.excluded ?? []) {
-    const skip = state.skipped[name];
+    const skip = state.skipped[name] ?? Object.values(state.skipped).find((entry) => entry.name === name);
     if (skip?.reason !== 'project-excluded' || skip.repos.length === 0) continue;
     findings.push(finding('D-project-skill-excluded', 'note', 'owner-account', `skill ${name} declared by ${skip.repos.join(', ')} is removed for this project in SKF Cloud, so it is not installed`,
       `Nothing to fix if that is intended. To use it again, undo the removal on the Console Project page (or with update_project_skills); it installs at the next thread start. ${skip.repos.join(', ')} keep${skip.repos.length === 1 ? 's' : ''} declaring it for other projects and local sessions.`));

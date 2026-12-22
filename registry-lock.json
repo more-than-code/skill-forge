@@ -801,10 +801,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-vWm/t7AMvpmiRr2QN3iiSWFjL/qT0flrQmwH8TsC4gc=",
+      "integrity": "sha256-9mK0DQMMMz2gBu+UYVDBFGrs2ZqL/jH+vjYag5vFeSI=",
       "files": {
         "feed.md": "sha256-FukQCURgPMqznShRHsqTWJD50aa26oeXdmokeUEvFO4=",
-        "SKILL.md": "sha256-+jnZntPj1Hds4PThqvn+s6GKk2U9g5Ss4i+EVwEbEYE="
+        "SKILL.md": "sha256-mJMng6l/Q5n0dRYbXZUo3qlXrjdFZC1kbhaxY0WjlfY="
       }
     },
     "inventory/skills/ui-design-tokens": {

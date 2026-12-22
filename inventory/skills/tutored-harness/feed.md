@@ -25,14 +25,19 @@ Nothing else: the rules are this skill.
    largest page it allows, oldest first, until no page is left.
 2. Keep the owner's own top-level messages (the human author, not the coordinator). Never read
    or log other threads: each thread logs its own.
-3. Pair each kept message with the coordinator's next answer and take a prose excerpt of it,
-   about 300 characters, as `reply`.
+3. Pair each kept message with the coordinator's next answer.
 4. Skip, clean, and judge typed or dictated exactly as SKILL.md says. `said_at` is the message's
    time. `source` is the Project name.
-5. Send with `log_study_messages`, up to 20 entries a call. Duplicates are counted by Tutored, not
-   errors.
+5. Send each as a note (SKILL.md, Send), several commands in one shell call, with one more field:
+   `reply_ref`, the id of the coordinator's answer as the chat read returned it. Do not write the
+   answer out: the turn-end hook takes its text from this turn's chat read. Always give
+   `reply_ref`; with no answer yet, give the message's own id, which sends it without a reply
+   (without the field, the hook would attach this thread's own words).
+   Exit `3` on the first note: use `log_study_messages` instead, up to 20 entries a call, each with
+   a prose excerpt of the answer, about 300 characters, as `reply`. Duplicates are counted by
+   Tutored, not errors.
 6. Write the new `cursor` and `last_run` to the memory file, then end the turn without a reply.
-   Post to the owner only when a call fails twice or Tutored refuses entries; `capture: "off"` is
+   Post to the owner only when a connector call fails twice or Tutored refuses entries; `capture: "off"` is
    not a failure.
 
 ## Set up (once per Project)

@@ -136,6 +136,9 @@ no API for Project settings. What each line does:
   edits, commits, pushes, tags and PR create or merge without one; interactive sessions only, and any hook error lets
   the call through. `skf-cloud.mjs work --status` shows it, `work --waive "<reason>"` lifts it for one session. See
   [THREAD-WORK-GATE.md](THREAD-WORK-GATE.md).
+- `SKF_STUDY_URL` with `SKF_STUDY_TOKEN` (environment variables, off by default; `SKF_STUDY=0` turns it off) adds the
+  study sink: `Stop` and `SessionEnd` hooks that send the owner's cleaned messages, queued with `study --note`, to a
+  study store with the session's reply. See [STUDY-SINK.md](STUDY-SINK.md).
 - `SKF_MCP_HIDE=Vercel,Gmail,...` (off by default) hides those account connectors (MCP servers, named as in
   their `mcp__<Name>__` tool names) from this environment's threads: install writes `mcp__<Name>` entries into
   `permissions.deny` in `~/.claude/settings.json`, removes the ones it wrote when a name is dropped, and leaves every

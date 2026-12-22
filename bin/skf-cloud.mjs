@@ -55,6 +55,10 @@
 //            SKF_DD_PROJECT names the Project's DD project: hooks keep the session's active DD item and stage, and
 //            warn about (or block) repo edits, commits, pushes, tags and PR create or merge without one. Interactive
 //            sessions only; any hook error lets the call through. --waive lifts it for this session, logged.
+//   study --note | --send [--dry-run] | --send --hook
+//            The study sink (docs/STUDY-SINK.md, spec issue #127), on when SKF_STUDY_URL and SKF_STUDY_TOKEN are set
+//            (SKF_STUDY=0 turns it off): --note queues one cleaned message from stdin (exit 0 queued, 2 bad entry,
+//            3 off), and the turn-end hook sends the queue with each reply read from the transcript.
 //   doctor   Read-only. Checks the setup, the cloned repositories and (optionally) the
 //            Project-instructions text and the setup script (--setup-script <file>), and prints
 //            findings with who fixes them and how, each repo's local-session hook, and what the
@@ -1815,6 +1819,7 @@ async function runInstall() {
   removeUsageHook(log);
   if (readState() || process.env.SKF_WORK_GATE === 'off') syncWorkHooks(readState(), log);
   if (readState() || !cloudConfig().url) syncCloudHooks(log);
+  if (readState() || !studyConfig().url) syncStudyHooks(log);
   try {
     await reportInstalls('setup', log);
   } catch (error) {
@@ -2307,6 +2312,7 @@ async function runRefresh(args) {
     removeUsageHook(log);
     syncWorkHooks(readState() ?? previous, log);
     syncCloudHooks(log);
+    syncStudyHooks(log);
     // Awaited while the hook has time to spare, so a failure reaches the agent (spec #107); otherwise detached, so a
     // slow refresh is never pushed past the hook's budget. Failures go to usage.log either way.
     const config = cloudConfig();
@@ -4802,6 +4808,8 @@ async function runDoctor(args) {
       'Unless the setup script sets SKF_REFRESH=0 on purpose (a pinned Project), save the setup script once unchanged: the rebuild runs install, which adds the hook. If it is still missing after that, the script\'s fallback SKF_REF is likely older than 658baf1 (the first commit with the refresh) and ls-remote failed: check it with doctor --setup-script.'));
   }
   checkCloud(findings);
+  // `study` (spec #127, additive): the study sink's state.
+  const study = checkStudy(findings);
   checkProjectSkills(findings, state);
   checkWork(findings, state);
   const setupScript = option('--setup-script');
@@ -4833,7 +4841,7 @@ async function runDoctor(args) {
   const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, rules: state.project.rules ?? [], excluded: state.project.excluded ?? [], fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
   // `optIn` (issue #142, additive): the opt-in rules on, available and unknown, or null when none were recorded.
   // `rules` (spec #157, additive): every rule's state and what set it, or null before rule switches.
-  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state), rules: rulesReport(state, adoption) };
+  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state), rules: rulesReport(state, adoption), study };
 
   if (args.includes('--json')) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -5113,6 +5121,9 @@ const HEREDOC = /(?<!<)<<-?\s*(['"]?)([\w.-]+)\1/;
 // A heredoc whose line runs a shell or ssh (`bash <<EOF`, `cat <<EOF | sh`, `ssh host <<EOF`) feeds commands.
 const SHELL_WORD = /(?:^|[\s;&|(])(?:(?:ba|z|da)?sh|ssh)(?=$|[\s;&|)])/;
 
+// Text piped into `study --note` from one single-quoted string is study text, not a command (spec #127).
+const STUDY_NOTE_PIPE = /(?:echo|printf)(?:\s+'%s(?:\\n)?')?\s+'[^']*'\s*\|\s*node\s+"?[^\s"|;&]*\/skf-cloud\.mjs"?\s+study\s+--note(?![\w-])/g;
+
 /**
  * The command without the text it feeds through heredocs (a report or a commit message is not a command), unless the
  * heredoc's line runs a shell or ssh, which runs that text.
@@ -5133,7 +5144,7 @@ function withoutHeredocs(command) {
 /** What a shell command changes that the gate covers ("git push", "PR create", "repo admin"), or null. */
 function shellChange(command) {
   if (typeof command !== 'string') return null;
-  command = withoutHeredocs(command);
+  command = withoutHeredocs(command).replace(STUDY_NOTE_PIPE, '');
   for (const match of command.matchAll(GIT_CHANGE)) {
     const [, verb, rest] = match;
     // `git tag` alone, or with -l/--list, only lists.
@@ -5416,11 +5427,15 @@ function syncCloudHooks(log) {
 
 /** One line in usage.log for the cloud sink: time, reason, class and status; never the token or a record. */
 function logCloud(kind, reason, status = null) {
+  logSink('cloud', kind, reason, status);
+}
+
+function logSink(sink, kind, reason, status) {
   try {
     const file = usageLogPath();
     if ((lstatOf(file)?.size ?? 0) > CLOUD_LOG_MAX_BYTES) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), sink: 'cloud', kind, reason: String(reason).slice(0, 200), ...(status ? { status } : {}) })}\n`);
+    fs.appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), sink, kind, reason: String(reason).slice(0, 200), ...(status ? { status } : {}) })}\n`);
   } catch {
     // Nothing else can report it.
   }
@@ -6132,6 +6147,548 @@ function checkCloud(findings) {
   }
 }
 
+// --- study sink ---
+//
+// Sends the owner's cleaned messages, each with the session's reply, to a study store (docs/STUDY-SINK.md, spec issue
+// #127). `study --note` checks one entry and queues it, with no network. Stop and SessionEnd hooks start a detached
+// `study --send`, which reads the reply from the transcript, cleans it by pattern and posts the queue. On only when
+// the environment sets SKF_STUDY_URL and SKF_STUDY_TOKEN (SKF_STUDY=0 turns it off). The token is read from the
+// environment only, never written or printed. Only a note and the reply paired with it leave the session.
+
+const STUDY_HOOK_COMMAND = 'node "$HOME/.claude/skill-forge/skf-cloud.mjs" study --send --hook';
+const STUDY_HOOK_TIMEOUT_S = 5;
+const STUDY_EVENTS = ['Stop', 'SessionEnd'];
+const isStudyHook = (command) => typeof command === 'string' && command.includes('skf-cloud.mjs') && command.endsWith(' study --send --hook');
+const STUDY_TIMEOUT_MS = 5000;
+const STUDY_BATCH = 20;
+const STUDY_QUEUE_MAX = 200;
+const STUDY_FILE_MAX_BYTES = 16 * 1024 * 1024;
+const STUDY_NOTE_MAX_BYTES = 64 * 1024;
+// The store's own limits (Tutored's log_study_messages), so what is queued is never refused for its size.
+const STUDY_TEXT_MAX = 4000;
+const STUDY_REPLY_MAX = 6000;
+const STUDY_CORRECTIONS_MAX = 20;
+const STUDY_TERM_MAX = 100;
+const STUDY_INPUTS = ['typed', 'dictated', 'unknown'];
+const STUDY_FIELDS = ['text', 'corrections', 'input', 'language', 'source', 'said_at', 'reply_ref'];
+// A note whose session never sent it (the session ended without its hooks) goes without a reply after this long.
+const STUDY_ORPHAN_MS = 24 * 3600 * 1000;
+const STUDY_POST_TOOL = 'mcp__hearthbot__post_message';
+const STUDY_CHAT_READ = /^mcp__hearthbot__(?:read_project_chat|read_thread|read_messages_by_id)$/;
+const studyDir = () => path.join(claudeDir(), 'skill-forge', 'study');
+const studyQueuePath = () => path.join(studyDir(), 'queue.jsonl');
+const studyLockPath = () => path.join(studyDir(), 'send.lock');
+
+/** { url, token } when the study sink is on and well formed, else { off: reason } (reason null when simply not set). */
+function studyConfig(env = process.env) {
+  if (env.SKF_STUDY === '0') return { off: null };
+  const url = String(env.SKF_STUDY_URL ?? '').trim();
+  const token = String(env.SKF_STUDY_TOKEN ?? '').trim();
+  if (!url && !token) return { off: null };
+  if (!url) return { off: 'SKF_STUDY_TOKEN is set but SKF_STUDY_URL is not' };
+  if (!token) return { off: 'SKF_STUDY_URL is set but SKF_STUDY_TOKEN is not' };
+  if (!/^[\x21-\x7e]{1,500}$/.test(token)) return { off: 'SKF_STUDY_TOKEN is not a token (it holds spaces or other characters)' };
+  // https only; plain http only to this machine (a local self-host or a test).
+  if (!/^https:\/\/[^/@\s]+(\/[^\s]*)?$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/.test(url)) {
+    return { off: 'SKF_STUDY_URL is not an https URL' };
+  }
+  try {
+    new URL(url);
+  } catch {
+    return { off: 'SKF_STUDY_URL is not an https URL' };
+  }
+  return { url, token };
+}
+
+/** Adds or removes the Stop and SessionEnd study hooks to match studyConfig; off also drops the queue. */
+function syncStudyHooks(log) {
+  const copy = readText(path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs'), SCRIPT_READ_CAP) ?? '';
+  const ready = copy.includes('async function runStudySend(');
+  const on = Boolean(studyConfig().url);
+  if (on && !ready) log('study hooks not written: ~/.claude/skill-forge/skf-cloud.mjs has no study mode yet');
+  const entry = { hooks: [{ type: 'command', command: STUDY_HOOK_COMMAND, timeout: STUDY_HOOK_TIMEOUT_S }] };
+  for (const event of STUDY_EVENTS) {
+    syncHook(event, isStudyHook, on && ready ? entry : null, `study hook (${event})`, ready ? 'SKF_STUDY_URL or SKF_STUDY_TOKEN not set' : 'the kept script has no study mode', log);
+  }
+  if (on) return;
+  try {
+    assertNoSymlink(studyDir());
+    fs.rmSync(studyDir(), { recursive: true, force: true });
+  } catch (error) {
+    log(`FAILED removing the study queue: ${error.code || error.message}`);
+  }
+}
+
+/** Whether something will send what is queued: ~/.claude/settings.json holds the Stop study hook. */
+function hasStudyHook() {
+  const groups = readJsonFile(path.join(claudeDir(), 'settings.json'))?.hooks?.Stop;
+  return Array.isArray(groups) && groups.some((group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => isStudyHook(hook?.command)));
+}
+
+/** One line in usage.log for the study sink: time, class, a short reason and status; never the token or any text. */
+function logStudy(kind, reason, status = null) {
+  logSink('study', kind, reason, status);
+}
+
+/** One note as { entry, replyRef }, checked and with said_at always set (a resend must be identical), or { error }. */
+function readStudyNote(raw, now = Date.now()) {
+  let note;
+  try {
+    note = JSON.parse(raw);
+  } catch {
+    return { error: 'the entry is not JSON' };
+  }
+  if (!note || typeof note !== 'object' || Array.isArray(note)) return { error: 'the entry is not a JSON object' };
+  const unknown = Object.keys(note).filter((key) => !STUDY_FIELDS.includes(key));
+  if (unknown.length > 0) return { error: `unknown field ${quote(unknown[0])} (allowed: ${STUDY_FIELDS.join(', ')})` };
+  const filled = (value, max) => typeof value === 'string' && value.trim() !== '' && value.length <= max;
+  if (!filled(note.text, STUDY_TEXT_MAX)) return { error: `text must be 1 to ${STUDY_TEXT_MAX} characters` };
+  const corrections = note.corrections ?? [];
+  if (!Array.isArray(corrections) || corrections.length > STUDY_CORRECTIONS_MAX
+    || !corrections.every((item) => item && typeof item === 'object' && Object.keys(item).length === 2 && filled(item.heard, STUDY_TERM_MAX) && filled(item.meant, STUDY_TERM_MAX))) {
+    return { error: `corrections must be at most ${STUDY_CORRECTIONS_MAX} {heard, meant} pairs of 1 to ${STUDY_TERM_MAX} characters each` };
+  }
+  const input = note.input ?? 'unknown';
+  if (!STUDY_INPUTS.includes(input)) return { error: `input must be one of ${STUDY_INPUTS.join(', ')}` };
+  if (note.language !== undefined && !filled(note.language, 40)) return { error: 'language must be 1 to 40 characters' };
+  if (note.source !== undefined && !filled(note.source, 80)) return { error: 'source must be 1 to 80 characters' };
+  if (note.said_at !== undefined && !(typeof note.said_at === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(note.said_at) && Number.isFinite(Date.parse(note.said_at)))) {
+    return { error: 'said_at must be an RFC 3339 time, such as 2026-12-22T19:51:09Z' };
+  }
+  if (note.reply_ref !== undefined && !(typeof note.reply_ref === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(note.reply_ref))) return { error: 'reply_ref must be a message id' };
+  return {
+    entry: {
+      text: note.text.trim(),
+      corrections: corrections.map(({ heard, meant }) => ({ heard, meant })),
+      input,
+      ...(note.language === undefined ? {} : { language: note.language }),
+      ...(note.source === undefined ? {} : { source: note.source }),
+      said_at: new Date(note.said_at ?? now).toISOString()
+    },
+    replyRef: note.reply_ref ?? null
+  };
+}
+
+/** The queue's lines: { id, session, at, entry, replyRef, ready } (`ready`: its reply, if any, is already in it). */
+function readStudyQueue() {
+  assertNoSymlink(studyQueuePath());
+  return (readText(studyQueuePath(), STUDY_FILE_MAX_BYTES) ?? '').split('\n').map(parseLine)
+    .filter((line) => typeof line?.id === 'string' && typeof line.at === 'string' && typeof line.entry?.text === 'string' && typeof line.entry.said_at === 'string');
+}
+
+/**
+ * Changes the queue under its lock: `change` gets the lines and returns the new ones. The lock covers only this read
+ * and write, never a request: two sends at once may post a line twice, which the store counts as the same message.
+ */
+function updateStudyQueue(change) {
+  assertNoSymlink(studyLockPath());
+  let release = takeLock(studyLockPath());
+  for (let tries = 0; !release && tries < 40; tries += 1) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    release = takeLock(studyLockPath());
+  }
+  if (!release) throw new Error('the study queue is busy');
+  try {
+    const next = change(readStudyQueue()).slice(-STUDY_QUEUE_MAX);
+    if (next.length === 0) fs.rmSync(studyQueuePath(), { force: true });
+    else writeAtomic(studyQueuePath(), `${next.map((line) => JSON.stringify(line)).join('\n')}\n`, 0o600);
+    return next;
+  } finally {
+    release();
+  }
+}
+
+/** `study --note`: one entry on stdin into the queue. Exit 0 queued, 2 bad entry, 3 off here, 1 could not write. */
+async function runStudyNote() {
+  const stop = (code, line) => {
+    process.stderr.write(`skf-cloud study: ${line}\n`);
+    process.exitCode = code;
+  };
+  const config = studyConfig();
+  if (!config.url) return stop(3, `off (${config.off ?? 'SKF_STUDY_URL and SKF_STUDY_TOKEN are not set'})`);
+  if (!INTERACTIVE_ENTRYPOINTS.has(process.env.CLAUDE_CODE_ENTRYPOINT ?? '')) return stop(3, 'off (not an interactive session)');
+  if (!hasStudyHook()) return stop(3, 'off (no turn-end hook in ~/.claude/settings.json, so nothing would send the note)');
+  let raw = '';
+  process.stdin.setEncoding('utf8');
+  for await (const chunk of process.stdin) {
+    raw += chunk;
+    if (raw.length > STUDY_NOTE_MAX_BYTES) return stop(2, 'the entry is too large');
+  }
+  const { entry, replyRef, error } = readStudyNote(raw);
+  if (error) return stop(2, error);
+  const session = process.env.CLAUDE_CODE_SESSION_ID ?? '';
+  const line = { id: crypto.randomUUID(), session: SESSION_ID.test(session) ? session : null, at: new Date().toISOString(), entry, ...(replyRef ? { replyRef } : {}) };
+  try {
+    updateStudyQueue((lines) => [...lines, line]);
+  } catch (failure) {
+    return stop(1, `not queued: ${failure.code ?? failure.message}`);
+  }
+  process.stdout.write('skf-cloud study: queued\n');
+}
+
+/**
+ * A reply as prose, by pattern: code, tables, URLs, paths, email addresses and long ids go, a link keeps its label. Not a judgment:
+ * a secret written as an ordinary word stays (docs/STUDY-SINK.md).
+ */
+function cleanStudyReply(raw) {
+  const kept = [];
+  let fence = null;
+  const lines = String(raw).replace(/\r\n?/g, '\n').slice(0, 200 * 1024).split('\n');
+  const divider = (line) => line !== undefined && line.includes('|') && line.includes('-') && /^[\s|:-]+$/.test(line);
+  for (let i = 0; i < lines.length; i += 1) {
+    const mark = /^[\s>]*(`{3,}|~{3,})/.exec(lines[i])?.[1];
+    if (fence) {
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+      continue;
+    }
+    if (mark) {
+      fence = mark;
+      continue;
+    }
+    if (divider(lines[i + 1]) && lines[i].includes('|')) {
+      while (i + 1 < lines.length && lines[i + 1].includes('|')) i += 1;
+      continue;
+    }
+    if (!/^\s*\|/.test(lines[i])) kept.push(lines[i]);
+  }
+  // Everything below matches inside a word too (after `:`, `=`, `<` or a CJK character), and stops at one.
+  const word = String.raw`\w\p{Script=Latin}`;
+  const keepEnd = (match) => /[.,:;!?)\]'*_~]*$/.exec(match)[0];
+  const text = kept.join('\n')
+    .replace(/``[^\n]{1,2000}?``|`[^`\n]{1,2000}`/g, '')
+    .replace(/!\[[^\]\n]{0,500}\]\([^)\n]{0,2000}\)/g, '')
+    .replace(/\[([^\]\n]{0,500})\]\((?:[^()\n]|\([^()\n]{0,200}\)){0,2000}\)/g, '$1')
+    // URLs of any scheme, with a user and password.
+    .replace(/[a-z][a-z0-9+.-]{0,30}:\/\/(?:[^\s/@]{0,300}@)?[!#-;=?-_a-~]*/gi, keepEnd)
+    // Email addresses, and git@host:path.
+    .replace(new RegExp(String.raw`[${word}.+%-]{1,64}@(?:(?:[${word}-]{1,63}\.){1,8}\p{Script=Latin}{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::[\w./~-]+)?(?:['’]s)?`, 'gu'), '')
+    // Windows paths (C:\x, C:/x, \\host\x), then absolute ones (/x, ~/x, ./x, $HOME/x).
+    .replace(new RegExp(String.raw`(?:(?<![${word}])[A-Za-z]:[\\/]|\\\\(?=\w))[${word}.@%+~:#=,$()\\/-]*`, 'gu'), keepEnd)
+    .replace(new RegExp(String.raw`(?<![${word})\]/])(?:~[\w-]{0,50}|\.{1,2}|\$\{?\w{1,50}\}?)?\/(?=[${word}.@])[${word}.@%+~:#=,$\/-]*`, 'gu'), keepEnd)
+    // Relative paths and bare web addresses: a file with an extension, a folder (two slashes or one at the end), a
+    // domain with a path; each with its line (x.mjs:12, x.mjs#L3). "and/or" and "owner/name" stay.
+    .replace(new RegExp(String.raw`[${word}.@+%\/-]+(?::\d+(?:[:-]\d+)?|#L?\d+(?:-L?\d+)?)?`, 'gu'), (match) => {
+      const [run, line] = [match.replace(/(?::\d|#L?\d).*$/, ''), /[:#]/.test(match)];
+      const core = run.replace(/[.,]+$/, '');
+      const file = /\.[A-Za-z]\w{0,5}$/.test(core);
+      const drop = /^www\./i.test(core) || (line && file)
+        || (core.includes('/') && !/^[\d/.]+$/.test(core) && (file || core.endsWith('/') || core.split('/').length > 2 || /^[^/]+\.[A-Za-z]{2,}\//.test(core)));
+      return drop ? (line ? '' : run.slice(core.length)) : match;
+    })
+    // Long ids and tokens.
+    .replace(/[\w.+/=-]+/g, (run) => {
+      const core = run.replace(/[.]+$/, '');
+      return core.length >= 24 && /\d/.test(core) && /[A-Za-z]/.test(core) ? run.slice(core.length) : run;
+    })
+    .replace(/[\x21-\x7e]+/g, (run) => (run.length > 400 ? '' : run));
+  const tidy = text.split('\n')
+    .map((line) => line.replace(/\(\s*\)|\[\s*\]|<\s*>|\*{4,}|~{4,}/g, '').replace(/[ \t]+/g, ' ').replace(/ (?=[.,;:!?)])/g, '').trimEnd())
+    .map((line) => (/[\p{L}\p{N}]/u.test(line) ? line : ''))
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (tidy.length <= STUDY_REPLY_MAX) return tidy;
+  const cut = tidy.slice(0, STUDY_REPLY_MAX);
+  const space = cut.search(/\s\S*$/);
+  return (space > STUDY_REPLY_MAX / 2 ? cut.slice(0, space) : cut.replace(/[\ud800-\udbff]$/, '')).trimEnd();
+}
+
+/** Whether a transcript record starts a turn: a prompt (a Project wake is one, even marked isMeta), not a tool result. */
+function startsTurn(record) {
+  const content = record.message?.content;
+  return record.type === 'user' && record.isSidechain !== true && record.isCompactSummary !== true
+    && (record.isMeta !== true || typeof record.promptSource === 'string')
+    && !(Array.isArray(content) && content.some((block) => block?.type === 'tool_result'));
+}
+
+/** The records of the turn a note was written in: from the last prompt before the note to the next one, or to `end`. */
+function studyTurn(records, noteAt, end) {
+  let from = 0;
+  let to = records.length;
+  for (let i = 0; i < records.length; i += 1) {
+    const at = timeOf(records[i]);
+    if (at !== null && at > end) {
+      to = i;
+      break;
+    }
+    if (at === null || !startsTurn(records[i])) continue;
+    if (at > noteAt) {
+      to = i;
+      return { from, to, closed: true };
+    }
+    from = i;
+  }
+  return { from, to, closed: false };
+}
+
+/** What the session told the owner in a turn: its post_message texts in a Project thread, else the assistant's text. */
+function studyReplyOf(records, inProject) {
+  if (inProject) {
+    return toolCallsOf(records).filter((call) => call.name === STUDY_POST_TOOL && !call.failed && typeof call.input.text === 'string').map((call) => call.input.text).join('\n\n');
+  }
+  return records.filter((record) => record.type === 'assistant' && record.isSidechain !== true && Array.isArray(record.message?.content))
+    .flatMap((record) => record.message.content).filter((block) => block?.type === 'text' && typeof block.text === 'string').map((block) => block.text).join('\n\n');
+}
+
+/** A tool result's text. One too large for the transcript is in a file Claude Code names; only that folder is read. */
+function studyResultText(content, transcript) {
+  const text = typeof content === 'string' ? content
+    : Array.isArray(content) ? content.map((block) => (typeof block?.text === 'string' ? block.text : '')).join('\n') : '';
+  const saved = /^<persisted-output>\s[^\n]*saved to: ([^\n]+)/.exec(text)?.[1]?.trim();
+  if (!saved) return text;
+  const dir = path.join(path.dirname(transcript), path.basename(transcript, '.jsonl'), 'tool-results');
+  if (path.dirname(path.resolve(saved)) !== dir || isLink(dir) || isLink(saved)) return '';
+  const whole = readText(saved, STUDY_FILE_MAX_BYTES) ?? '';
+  // A result of text blocks is saved as those blocks.
+  try {
+    const blocks = JSON.parse(whole);
+    return Array.isArray(blocks) ? studyResultText(blocks, transcript) : whole;
+  } catch {
+    return whole;
+  }
+}
+
+/** The messages a turn's chat reads returned, { id: text } ('' for one that is no reply). The shape is the platform's: anything else is skipped. */
+function studyChatMessages(records, transcript) {
+  const reads = new Set(toolCallsOf(records).filter((call) => STUDY_CHAT_READ.test(call.name) && !call.failed).map((call) => call.id));
+  const found = new Map();
+  for (const record of records) {
+    if (record.type !== 'user' || !Array.isArray(record.message?.content)) continue;
+    for (const block of record.message.content) {
+      if (block?.type !== 'tool_result' || !reads.has(block.tool_use_id)) continue;
+      const text = studyResultText(block.content, transcript);
+      let page;
+      try {
+        page = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+      } catch {
+        continue;
+      }
+      for (const message of Array.isArray(page?.messages) ? page.messages : []) {
+        if (typeof message?.id !== 'string') continue;
+        // Only an agent's words are a reply: never a person's, nor an activity record (a card, a status: a JSON body).
+        const isReply = message.author === 'agent' && typeof message.body === 'string' && parseLine(message.body)?.kind === undefined;
+        found.set(message.id, isReply ? message.body : '');
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * The queue with each reply written into its line, so a retry keeps it. Only this session's notes are read against its
+ * transcript; `ended` says the last turn is over (a turn-end hook), else notes of a turn still running wait.
+ */
+function resolveStudyLines(lines, { transcript, end = Date.now(), ended = true, onMissing = () => {} }) {
+  const session = path.basename(transcript ?? '', '.jsonl');
+  const mine = (line) => !line.ready && line.session === session && Date.parse(line.at) <= end;
+  const finish = (line, reply) => {
+    const { replyRef: _ref, ...rest } = line;
+    return { ...rest, entry: { ...line.entry, ...(reply ? { reply } : {}) }, ready: true };
+  };
+  const records = lines.some(mine) ? readTranscriptLines(transcript).map(parseLine).filter(Boolean) : [];
+  const inProject = records.some((record) => record.type === 'assistant' && Array.isArray(record.message?.content)
+    && record.message.content.some((block) => typeof block?.name === 'string' && block.name.startsWith('mcp__hearthbot__')));
+  const turns = new Map();
+  const turnOf = new Map();
+  for (const line of lines.filter(mine)) {
+    const bounds = studyTurn(records, Date.parse(line.at), end);
+    if (!bounds.closed && !ended) continue;
+    const turn = turns.get(bounds.from) ?? { records: records.slice(bounds.from, bounds.to), last: null };
+    turns.set(bounds.from, turn);
+    if (!line.replyRef) turn.last = line.id;
+    turnOf.set(line.id, turn);
+  }
+  return lines.map((line) => {
+    if (line.ready) return line;
+    const turn = turnOf.get(line.id);
+    if (!turn) return line.session !== session && Date.now() - Date.parse(line.at) > STUDY_ORPHAN_MS ? finish(line, '') : line;
+    if (line.replyRef) {
+      turn.messages ??= studyChatMessages(turn.records, transcript);
+      const text = turn.messages.get(line.replyRef);
+      if (text === undefined) onMissing();
+      return finish(line, cleanStudyReply(text ?? ''));
+    }
+    return finish(line, turn.last === line.id ? cleanStudyReply(studyReplyOf(turn.records, inProject)) : '');
+  });
+}
+
+/** POST entries; { ok, capture, refused } or { ok: false, kind, reason, status }. */
+async function postStudy(config, entries) {
+  let response;
+  try {
+    response = await cloudRequest(config.url, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${config.token}`, 'content-type': 'application/json', 'user-agent': 'skf-cloud' },
+      body: JSON.stringify({ entries }),
+      timeoutMs: STUDY_TIMEOUT_MS,
+      maxBytes: 64 * 1024
+    });
+  } catch (error) {
+    return { ok: false, status: null, ...classifyCloud(error, null, null) };
+  }
+  const { status } = response;
+  const body = parseLine(response.text);
+  if (status >= 200 && status < 300) {
+    // A web page answering 200 at a wrong address must not empty the queue.
+    if (!Number.isInteger(body?.stored) && body?.capture !== 'off') return { ok: false, status, kind: 'failed', reason: 'the answer is not a study store\'s (check SKF_STUDY_URL)' };
+    return { ok: true, capture: body.capture, refused: count(body.refused) };
+  }
+  if (status === 401 || (status === 403 && body)) return { ok: false, status, kind: 'rejected', reason: `the store refused the token (${status})` };
+  if (status === 403) return { ok: false, status, kind: 'blocked', reason: 'the network refused the host (403)' };
+  return { ok: false, status, kind: 'failed', reason: `HTTP ${status}` };
+}
+
+/**
+ * `study --send [--transcript <file>] [--end <at>] [--dry-run]`: gives each note its reply and posts the queue, oldest
+ * message first. A line leaves the queue only once the store took it; everything else waits for the next turn.
+ */
+async function runStudySend(args) {
+  const option = (name) => {
+    const index = args.indexOf(name);
+    return index >= 0 ? args[index + 1] : undefined;
+  };
+  const dryRun = args.includes('--dry-run');
+  const config = studyConfig();
+  if (!config.url && !dryRun) return;
+  const endAt = Date.parse(option('--end') ?? '');
+  const ended = Number.isFinite(endAt);
+  try {
+    if (readStudyQueue().length === 0 && !dryRun) return;
+    const file = option('--transcript') ?? newestTranscript();
+    let missing = 0;
+    const resolve = (lines) => {
+      try {
+        return resolveStudyLines(lines, { transcript: file ? path.resolve(file) : null, end: ended ? endAt : Date.now(), ended, onMissing: () => { missing += 1; } });
+      } catch (error) {
+        // An unreadable transcript: the notes wait, what is ready still goes.
+        if (!dryRun) logStudy('failed', `the transcript could not be read (${error.code ?? error.message})`);
+        return lines;
+      }
+    };
+    const lines = (dryRun ? resolve(readStudyQueue()) : updateStudyQueue(resolve)).filter((line) => line.ready)
+      .sort((a, b) => Date.parse(a.entry.said_at) - Date.parse(b.entry.said_at));
+    const batches = [];
+    for (let i = 0; i < lines.length; i += STUDY_BATCH) batches.push(lines.slice(i, i + STUDY_BATCH));
+    if (dryRun) {
+      process.stdout.write(`${JSON.stringify({ to: config.url ?? null, off: config.off ?? null, requests: batches.map((batch) => ({ entries: batch.map((line) => line.entry) })) }, null, 2)}\n`);
+      return;
+    }
+    if (missing > 0) logStudy('no-reply', `${missing} reply_ref message(s) not found in the turn's chat reads`);
+    // At most two log lines a send, whatever the number of requests: usage.log is capped and shared with the usage push.
+    let stored = 0;
+    let bad = 0;
+    let badStatus = null;
+    let stop = null;
+    /** Posts entries; true when the store took them, false when it cannot take them as they are; else sets `stop`. */
+    const deliver = async (batch) => {
+      const sent = await postStudy(config, batch.map((line) => line.entry));
+      if (!sent.ok) {
+        if ([400, 413, 422].includes(sent.status)) badStatus = sent.status;
+        else stop = sent;
+      } else if (sent.capture === 'off') {
+        updateStudyQueue(() => []);
+        stop = { kind: 'off', reason: 'the store has capture switched off' };
+      } else if (sent.refused > 0) {
+        // The answer only counts refusals, so the whole request stays; sending a stored entry again changes nothing.
+        stop = { kind: 'failed', reason: `the store refused ${sent.refused} of ${batch.length} entries (its daily or waiting limit)` };
+      } else {
+        const done = new Set(batch.map((line) => line.id));
+        updateStudyQueue((queue) => queue.filter((line) => !done.has(line.id)));
+        stored += batch.length;
+        return true;
+      }
+      return false;
+    };
+    // One entry the store cannot take must not hold back the others in its request, so those go one by one; not again
+    // once a whole request failed that way: then the store refuses everything.
+    let split = true;
+    for (const batch of batches) {
+      if (await deliver(batch)) continue;
+      if (stop) break;
+      let took = 0;
+      if (split && batch.length > 1) {
+        for (const line of batch) {
+          if (await deliver([line])) took += 1;
+          if (stop) break;
+        }
+        if (stop) break;
+        split = took > 0;
+      }
+      bad += batch.length - took;
+    }
+    if (stored > 0) logStudy('sent', `${stored} entries`);
+    if (stop) logStudy(stop.kind, stop.reason, stop.status);
+    else if (bad > 0) logStudy('failed', `HTTP ${badStatus} for ${bad} entries`, badStatus);
+  } catch (error) {
+    logStudy('failed', error.code ?? error.message ?? String(error));
+  }
+}
+
+/** The Stop and SessionEnd hook: starts a detached send of this session's notes and returns at once, with no output. */
+async function runStudySendHook() {
+  const end = new Date().toISOString();
+  let input = '';
+  for await (const chunk of process.stdin) {
+    input += chunk;
+    if (input.length > 1024 * 1024) return;
+  }
+  const event = parseLine(input);
+  if (!INTERACTIVE_ENTRYPOINTS.has(process.env.CLAUDE_CODE_ENTRYPOINT ?? '') || !studyConfig().url) return;
+  if (typeof event?.transcript_path !== 'string' || !path.isAbsolute(event.transcript_path) || !fs.existsSync(studyQueuePath())) return;
+  try {
+    const { spawn } = await import('node:child_process');
+    spawn(process.execPath, [process.argv[1], 'study', '--send', '--transcript', event.transcript_path, '--end', end], { detached: true, stdio: 'ignore' }).unref();
+  } catch {
+    // The next Stop tries again.
+  }
+}
+
+/** `study --note | --send [--dry-run] | --send --hook`. */
+async function runStudy(args) {
+  if (args.includes('--note')) return runStudyNote();
+  if (args.includes('--send')) return args.includes('--hook') ? runStudySendHook() : runStudySend(args);
+  process.stderr.write('usage: skf-cloud.mjs study --note (one JSON entry on stdin) | --send [--dry-run] | --send --hook\n');
+  process.exitCode = 2;
+}
+
+/** Doctor's `study` block, and findings for a malformed setup and for failures since the last send that worked. */
+function checkStudy(findings) {
+  const config = studyConfig();
+  let queued = 0;
+  try {
+    queued = readStudyQueue().length;
+  } catch {
+    // A queue that cannot be read holds nothing to report.
+  }
+  const lines = (readText(usageLogPath())?.split('\n') ?? []).map(parseLine).filter((entry) => entry?.sink === 'study');
+  const sentAt = lines.findLastIndex((entry) => entry.kind === 'sent');
+  const settledAt = lines.findLastIndex((entry) => entry.kind === 'sent' || entry.kind === 'off');
+  const failures = lines.slice(settledAt + 1).filter((entry) => ['blocked', 'rejected', 'failed'].includes(entry.kind));
+  const last = config.url ? failures.at(-1) : undefined;
+  const study = { on: Boolean(config.url), queued, lastSent: sentAt >= 0 ? String(lines[sentAt].at) : null, error: config.off ?? (last ? String(last.reason ?? 'unknown') : null) };
+  if (config.off) {
+    findings.push(finding('D-study-token-missing', 'note', 'owner-paste', `study notes are not sent: ${config.off}`,
+      'In the environment\'s settings, set SKF_STUDY_URL and SKF_STUDY_TOKEN (both from the study store). Paste the token there yourself, never into an agent chat.'));
+  }
+  if (!config.url) return study;
+  const lost = lines.filter((entry) => entry.kind === 'no-reply').at(-1);
+  if (lost) {
+    findings.push(finding('D-study-reply-missing', 'note', 'skill-forge', `study notes went without their reply; last at ${quote(String(lost.at))}: ${quote(String(lost.reason))}`,
+      'The note named a message its turn did not read, or the chat read\'s result changed shape. If the id was right, report it to Skill Forge.'));
+  }
+  if (!last) return study;
+  const evidence = `${failures.length} failed study send(s) since the last success; last at ${quote(String(last.at))}: ${quote(String(last.reason ?? 'unknown'))}`;
+  if (last.kind === 'blocked') {
+    findings.push(finding('D-study-send-blocked', 'note', 'owner-paste', evidence,
+      `Add ${quote(new URL(config.url).host)} under Allowed domains in the environment's Network access settings; if it was added after this thread's container started, it works from the next new thread. Notes wait in the queue.`));
+  } else if (last.kind === 'rejected') {
+    findings.push(finding('D-study-token-rejected', 'note', 'owner-paste', evidence,
+      'The token is revoked or for another store. Create a new one in the study store and paste it into the environment\'s settings yourself.'));
+  } else {
+    findings.push(finding('D-study-send-failed', 'note', 'thread', evidence,
+      'Notes wait in the queue and go with the next turn. If it keeps failing, read ~/.claude/skill-forge/usage.log.'));
+  }
+  return study;
+}
+
 // --- cloud read ---
 //
 // Reads this environment's usage back from SKF Cloud (spec issue #86, phase 1c): `usage --cloud` shows the per-skill
@@ -6269,7 +6826,7 @@ async function runCloudRead(args) {
 
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { applyDdCall, awaitInstallReport, skillsContext, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath, tunnelRequest };
+export { applyDdCall, awaitInstallReport, skillsContext, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath, tunnelRequest, cleanStudyReply, readStudyNote, resolveStudyLines, studyConfig };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {
@@ -6290,8 +6847,10 @@ try {
     await runUsage(rest);
   } else if (command === 'work') {
     await runWork(rest);
+  } else if (command === 'study') {
+    await runStudy(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason>\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
     process.exitCode = 2;
   }
 } catch (error) {

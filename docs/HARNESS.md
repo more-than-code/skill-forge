@@ -238,6 +238,10 @@ flowchart LR
   background push of turn and skill-load metadata (model, token counts, skill and version, load
   source) to SKF Cloud. Prompts, responses, tool text and file paths are never sent. Off without
   both variables ([CLOUD-USAGE.md](CLOUD-USAGE.md)).
+- **Study sink** (`SKF_STUDY_URL` and `SKF_STUDY_TOKEN`): not a record of the work but a service to the owner. The
+  model queues the owner's cleaned message; `Stop` and `SessionEnd` hooks send it to their study store with the
+  session's reply, read from the transcript and cleaned by pattern. This sink does send text, so it is off without
+  both variables ([STUDY-SINK.md](STUDY-SINK.md)).
 - **Install report:** after setup and each refresh, the installed skills, their versions and
   whether each is current, edited or missing.
 - **`work.log`:** each unclaimed change, block, waiver and hook error from the work gate (no

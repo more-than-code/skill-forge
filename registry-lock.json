@@ -797,14 +797,14 @@
     },
     "inventory/skills/tutored-harness": {
       "name": "tutored-harness",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-XE2ETU7yp1cKyh9p+Pf1lilv7naOAJO2wvkVd+CEfWw=",
+      "integrity": "sha256-9mK0DQMMMz2gBu+UYVDBFGrs2ZqL/jH+vjYag5vFeSI=",
       "files": {
-        "feed.md": "sha256-r8MmnZRaOqcfzotIBM7Nuce7ILlbmZBenZl0CPQMgH0=",
-        "SKILL.md": "sha256-zdgo81FK+Z3ye799mrws6ctIr2msPK9fOks8OJPintE="
+        "feed.md": "sha256-FukQCURgPMqznShRHsqTWJD50aa26oeXdmokeUEvFO4=",
+        "SKILL.md": "sha256-mJMng6l/Q5n0dRYbXZUo3qlXrjdFZC1kbhaxY0WjlfY="
       }
     },
     "inventory/skills/ui-design-tokens": {

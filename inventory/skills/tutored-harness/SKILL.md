@@ -67,7 +67,7 @@ owner for the speech recogniser's mistakes.
 
 ## Send
 
-One `log_study_messages` call per exchange, just before you send your reply to that message:
+One entry per message, just before you send your reply to it:
 
 | Field | Value |
 |---|---|
@@ -77,18 +77,30 @@ One `log_study_messages` call per exchange, just before you send your reply to t
 | `language` | the message's language, e.g. `english` |
 | `source` | the Project's name only (no thread, session or conversation ids); outside a Project, the repository or app name, or leave it out |
 | `said_at` | when the owner sent it, if you know it |
-| `reply` | a short excerpt of your own answer, prose only (no code, tables or links), about 300 characters |
 
-Several messages since your last reply (the owner wrote twice): one call with one entry each.
+Several messages since your last reply (the owner wrote twice): one entry each.
+
+**In a Project thread** (with a shell), write a note first. Skill Forge's turn-end hook sends it with your
+reply, read from the transcript, so you never write the reply twice:
+
+```sh
+node "$HOME/.claude/skill-forge/skf-cloud.mjs" study --note <<'EOF_NOTE'
+{"text":"...","corrections":[],"input":"typed","language":"english","source":"...","said_at":"2026-12-22T19:51:09Z"}
+EOF_NOTE
+```
+
+One JSON entry a command, with no `reply` field. Exit `0`: queued, and done; do not call the connector as well. Exit
+`2`: the entry is wrong; the line says why, so fix it once. Exit `1`: it could not be queued; use the
+connector for that message. Exit `3` (off here), or no such file or command: use the
+connector, now and for the rest of the session.
+
+**Otherwise** make one `log_study_messages` call with the entries, each with `reply`: a short excerpt of your own
+answer, prose only (no code, tables or links), about 300 characters. An excerpt, because here you do write it twice.
 
 **Stay silent.** Corrections and fixes never appear in the chat; they live only in Tutored. No
 "saved" line, no teaching, no change to your answer because of the owner's slips. A result with
 `capture: "off"` means the owner has not switched capture on in Tutored: carry on silently. A
-failed call is dropped, not retried in front of the owner.
-
-The reply goes as an excerpt because the session writes it twice (once to the owner, once to
-Tutored). A planned harness hook will send the full reply from the transcript with no model
-tokens; until the harness says it is installed, use this call everywhere.
+failed call is dropped, not retried in front of the owner; a queued note is retried by the hook.
 
 ## On request, in any session
 

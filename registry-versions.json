@@ -1259,6 +1259,13 @@
         "integrity": "sha256-ttm+uOQxKSfznAiLdZ9IKUi0CdTuXVheC2fmc3sFvks="
       }
     ],
+    "tutored-harness": [
+      {
+        "version": "0.1.0",
+        "commit": "1d52bfb22c8d51657eace6e121a35e2cb8c2a7b0",
+        "integrity": "sha256-XE2ETU7yp1cKyh9p+Pf1lilv7naOAJO2wvkVd+CEfWw="
+      }
+    ],
     "ui-design-tokens": [
       {
         "version": "0.1.0",

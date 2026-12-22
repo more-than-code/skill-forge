@@ -583,12 +583,17 @@ test('skill write --load-with sets and clears a skill\'s companions, and validat
   await fx.runWithStdin(['skill', 'write', name, '--json'], md);
   assert.deepEqual((await entry()).loadWith, others, 'a write without --load-with keeps it');
 
-  for (const bad of [name, 'no-such-skill', `${others[0]},${others[0]}`]) {
+  for (const bad of [name, 'Not_A_Skill', `${others[0]},${others[0]}`]) {
     const refused = await fx.runWithStdin(['skill', 'write', name, '--load-with', bad, '--json'], md).catch((error) => error);
     assert.equal(refused.code, 1, `--load-with ${bad} is refused`);
     assert.match(JSON.parse(refused.stdout).error, /--load-with must name 1 to 5 other installable registry skills/);
     assert.deepEqual((await entry()).loadWith, others, 'a refused write changes nothing');
   }
+
+  // A name the registry lacks is a third-party skill from the SKF Cloud catalog.
+  await fx.runWithStdin(['skill', 'write', name, '--load-with', `${others[0]},catalog-only-skill`, '--json'], md);
+  assert.deepEqual((await entry()).loadWith, [others[0], 'catalog-only-skill']);
+  await fx.run(['validate']);
 
   await fx.runWithStdin(['skill', 'write', name, '--load-with', '', '--json'], md);
   assert.equal(Object.hasOwn(await entry(), 'loadWith'), false);
@@ -598,7 +603,7 @@ test('skill write --load-with sets and clears a skill\'s companions, and validat
     ['ux-copy', /loadWith must be a list of 1 to 5 skill names/],
     [[others[0], others[1], 'a', 'b', 'c', 'd'], /loadWith must be a list of 1 to 5 skill names/],
     [[name], /loadWith names the skill itself/],
-    [['no-such-skill'], /loadWith names no-such-skill, which is not a registry skill/],
+    [['Not_A_Skill'], /loadWith names Not_A_Skill, which is not a skill name/],
     [[others[0], others[0]], /loadWith lists a skill twice/]
   ]) {
     const registry = JSON.parse(await fs.readFile(registryPath, 'utf8'));

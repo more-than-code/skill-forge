@@ -37,7 +37,7 @@ Nothing else: the rules are this skill.
    or log other threads: each thread logs its own.
 4. Pair each kept message with the coordinator's next answer. If that is on the next page, read
    that page before sending.
-5. Skip, clean, and judge typed or dictated exactly as SKILL.md says. `said_at` is the message's
+5. Skip, clean, judge typed or dictated, and give each fix its `cause` exactly as SKILL.md says. `said_at` is the message's
    time; always give it, so a message sent again counts as a duplicate, not a new one. `source` is
    the Project name.
 6. Send the page's messages:
@@ -50,7 +50,8 @@ Nothing else: the rules are this skill.
      written): stop. Exit `2` again after one fix: skip that message.
    - **With the connector**, when the first note exits `3`: `log_study_messages`, up to 20 entries a
      call, each with a prose excerpt of the answer, about 300 characters, as `reply`; room does not
-     matter. `refused` above 0, or a call that fails twice: stop. `capture: "off"` is not a failure.
+     matter. `cause` follows SKILL.md, Send: left out when the tool's schema lacks it, and a call
+     refused as invalid with one is sent once more without, before it counts as failed. `refused` above 0, or a call that fails twice: stop. `capture: "off"` is not a failure.
 7. Write `cursor` and `last_run` to the memory file. `cursor` is the one returned with the last page
    whose messages were all queued or all taken by Tutored; when the first page was not, leave it as
    it was. The next run reads the rest again. Then end the turn without a reply (a run the owner

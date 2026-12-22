@@ -35,6 +35,10 @@ Always pass **`--json`** and parse **stdout** even when the exit code is non-zer
 
 **Do not use this skill for:** managed agents, subagents, hooks, or top-level
 `registry.version` — those are still manual + `lock` + `validate`.
+For a skill that must stay private to an organization, never write it here: this inventory is public.
+Write its files as WRITING.md says, then propose them with the Skill Forge connector's
+`propose_org_skill` (files inline, a version above the last; the Console's Catalog page, Your
+organization, takes a larger folder). An owner or admin approves it before anyone gets it.
 For copying someone else's skill into the inventory (a plugin's skills, a public skills repo),
 use skill-forge-import: it adds the source, licence and NOTICE steps and then writes through this
 CLI.

@@ -391,7 +391,7 @@
     {
       "type": "skill",
       "name": "skill-forge-authoring",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "scope": "custom",
       "path": "inventory/skills/skill-forge-authoring",
       "installable": true,
@@ -587,7 +587,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.29.1",
+      "version": "0.30.0",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,

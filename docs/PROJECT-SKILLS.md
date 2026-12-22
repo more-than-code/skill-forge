@@ -103,6 +103,10 @@ An organization can keep skills of its own in SKF Cloud, private to it. One is d
 place: a name in a repository's `skill-forge.json` can be seen by everyone who can read the repository, and
 `skf sync` cannot read these skills yet and stops with an error on one.
 
+Two other ways keep a skill private, with no SKF Cloud: hand-write it in one private repository and list it under
+`skills.local` in that repository's `skill-forge.json`, or keep it in a private repository of its own and add that
+repository to each Project that needs it.
+
 - **The switch.** An environment reads them only after an owner or admin allows its token: *Allow skills* on the
   Console's Tokens page, or `set_token_skills`. The token's value stays the same. It holds while the person who
   made the token is a member of the organization; after that the environment needs a new token.
@@ -118,9 +122,10 @@ place: a name in a repository's `skill-forge.json` can be seen by everyone who c
 
 | What the installer meets | What it does |
 |---|---|
-| Not allowed (`403`), token refused (`401`), timeout, `429`, server error | Keeps the installed copies, adds none, says why, and asks again at the next start |
+| Not allowed (`403`), token refused (`401`), timeout, `429`, server error | Keeps the installed copies (also one the organization has renamed since), adds none, says why, and asks again at the next start |
 | An SKF Cloud without the route (`404`), or none configured | Adds none and keeps the installed copies; other skills are unaffected |
 | The skill is retired or deleted, or the token now belongs to another organization | Removes the copy unless it was edited, and says so |
+| A version or status it does not know, from a newer SKF Cloud | Keeps the installed copy and says why; never goes back to an older version for it, and installs a newer one it does know |
 | A file that does not match its hash | Writes nothing of that skill and keeps the old copy |
 | An unknown name | Not installed: "not found in this organization or the catalog", whether or not another organization has it |
 

@@ -91,16 +91,16 @@
     },
     "inventory/skills/claude-project-steward": {
       "name": "claude-project-steward",
-      "version": "0.29.1",
+      "version": "0.30.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-iNKxJYX/oH+z9L0V4+VtOZv346kXL0T9DRocWmQ/p9Q=",
+      "integrity": "sha256-/66qjNflGic8KkueVANcPOC5kvQu3P8uI17u0yZYgxQ=",
       "files": {
         "bootstrap.md": "sha256-DhGj5KBK48JtPHD0vnqGNZIF4MGgaeNtLa64cyOJjqY=",
         "diagnose.md": "sha256-zpFw2FuvClHTGEIaxmu3ZhuRmz9yW4Qwrb+GuNvfWvk=",
         "memory.md": "sha256-4AC1Oclk1MQzTNyyeS23AriRKtU9peC7UvyJ5xhpQwk=",
-        "SKILL.md": "sha256-ydOr5z5/8TpC5JArj7+IRsiG8Uj7dir224e08iusWeE="
+        "SKILL.md": "sha256-2J/ONSDoP7Sl7gGTVfDcE1ioAWgh6cp5/ivqhORxh68="
       }
     },
     "inventory/skills/code-quality": {
@@ -717,14 +717,14 @@
     },
     "inventory/skills/skill-forge-authoring": {
       "name": "skill-forge-authoring",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-VGUb41y9WsC17ESFSlElKMfYfeUTU5pXfjM40snGQAc=",
+      "integrity": "sha256-r+5UzT/77Ant03gs5Xkg0/eLG7/Ogk81EHEnTx0yywc=",
       "files": {
         "EXAMPLES.md": "sha256-3z2V7oYWi5lSa7dOZ3PYH1RQGifoEVkbQvx/somkhXY=",
-        "SKILL.md": "sha256-Txs4/NiDfneovlfW3WjJSeGh+uDK/CLvFzsEJbYnPwU=",
+        "SKILL.md": "sha256-T95nnIJPv39o00Qqq3dBtnqSeGqgpF7F+24Jrw4VmNo=",
         "WRITING.md": "sha256-yJ/Al4tGBgetr6OGnOPCN9Jij0+42ganHPVbxIa0oYA="
       }
     },

@@ -23,6 +23,13 @@
         "integrity": "sha256-yeT4tPSfq8rRI75srnPHYNerSxTgdnYwPQpZUkRQRa0="
       }
     ],
+    "behavior-diagnosis": [
+      {
+        "version": "0.1.0",
+        "commit": "dccdcb8580402e8e53555c7d6fa8edeb82447fa3",
+        "integrity": "sha256-X1r5PbJKiya5cqAiTvYd5yghugasIW0jRB8m3jzgrGQ="
+      }
+    ],
     "ci-gates": [
       {
         "version": "0.1.0",
@@ -358,6 +365,13 @@
         "integrity": "sha256-mcaa06exEtWbIMEXcy6wWgHNMCmffHPkvZfxHOgzP3Y="
       }
     ],
+    "dark-pattern-check": [
+      {
+        "version": "0.1.0",
+        "commit": "dccdcb8580402e8e53555c7d6fa8edeb82447fa3",
+        "integrity": "sha256-gnxRykgH14lji6qONZATY2XSMx5peisUA+Kv/n9vv1Q="
+      }
+    ],
     "data-migration": [
       {
         "version": "0.1.0",
@@ -435,6 +449,13 @@
         "version": "0.4.2",
         "commit": "ed2239f2e13abb7c324b36a2bfcd66b51741a8d4",
         "integrity": "sha256-WTo91kCf/YxZgVCTS+uX+5WTuC/sgcSTRUJaYgFfE2w="
+      }
+    ],
+    "evidence-check": [
+      {
+        "version": "0.1.0",
+        "commit": "dccdcb8580402e8e53555c7d6fa8edeb82447fa3",
+        "integrity": "sha256-P3/LGD5ZH+Oi+je7v5OnJLtKwYKleQiisNhk2hxj0oU="
       }
     ],
     "external-worker-delegation": [
@@ -751,6 +772,13 @@
         "integrity": "sha256-MuZ4yBCdcMDnkODnZN9UHgjWcoL8KvR+kT/Iun9JFGA="
       }
     ],
+    "persuasion-audit": [
+      {
+        "version": "0.1.0",
+        "commit": "dccdcb8580402e8e53555c7d6fa8edeb82447fa3",
+        "integrity": "sha256-sv2JXveh6OjqV/hQVfQVmxtPoRiUkFYRfE625IFASts="
+      }
+    ],
     "phone-usability": [
       {
         "version": "0.1.0",
@@ -771,6 +799,13 @@
         "version": "0.2.1",
         "commit": "a89380640496270c8c3802a2250f1e70d13e4f14",
         "integrity": "sha256-8n3nVPha94HVUZtPRPOqujj1wK8mJyVSLGmNQat7WVQ="
+      }
+    ],
+    "price-framing": [
+      {
+        "version": "0.1.0",
+        "commit": "dccdcb8580402e8e53555c7d6fa8edeb82447fa3",
+        "integrity": "sha256-bcOacPgA3GEj3kB4NlSFBUqX81bAQQQwBuGhYDAjdr4="
       }
     ],
     "product-completeness": [

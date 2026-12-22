@@ -614,7 +614,10 @@ async function validateRegistry({ strictHistory = false } = {}) {
           const target = skills.get(other);
           if (other === skill.name) reportValidationError(errors, `${key} loadWith names the skill itself`);
           else if (!target && !SKILL_NAME_PATTERN.test(other)) reportValidationError(errors, `${key} loadWith names ${other}, which is not a skill name`);
-          else if (!target) continue; // a third-party skill from the SKF Cloud catalog
+          else if (!target) {
+            // A third-party skill from the SKF Cloud catalog; a misspelt name would be dropped there, so say so.
+            warnings.push(`${key} loadWith names ${other}, which is not in this registry: SKF Cloud loads it only while it is a live catalog skill`);
+          }
           else if (target.installable === false || (target.tags || []).includes('retired')) {
             reportValidationError(errors, `${key} loadWith names ${other}, which is retired or not installable`);
           }

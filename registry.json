@@ -715,6 +715,66 @@
     },
     {
       "type": "skill",
+      "name": "behavior-diagnosis",
+      "version": "0.1.1",
+      "scope": "custom",
+      "path": "inventory/skills/behavior-diagnosis",
+      "installable": true,
+      "tags": [
+        "marketing",
+        "retired"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "dark-pattern-check",
+      "version": "0.1.1",
+      "scope": "custom",
+      "path": "inventory/skills/dark-pattern-check",
+      "installable": true,
+      "tags": [
+        "marketing",
+        "retired"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "evidence-check",
+      "version": "0.1.1",
+      "scope": "custom",
+      "path": "inventory/skills/evidence-check",
+      "installable": true,
+      "tags": [
+        "marketing",
+        "retired"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "persuasion-audit",
+      "version": "0.1.1",
+      "scope": "custom",
+      "path": "inventory/skills/persuasion-audit",
+      "installable": true,
+      "tags": [
+        "marketing",
+        "retired"
+      ]
+    },
+    {
+      "type": "skill",
+      "name": "price-framing",
+      "version": "0.1.1",
+      "scope": "custom",
+      "path": "inventory/skills/price-framing",
+      "installable": true,
+      "tags": [
+        "marketing",
+        "retired"
+      ]
+    },
+    {
+      "type": "skill",
       "name": "skill-forge-import",
       "version": "0.1.8",
       "scope": "custom",

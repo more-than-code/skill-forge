@@ -52,6 +52,17 @@
         "SKILL.md": "sha256-y+CMS+0ajn6zHfWjtpGvGdZnKnNKciLfeM4BaHF0xg8="
       }
     },
+    "inventory/skills/behavior-diagnosis": {
+      "name": "behavior-diagnosis",
+      "version": "0.1.1",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-ES+KHSJ9fGr9hlMYhBls3l5ps0nbd1qy1Iu7pocIn3A=",
+      "files": {
+        "SKILL.md": "sha256-lluRrMk28BXX6kzIQMAzrQru4Nbi7S7HlLcwNVpmiGc="
+      }
+    },
     "inventory/skills/brand-palette-roles": {
       "name": "brand-palette-roles",
       "version": "0.1.0",
@@ -171,6 +182,17 @@
         "SKILL.md": "sha256-MLpS3NCpk4AUyJ3Ry660qo+Md5C0/E7aXGrRGzzVOcc="
       }
     },
+    "inventory/skills/dark-pattern-check": {
+      "name": "dark-pattern-check",
+      "version": "0.1.1",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-iiUMSZpyNUev/RsVVrlg11/t3hhdH90z4r3p8lRXlOc=",
+      "files": {
+        "SKILL.md": "sha256-6IWsU5GsP2e7Y5oN30ShKZSja2hkmHrgwXG+Y9477kA="
+      }
+    },
     "inventory/skills/data-migration": {
       "name": "data-migration",
       "version": "0.1.1",
@@ -260,6 +282,17 @@
       "integrity": "sha256-LrfieMVBXatfrP22d1vPrJAIp7izPAnIv3K3wWVEbNo=",
       "files": {
         "SKILL.md": "sha256-EwRBfeud8DDEb8hJ8ebOoVOI36R5o8NQB+L7CpZNU54="
+      }
+    },
+    "inventory/skills/evidence-check": {
+      "name": "evidence-check",
+      "version": "0.1.1",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-Q/0u/WkQLOfA+OK1kCjX8EgO/rTOt6ktB5fjL6q39YM=",
+      "files": {
+        "SKILL.md": "sha256-nAZpBYaUjQL0kP6JgJKkrZS9EfkHdLHGnbhgQmWyfVg="
       }
     },
     "inventory/skills/external-worker-delegation": {
@@ -450,6 +483,17 @@
         "SKILL.md": "sha256-66aEQdz68hQrq4YBk7pVGX3AT1adOIyYg9oHVOSr3vA="
       }
     },
+    "inventory/skills/persuasion-audit": {
+      "name": "persuasion-audit",
+      "version": "0.1.1",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-aEO2+VCq5Rm0Ps8Atn3aPHhqQOKgMUh6PFdQMB03uSY=",
+      "files": {
+        "SKILL.md": "sha256-qU5gKswdJn92JgjltawcH9EtQkzjEg3OXbRr/iugmms="
+      }
+    },
     "inventory/skills/phone-usability": {
       "name": "phone-usability",
       "version": "0.2.2",
@@ -472,6 +516,17 @@
       "integrity": "sha256-P43XjXAyNVO+qHLfviWPhapje1lINUjIKdQEUlLxE5M=",
       "files": {
         "SKILL.md": "sha256-/CzB52pYpU7Y7j9WtQVbf8VFrYIMWyE1/EszD4jSouE="
+      }
+    },
+    "inventory/skills/price-framing": {
+      "name": "price-framing",
+      "version": "0.1.1",
+      "type": "skill",
+      "scope": "custom",
+      "installable": true,
+      "integrity": "sha256-2TbHptqceqlt13pdKtOs+F2j5IRXbo4M+5oNxEXvhG4=",
+      "files": {
+        "SKILL.md": "sha256-GiAj32FnBCskhTa2LC3ROUkcE6kty+01Prp9gX1zue4="
       }
     },
     "inventory/skills/product-competitive-brief": {

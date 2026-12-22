@@ -593,7 +593,8 @@ test('skill write --load-with sets and clears a skill\'s companions, and validat
   // A name the registry lacks is a third-party skill from the SKF Cloud catalog.
   await fx.runWithStdin(['skill', 'write', name, '--load-with', `${others[0]},catalog-only-skill`, '--json'], md);
   assert.deepEqual((await entry()).loadWith, [others[0], 'catalog-only-skill']);
-  await fx.run(['validate']);
+  const checked = await fx.run(['validate']);
+  assert.match(checked.stdout, /loadWith names catalog-only-skill, which is not in this registry/);
 
   await fx.runWithStdin(['skill', 'write', name, '--load-with', '', '--json'], md);
   assert.equal(Object.hasOwn(await entry(), 'loadWith'), false);

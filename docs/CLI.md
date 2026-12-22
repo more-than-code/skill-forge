@@ -421,6 +421,7 @@ skf project init [--shims claude-code]  # default: every known shim
 skf project add [<skill>...]     # interactive search when no names are given
 skf project add <skill>... --overlay   # this checkout only, never committed (below)
 skf project overlay [--clear]
+skf project add <owner>/<skill>  # a third-party skill listed by its full name (PROJECT-SKILLS.md, "Full names")
 skf sync [--check]               # vendor + lock; --check is the CI drift gate
 skf project status [--json]
 skf project generated ignored|committed  # keep registry copies out of git, or commit them

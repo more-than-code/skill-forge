@@ -28,7 +28,7 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   3 s limit. In a refresh it shares the refresh's 10 s deadline.
   Answer: `{ "v": 1, "project": { "id", "name" } | null, "skills": [{ "name" }], "rules": [{ "name" }],
   "rule_states": [{ "name", "state" }], "rules_chosen": false, "excluded": [{ "name" }] }`.
-  Each name must be a safe skill name; at most 50 are read; anything else in the body is ignored.
+  Each name must be a safe skill name, short or full ("Full names" below); at most 50 are read; anything else in the body is ignored.
   `rules` (platform issue #50) are the Project rules, opt-in rules the Project's list switches on:
   at most 20, written as rule files ([RULES.md](RULES.md), "Project rules"); an
   answer without the field means none. `rule_states` and `rules_chosen` (platform issue #61) are
@@ -62,6 +62,36 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   because of this read.
 - **A refresh at the same ref** still applies a changed list: when main has not moved but the
   names differ from the cached ones, the refresh runs (reusing files already on disk).
+
+## Full names
+
+Spec: skill-forge-cloud issue #122, approved by Joe on 2026-12-22.
+
+A skill's **full name** is `<namespace>/<short name>`: `skill-forge/code-quality` for an official
+skill, `anthropics/ux-copy` for a third-party one (its GitHub owner in lower case, or
+`<owner>.github` when an organization in SKF Cloud holds that name). `SKF_SKILLS`, the Project list,
+its exclusions and a repository's `skills.dependencies` accept either form.
+
+- **A short name keeps its meaning for good.** It means the official skill, or one of the 25
+  third-party skills listed before full names (`IMPORT_SHORT_NAMES` in `lib/catalog.js`; `validate`
+  refuses an official skill with one of those names). A third-party skill listed later is declared by
+  its full name only: its short name alone is not found.
+- **The folder is the short name**, so one environment holds one skill per short name. The two
+  spellings of one skill are one install, under every range declared for either.
+- **Two different skills with one short name** in a thread: the first is installed and the other
+  refused. Order: the environment's list, then the Project's, then repositories by name, so every run
+  gives the same result; a running thread's top-up never replaces the skill it has. Removing one of the
+  two for the project in SKF Cloud settles it without touching a repository. In `skf sync` it is an
+  error that names both, since a person is there to fix it.
+- **Told by:** `state.json` `clashes`, the thread-start skills line, doctor (`D-skill-name-clash`, an
+  issue) and the install report's optional `clashes` list.
+- **Records:** `state.json` gains two optional maps: `fullNames` (`{ "<short>": "<full>" }`, only for
+  skills the catalog lists by their full name) and `clashes` (`{ "<refused full name>": { "installed",
+  "installedBy", "refusedBy", "names" } }`). `skillSources`, `versions` and `files` stay keyed by
+  the short name. Usage and the install report send the name a skill is declared by.
+- **Before a repository declares a full name**, everyone who runs `skf sync` in it must have updated
+  their Skill Forge CLI: an older one stops with an error (`Skill "acme/posts" is not an installable
+  registry skill`, exit 1). An older cloud installer skips the name and installs the rest.
 
 ## What it records and reports
 

@@ -101,6 +101,10 @@ no API for Project settings. What each line does:
   retry.
   `SKF_CATALOG_RAW` overrides the raw-file host (tests and mirrors); a local-path `SKF_BASE`
   reads `<base>/catalog/skills.json` and `<base>/github/<owner>/<repo>/`.
+- Full names (`docs/PROJECT-SKILLS.md`, "Full names"): every list accepts `<namespace>/<short name>`
+  beside the short name; the folder is the short name. Of two skills with one short name the first
+  (`SKF_SKILLS`, then the Project's list, then repositories by name) is installed and the other is
+  refused, recorded under `clashes` and reported by doctor as `D-skill-name-clash`.
 - Thread-start refresh (`docs/THREAD-REFRESH.md`): a thread starts from the environment's
   cached snapshot, which can be days behind `main`. After a recorded install, `install`
   writes a user-level SessionStart hook into `~/.claude/settings.json` (merged with any other
@@ -198,7 +202,8 @@ no API for Project settings. What each line does:
   hook as present, missing or not needed (`localHooks`; a repo that declares skills without one
   is a `D-repo-hook-missing` note), reports a declared skill the registry tags `retired`
   (`D-skill-retired`, with who declares it), one the SKF Cloud catalog retired
-  (`D-catalog-skill-retired`), a catalog it could not read (`D-catalog-unreachable`), notes a skill installed at an older published
+  (`D-catalog-skill-retired`), a catalog it could not read (`D-catalog-unreachable`), two
+  declared skills that share a short name (`D-skill-name-clash`), notes a skill installed at an older published
   version because a repo's range asks for it (`D-skill-older`; a range no published version
   fits stays `D-skill-range`, with the versions available), reports a missing home refresh hook in a thread
   (`D-refresh-hook-missing`) even when nothing is behind, and ends every report, a clean one

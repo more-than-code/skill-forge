@@ -524,6 +524,16 @@ test('validate checks a third-party skill\'s upstream block and LICENSE file', a
   assert.match((await fx.run(['validate'])).stdout, /Registry validation passed/);
 });
 
+test('validate refuses an official skill with the short name of a third-party catalog skill from before full names', async () => {
+  const fx = await skillForgeFixture();
+  const failed = await fx.runWithStdin(['skill', 'write', 'postiz', '--set-version', '0.1.0'], '---\nname: postiz\ndescription: Fixture.\n---\n\nBody.\n').catch((error) => error);
+  assert.equal(failed.code, 1);
+  assert.match(`${failed.stdout}${failed.stderr}`, /postiz takes the short name of a third-party skill in the SKF Cloud catalog/);
+  const checked = await fx.run(['validate']).catch((error) => error);
+  assert.match(`${checked.stdout}${checked.stderr}`, /postiz takes the short name of a third-party skill in the SKF Cloud catalog, which keeps it for good; choose another name/);
+  assert.equal(checked.code, 1);
+});
+
 test('skill write --requires sets and clears a skill\'s required product, and validate checks it', async () => {
   const fx = await skillForgeFixture();
   const name = 'test-requires-skill';

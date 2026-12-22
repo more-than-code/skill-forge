@@ -298,7 +298,7 @@
       },
       {
         "version": "0.29.0",
-        "commit": "68ac242ddd69161afe5c1220858ff440c26e4bf4",
+        "commit": "83e4aede4ca89bd5867081df9e8ca1c99017b34d",
         "integrity": "sha256-vHusVlwxdHdjwDq3ve7AY193GLKXCO6B3+pwlel5WWg="
       }
     ],
@@ -798,7 +798,7 @@
       },
       {
         "version": "0.3.0",
-        "commit": "68ac242ddd69161afe5c1220858ff440c26e4bf4",
+        "commit": "83e4aede4ca89bd5867081df9e8ca1c99017b34d",
         "integrity": "sha256-MXcpeeou15a/ePldDo8ZJBy87iZgTWb1WgkSEG0bSCM="
       }
     ],
@@ -916,13 +916,6 @@
         "version": "0.1.3",
         "commit": "083aef0a4ada3444383989d646f7fd7cde8ed334",
         "integrity": "sha256-MUojNA5GB1PwR9SL2IxOvWGZlKSg6FKhhKJrWgEz2KQ="
-      }
-    ],
-    "research-synthesis": [
-      {
-        "version": "0.1.0",
-        "commit": "004673c09215cdfac9e988f0aa7ba1d07135af77",
-        "integrity": "sha256-FdxkGzqBKA0wF7lOqjyC5s+FCvQiG1eAv8W7HBSnzjg="
       }
     ],
     "review-checklist": [

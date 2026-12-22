@@ -2862,7 +2862,7 @@ skillCommand
   .option('--set-version <semver>', 'Registry version, e.g. 0.2.0 (required when creating a new skill; named --set-version to avoid colliding with the global -V/--version flag)')
   .option('--tags <list>', 'Comma-separated tags; replaces existing tags when provided')
   .option('--requires <text>', 'Product or connector the skill needs to work, e.g. "Briefed connector"; an empty value removes it')
-  .option('--load-with <list>', 'Comma-separated registry skills to load with this one, e.g. "ux-copy,accessibility-review"; replaces the list, an empty value removes it')
+  .option('--load-with <list>', 'Comma-separated registry skills to load with this one, e.g. "ui-design-tokens,phone-usability"; replaces the list, an empty value removes it')
   .option('--installable <bool>', '"true" or "false"; defaults to "true" for new skills, unchanged on update')
   .option('--file <assignment>', 'Additional file to write, formatted <relative-path>=<local-source-path>; repeatable. Use "SKILL.md=<path>" instead of stdin, or any other relative path for a companion file', (value, previous) => [...previous, value], [])
   .option('--remove-file <relativePath>', 'Companion file to delete from the skill directory; repeatable. Cannot remove "SKILL.md" — use "skill delete" to remove the whole skill', (value, previous) => [...previous, value], [])

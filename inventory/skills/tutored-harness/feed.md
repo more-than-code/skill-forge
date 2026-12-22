@@ -37,7 +37,7 @@ Nothing else: the rules are this skill.
    or log other threads: each thread logs its own.
 4. Pair each kept message with the coordinator's next answer. If that is on the next page, read
    that page before sending.
-5. Skip, clean, and judge typed or dictated exactly as SKILL.md says. `said_at` is the message's
+5. Skip, clean, judge typed or dictated, and give each fix its `cause` exactly as SKILL.md says. `said_at` is the message's
    time; always give it, so a message sent again counts as a duplicate, not a new one. `source` is
    the Project name.
 6. Send the page's messages:

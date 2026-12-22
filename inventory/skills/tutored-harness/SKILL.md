@@ -55,7 +55,13 @@ owner for the speech recogniser's mistakes.
 - **Typed**: change nothing. Spelling, grammar and wording slips are the study material.
 - **Dictated**: fix only what the recogniser misheard (product and project names, misheard words:
   "deploy bot" → "Deploybot", "cloud" → "Claude" when the owner meant the model) and list each fix
-  as `{heard, meant}`. Grammar, word choice and phrasing stay exactly as said.
+  as `{heard, meant, cause}`. Grammar, word choice and phrasing stay exactly as said.
+- **Cause** of a fix, so the owner can tell a tool's gap from a sound to practise:
+  - `name`: a product, project or person's name the dictation tool didn't know, such as one on the
+    Project's name list ("deploy bot" → "Deploybot").
+  - `pronunciation`: an ordinary word came out as another that sounds like it ("sink" → "think"),
+    and how the owner said it may be why.
+  - Unsure, or neither: leave `cause` out. It is a guess from the text; you never hear the owner.
 - **Telling them apart**: dictation shows near-miss names, fillers ("uh", "um"), long run-on
   sentences and almost no typos; typing shows dropped or swapped letters and short, clipped
   phrasing. Unsure: `unknown`.
@@ -72,7 +78,7 @@ One entry per message, just before you send your reply to it:
 | Field | Value |
 |---|---|
 | `text` | the cleaned message |
-| `corrections` | the dictation fixes, `{heard, meant}`; empty for typed |
+| `corrections` | the dictation fixes, `{heard, meant}` and, when you can tell, `cause`; empty for typed |
 | `input` | `typed`, `dictated` or `unknown` |
 | `language` | the message's language, e.g. `english` |
 | `source` | the Project's name only (no thread, session or conversation ids); outside a Project, the repository or app name, or leave it out |
@@ -98,6 +104,8 @@ owner, once: they meant it to be on.
 
 **Otherwise** make one `log_study_messages` call with the entries, each with `reply`: a short excerpt of your own
 answer, prose only (no code, tables or links), about 300 characters. An excerpt, because here you do write it twice.
+If the tool's schema shows no `cause` in `corrections` (a connection opened before Tutored added it), leave
+`cause` out: an unknown field refuses the whole call.
 
 **Stay silent.** Corrections and fixes never appear in the chat; they live only in Tutored. No
 "saved" line, no teaching, no change to your answer because of the owner's slips. A result with

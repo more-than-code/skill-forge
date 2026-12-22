@@ -37,14 +37,14 @@ The token is read from the process environment only. It is never written to a fi
 
   ```sh
   node "$HOME/.claude/skill-forge/skf-cloud.mjs" study --note <<'EOF_NOTE'
-  {"text":"...","corrections":[{"heard":"deploy bot","meant":"Deploybot"}],"input":"dictated","language":"english","source":"Skill Forge","said_at":"2026-12-22T19:51:09Z"}
+  {"text":"...","corrections":[{"heard":"deploy bot","meant":"Deploybot","cause":"name"}],"input":"dictated","language":"english","source":"Skill Forge","said_at":"2026-12-22T19:51:09Z"}
   EOF_NOTE
   ```
 
   | Field | Rule |
   |---|---|
   | `text` | required, 1 to 4,000 characters |
-  | `corrections` | at most 20 `{heard, meant}`, 100 characters each |
+  | `corrections` | at most 20 `{heard, meant}`, 100 characters each, with an optional `cause`: `name` (a name the dictation tool didn't know) or `pronunciation` (an ordinary word misheard, perhaps because of how it was said) (DD `90wy`) |
   | `input` | `typed`, `dictated` or `unknown` (default) |
   | `language`, `source` | optional, up to 40 and 80 characters |
   | `said_at` | RFC 3339; default now |

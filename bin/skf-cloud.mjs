@@ -6169,6 +6169,8 @@ const STUDY_TEXT_MAX = 4000;
 const STUDY_REPLY_MAX = 6000;
 const STUDY_CORRECTIONS_MAX = 20;
 const STUDY_TERM_MAX = 100;
+// Why a word was misheard, as far as the text shows; left out when unsure.
+const STUDY_CAUSES = ['name', 'pronunciation'];
 const STUDY_INPUTS = ['typed', 'dictated', 'unknown'];
 const STUDY_FIELDS = ['text', 'corrections', 'input', 'language', 'source', 'said_at', 'reply_ref'];
 // A note whose session never sent it (the session ended without its hooks) goes without a reply after this long.
@@ -6249,8 +6251,9 @@ function readStudyNote(raw, now = Date.now()) {
   if (!filled(note.text, STUDY_TEXT_MAX)) return { error: `text must be 1 to ${STUDY_TEXT_MAX} characters` };
   const corrections = note.corrections ?? [];
   if (!Array.isArray(corrections) || corrections.length > STUDY_CORRECTIONS_MAX
-    || !corrections.every((item) => item && typeof item === 'object' && Object.keys(item).length === 2 && filled(item.heard, STUDY_TERM_MAX) && filled(item.meant, STUDY_TERM_MAX))) {
-    return { error: `corrections must be at most ${STUDY_CORRECTIONS_MAX} {heard, meant} pairs of 1 to ${STUDY_TERM_MAX} characters each` };
+    || !corrections.every((item) => item && typeof item === 'object' && Object.keys(item).every((key) => ['heard', 'meant', 'cause'].includes(key))
+      && filled(item.heard, STUDY_TERM_MAX) && filled(item.meant, STUDY_TERM_MAX) && (item.cause === undefined || STUDY_CAUSES.includes(item.cause)))) {
+    return { error: `corrections must be at most ${STUDY_CORRECTIONS_MAX} {heard, meant} pairs of 1 to ${STUDY_TERM_MAX} characters each, with an optional cause (${STUDY_CAUSES.join(' or ')})` };
   }
   const input = note.input ?? 'unknown';
   if (!STUDY_INPUTS.includes(input)) return { error: `input must be one of ${STUDY_INPUTS.join(', ')}` };
@@ -6263,7 +6266,7 @@ function readStudyNote(raw, now = Date.now()) {
   return {
     entry: {
       text: note.text.trim(),
-      corrections: corrections.map(({ heard, meant }) => ({ heard, meant })),
+      corrections: corrections.map(({ heard, meant, cause }) => ({ heard, meant, ...(cause === undefined ? {} : { cause }) })),
       input,
       ...(note.language === undefined ? {} : { language: note.language }),
       ...(note.source === undefined ? {} : { source: note.source }),

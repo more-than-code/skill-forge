@@ -128,6 +128,11 @@ test('readStudyNote takes the documented fields and refuses the rest', () => {
     entry: { text: 'I have went there', corrections: full.corrections, input: 'dictated', language: 'english', source: 'Skill Forge', said_at: '2026-12-22T08:00:00.000Z' }, replyRef: 'cmsg_1'
   });
   assert.deepEqual(readStudyNote('{"text":"hi"}', 0), { entry: { text: 'hi', corrections: [], input: 'unknown', said_at: '1970-01-01T00:00:00.000Z' }, replyRef: null });
+  const causes = [{ heard: 'deploy bot', meant: 'Deploybot', cause: 'name' }, { heard: 'sink', meant: 'think', cause: 'pronunciation' }, { heard: 'a', meant: 'b' }];
+  assert.deepEqual(readStudyNote(JSON.stringify({ text: 'hi', corrections: causes })).entry.corrections, causes);
+  for (const extra of [{ cause: 'grammar' }, { cause: '' }, { cause: null }, { note: 'x' }]) {
+    assert.match(readStudyNote(JSON.stringify({ text: 'a', corrections: [{ heard: 'a', meant: 'b', ...extra }] })).error, /optional cause \(name or pronunciation\)/);
+  }
   const bad = ['nope', '[]', 'null', '{}', '{"text":" "}', JSON.stringify({ text: 'x'.repeat(4001) }), '{"text":"a","reply":"no"}', '{"text":"a","input":"spoken"}',
     '{"text":"a","said_at":"yesterday"}', '{"text":"a","reply_ref":"a b"}', '{"text":"a","corrections":[{"heard":"x"}]}', '{"text":"a","language":""}',
     JSON.stringify({ text: 'a', source: 's'.repeat(81) }), JSON.stringify({ text: 'a', corrections: Array(21).fill({ heard: 'a', meant: 'b' }) })];
@@ -199,7 +204,7 @@ test('a note goes with the turn\'s post_message reply through the hook; the queu
   const { url, requests } = await store();
   const at = await home({ url });
   await at.write([prompt(100), post(90, 'p0', 'EARLIER-TURN')]);
-  const entry = { text: 'I want to know the status', corrections: [], input: 'typed', language: 'english', source: 'Skill Forge', said_at: ago(50) };
+  const entry = { text: 'I want to know the status', corrections: [{ heard: 'no', meant: 'know', cause: 'pronunciation' }], input: 'dictated', language: 'english', source: 'Skill Forge', said_at: ago(50) };
   assert.deepEqual(await note(at, entry), { code: 0, stdout: 'skf-cloud study: queued\n', stderr: '' });
   if (process.platform !== 'win32') assert.equal((await fs.stat(at.queue)).mode & 0o777, 0o600);
   // A Project wake is marked isMeta and still starts the turn.

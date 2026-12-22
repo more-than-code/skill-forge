@@ -117,14 +117,14 @@ async function world(repos = {}, project = []) {
           [`${name}/skill-forge.json`]: JSON.stringify({ schemaVersion: 2, skills: { dependencies } }) });
       }
     },
-    async skf(args, extra = {}) {
+    async skf(args, extra = {}, script = CLOUD) {
       const env = { ...process.env, HOME: homeDir, SKF_BASE: base, SKF_REF: REF, SKF_SKILLS: '', SKF_DEFAULT_SKILLS: '0', SKF_REPOS_DIR: reposDir, SKF_REGISTRY_GIT: git, SKF_MAIN_SHA: REF,
         SKF_CLOUD_URL: `http://127.0.0.1:${server.address().port}`, SKF_CLOUD_TOKEN: TOKEN, SKF_CATALOG: undefined, SKF_CATALOG_URL: undefined, SKF_CATALOG_RAW: undefined,
         HTTPS_PROXY: undefined, https_proxy: undefined, ...extra };
       for (const [key, value] of Object.entries(env)) if (value === undefined) delete env[key];
       cloud.asked = [];
       cloud.all = [];
-      return (await run('node', [CLOUD, ...args], { env })).stdout;
+      return (await run('node', [script, ...args], { env })).stdout;
     },
     install: (extra) => w.skf(['install'], extra),
     refresh: async (extra) => JSON.parse((await w.skf(['install', '--refresh', '--hook'], extra)) || '{}').hookSpecificOutput?.additionalContext ?? '',
@@ -334,4 +334,26 @@ test('without SKF Cloud a full name resolves as before', async () => {
   assert.deepEqual(await w.skills(), { video: 'acme/video@0.2.0' });
   const { skipped } = await w.state();
   assert.deepEqual(skipped, { 'tiny/house': { reason: 'not-in-registry', detail: 'not an installable registry skill at SKF_REF', version: null, repos: ['app'] } });
+});
+
+test('the installer before organization skills reads this state, and this one reads its state', async () => {
+  // The last release without them (main 372d86d), from this repository's history.
+  const { stdout } = await run('git', ['show', '372d86d:bin/skf-cloud.mjs'], { cwd: REPO, maxBuffer: 8 * 1024 * 1024 });
+  assert.ok(!stdout.includes('orgSkills'));
+  const old = path.join(await tempDir('skf-org-old-'), 'skf-cloud.mjs');
+  await fs.writeFile(old, stdout);
+  const w = await world({ app: { 'tiny/posts': '^0.1.0', alpha: '^0.1.0' } });
+  w.cloud.org.skills = [skill('tiny/posts')];
+  await w.install();
+  // As a rollback of main would: the older script's thread start, doctor and top-up.
+  await w.skf(['install', '--refresh', '--hook'], {}, old);
+  await w.skf(['install', '--top-up'], {}, old);
+  const report = JSON.parse(await w.skf(['doctor', '--json', '--offline'], {}, old));
+  assert.equal(report.version, 1);
+  assert.deepEqual(await w.skills(), { alpha: 'alpha', posts: 'tiny/posts@0.1.0' }, 'a repo-declared copy stays');
+  // And forward again.
+  w.cloud.org.skills = [skill('tiny/posts', '0.1.0', 'superseded'), skill('tiny/posts', '0.1.1')];
+  await w.refresh();
+  assert.deepEqual(await w.skills(), { alpha: 'alpha', posts: 'tiny/posts@0.1.1' });
+  assert.equal((await w.state()).orgSkills.posts.version, '0.1.1');
 });

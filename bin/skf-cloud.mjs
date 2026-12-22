@@ -4558,7 +4558,7 @@ function checkOrgSkills(findings, state, repos) {
     const kept = Object.entries(state.orgSkills).map(([short, { name }]) => `${name} stays at ${state.versions[`skill:${short}`]}`);
     findings.push(finding('D-org-skills-off', 'issue', 'owner-account',
       `this environment is not allowed to read its organization's own skills${missing.length > 0 ? `; not installed: ${missing.join(', ')}` : ''}${kept.length > 0 ? `; not updated: ${kept.join(', ')}` : ''}`,
-      `An owner or admin allows it: Allow skills beside the environment's token on the Console's Tokens page, or set_token_skills with the Skill Forge connector. The token stays the same, and the skills install at the next thread start.${missing.length > 0 ? ' If a name is not this organization\'s, correct it where it is declared.' : ''}`));
+      `An owner or admin allows it: Allow skills beside the environment's token on the Console's Tokens page, or set_token_skills with the Skill Forge connector. The token stays the same, unless the person who made it is not a member of the organization: then both say to create a new one. The skills install at the next thread start.${missing.length > 0 ? ' If a name is not this organization\'s, correct it where it is declared.' : ''}`));
   } else {
     if (state.orgSkillsError) {
       findings.push(finding('D-org-skills-unreachable', 'issue', 'thread',

@@ -56,7 +56,8 @@ the log.
 
 - **Already current:** if main's commit equals `state.ref` and the settings it follows have not
   changed (the Project skills and rules read from SKF Cloud, and the cloned repos' rule
-  switches: `ruleStates` and `rulesChosen` would come out the same, [RULES.md](RULES.md)), the
+  switches: `ruleStates` and `rulesChosen` would come out the same, [RULES.md](RULES.md); while an
+  organization's own skill is installed or declared, its list too: [PROJECT-SKILLS.md](PROJECT-SKILLS.md)), the
   mode exits at once with no fetch. A changed setting refreshes at the same commit. This is the common case: a thread start costs two `ls-remote` calls (the hook's and
   the script's) and, the first time per commit, the script download.
 - **What gets updated:** a file Skill Forge installed and nobody changed (its sha256 still

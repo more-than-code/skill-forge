@@ -105,6 +105,10 @@ no API for Project settings. What each line does:
   beside the short name; the folder is the short name. Of two skills with one short name the first
   (`SKF_SKILLS`, then the Project's list, then repositories by name) is installed and the other is
   refused, recorded under `clashes` and reported by doctor as `D-skill-name-clash`.
+- An organization's own skills (`docs/PROJECT-SKILLS.md`, "Organization skills"): a full name under the name of
+  the organization the environment's token belongs to installs from SKF Cloud, read with that token once an owner
+  or admin allows it there. They are checked at every thread start, also when main has not moved; when they cannot
+  be read, installed copies stay.
 - Thread-start refresh (`docs/THREAD-REFRESH.md`): a thread starts from the environment's
   cached snapshot, which can be days behind `main`. After a recorded install, `install`
   writes a user-level SessionStart hook into `~/.claude/settings.json` (merged with any other
@@ -203,7 +207,10 @@ no API for Project settings. What each line does:
   is a `D-repo-hook-missing` note), reports a declared skill the registry tags `retired`
   (`D-skill-retired`, with who declares it), one the SKF Cloud catalog retired
   (`D-catalog-skill-retired`), a catalog it could not read (`D-catalog-unreachable`), two
-  declared skills that share a short name (`D-skill-name-clash`), notes a skill installed at an older published
+  declared skills that share a short name (`D-skill-name-clash`), the organization's own skills when the environment may not
+  read them, they could not be read, or a declared one is unknown or retired (`D-org-skills-off`,
+  `D-org-skills-unreachable`, `D-org-skill-unknown`, `D-org-skill-retired`), notes one declared under an old name of the
+  organization (`D-org-name-old`), notes a skill installed at an older published
   version because a repo's range asks for it (`D-skill-older`; a range no published version
   fits stays `D-skill-range`, with the versions available), reports a missing home refresh hook in a thread
   (`D-refresh-hook-missing`) even when nothing is behind, and ends every report, a clean one

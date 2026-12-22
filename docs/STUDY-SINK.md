@@ -22,7 +22,10 @@ so the model never writes a reply twice.
 
 3. Under **Allowed domains** in the same environment's Network access settings, add the address's host
    (`learn.tutored.app`), when network access is limited.
-4. Start a new thread. A running thread keeps the settings it started with. The thread-start refresh writes the hooks.
+4. Start a new thread; its thread-start refresh writes the hooks. A running thread keeps the script and settings it
+   started with, a feed thread included: start a new feed thread on the same memory file.
+
+Set the token as an environment **variable**. A network secret sets no variable, so the hooks would stay off.
 
 The token is read from the process environment only. It is never written to a file, printed or logged.
 

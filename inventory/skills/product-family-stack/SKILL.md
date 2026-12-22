@@ -25,7 +25,7 @@ Code that is new (a new product, a new route, a new API version) follows this sk
 
 | Product | Back end and console repo | Console shape | Sign-in |
 |---|---|---|---|
-| SKF Cloud | `skill-forge-platform` (`api/`, `console/`) | SPA embedded in the Go binary | GitHub OAuth |
+| SKF Cloud | `skill-forge-cloud` (`api/`, `console/`) | SPA embedded in the Go binary | GitHub OAuth |
 | Deploybot | `bot-control-plane` (`api/`, `mcp/`, `console/`) | SvelteKit Node server, a BFF in front of the API | Google OIDC |
 | Defect Drainer | `defect-drainer-control-plane` (`internal/`, `console/`) | SPA embedded in the Go binary | Google OIDC |
 

@@ -215,7 +215,7 @@ GitHub.
 | Architecture: Auth | Own OAuth server, GitHub sign-in | Build or buy decided in the foundation spec |
 | Authorization; Limits | `owner_id`; limits for one owner | `tenant_id` + registry; per-tenant limits and fairness |
 | Tools | `proposal_id` is the PR number; `registry` implied | Opaque `proposal_id`; `registry` required on writes, optional on reads |
-| Decision 2 | `server/` | The private repo `more-than-code/skill-forge-platform` (open question 6) |
+| Decision 2 | `server/` | The private repo `more-than-code/skill-forge-cloud` (open question 6) |
 | Decision 4 | Only the owner proposes | Tenant members propose |
 
 ## Contract diff
@@ -274,7 +274,7 @@ unless noted.
 4. **Sign-in**: GitHub only.
 5. **Billing and limits**: decided before open sign-up (step 6), not now.
 6. **Code location**: platform code (API, MCP endpoint, dispatcher, committer, Console) lives in the
-   private repo `more-than-code/skill-forge-platform`; the public landing Site lives in
+   private repo `more-than-code/skill-forge-cloud`; the public landing Site lives in
    `more-than-code/skill-forge-site` (live on skillforgecloud.com). This repo keeps the CLI,
    `skf-cloud`, the registry format and the public catalog.
 7. **Public catalog contributions** from other tenants: allowed as capped PRs.

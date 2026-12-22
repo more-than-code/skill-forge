@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // skf-cloud usage --push (spec issue #83): a session's usage records and the install state, sent to SKF Cloud's
-// ingest API (skill-forge-platform docs/API-V1.md). A local HTTP server stands in for the API.
+// ingest API (skill-forge-cloud docs/API-V1.md). A local HTTP server stands in for the API.
 
 const run = promisify(execFile);
 delete process.env.CLAUDE_CODE_REMOTE;

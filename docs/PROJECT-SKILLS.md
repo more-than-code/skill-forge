@@ -1,6 +1,6 @@
 # Project skills
 
-Spec: issue #124 (installer and steward), with skill-forge-platform issue #46 (the Project record,
+Spec: issue #124 (installer and steward), with skill-forge-cloud issue #46 (the Project record,
 its API, Console and MCP tool). Approved by Joe on 2026-12-07. Project exclusions (removing a skill
 a repository or the environment declares, for one project): issue #178, approved by Joe on
 2026-12-14.

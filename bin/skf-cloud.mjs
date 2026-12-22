@@ -939,9 +939,10 @@ async function getOrg(config, route, timeoutMs, maxBytes, deadline) {
 }
 
 /**
- * The organization's names and its skills' versions: { names, rows }; null when there is no SKF Cloud here or it does
+ * The organization's names and its skills' versions: { names, rows, odd }; null when there is no SKF Cloud here or it does
  * not serve them (404); { error } when it could not be read. A version whose file list this script cannot use carries
- * `bad`, so an installed copy is kept rather than taken for deleted.
+ * `bad`, and one whose version or status it does not know goes in `odd` ([{ name, version }]): both keep an installed
+ * copy, so a later SKF Cloud never makes this script take a skill for deleted.
  */
 async function readOrgSkills(log, deadline = null) {
   const config = cloudConfig();
@@ -957,11 +958,14 @@ async function readOrgSkills(log, deadline = null) {
   // A path is only ever joined to a folder here, never put in a URL, so a % is fine.
   const usable = (files) => files && typeof files === 'object' && !Array.isArray(files) && Object.hasOwn(files, 'SKILL.md')
     && Object.entries(files).every(([rel, hash]) => isSafeRelative(rel.replaceAll('%', '_')) && isHash(hash));
-  const rows = read.body.skills.filter((row) => typeof row?.name === 'string' && FULL_NAME.test(row.name) && SEMVER.test(row.version ?? '') && CATALOG_STATUSES.has(row.status))
+  const named = read.body.skills.filter((row) => typeof row?.name === 'string' && FULL_NAME.test(row.name));
+  const known = (row) => SEMVER.test(row.version ?? '') && CATALOG_STATUSES.has(row.status);
+  const odd = named.filter((row) => !known(row)).map(({ name, version }) => ({ name, version }));
+  const rows = named.filter(known)
     .map((row) => ({ org: true, name: row.name, version: row.version, status: row.status, files: row.files, bad: !usable(row.files) }));
   const names = (Array.isArray(read.body.names) ? read.body.names : rows.map((row) => row.name.split('/')[0]))
     .filter((name) => typeof name === 'string' && FULL_NAME.test(`${name}/x`));
-  return { names: [...new Set(names)], rows };
+  return { names: [...new Set(names)], rows, odd };
 }
 
 /** One version's files as Buffers, every one checked against the list's hashes; throws with the reason. */
@@ -1213,16 +1217,28 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     if (read === null || read.error) {
       const recorded = recordedOrg(declared);
       const listed = recorded ? null : await fromCatalog(declared, ranges);
-      if (listed || (!recorded && read === null)) return listed;
+      // A copy under another name of the organization, renamed since the last read: it stays too.
+      const held = recorded ?? (Object.hasOwn(previous?.orgSkills ?? {}, shortOf(declared)) ? previous.orgSkills[shortOf(declared)] : null);
+      if (listed || (!held && read === null)) return listed;
       orgSkillsError = read?.error ?? 'this SKF Cloud does not serve them, or SKF_CLOUD_URL and SKF_CLOUD_TOKEN are not set';
-      if (!recorded && orgSkillsError === ORG_SKILLS_OFF) {
+      if (!held && orgSkillsError === ORG_SKILLS_OFF) {
         return { problem: 'not found in the catalog, and this environment is not allowed to read its organization\'s own skills', available: null, unknown: true };
       }
       return { unreadable: orgSkillsError, own: true };
     }
     const name = await canonical(declared);
     if (!read.names.some((own) => name.startsWith(`${own}/`))) return await fromCatalog(name, ranges) ?? { problem: ORG_NOT_FOUND, available: null, unknown: true };
-    const mine = read.rows.filter((row) => row.name === name).sort((a, b) => compareSemver(b.version, a.version));
+    const found = fromOrgRows(read.rows.filter((row) => row.name === name), ranges);
+    const odd = read.odd.filter((row) => row.name === name);
+    const recorded = recordedOrg(declared);
+    if (odd.length > 0 && (!found.row || odd.some((row) => row.version === recorded?.version))) {
+      return { unreadable: 'this version of skf-cloud cannot read how SKF Cloud lists it', own: true };
+    }
+    return found;
+  };
+  /** The version of one organization skill to install, or why there is none: the shape of fromElsewhere. */
+  const fromOrgRows = (rows, ranges) => {
+    const mine = rows.sort((a, b) => compareSemver(b.version, a.version));
     if (mine.length === 0) return { problem: ORG_NOT_FOUND, available: null, unknown: true };
     if (mine[0].status === 'retired') return { retired: null, own: true, problem: 'retired by this organization', available: null };
     const usable = mine.filter((row) => row.status === 'live' || (ranges.length > 0 && row.status === 'superseded'));
@@ -2498,8 +2514,10 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
     if (!target.has(name)) target.set(name, installed(name) ? `kept at ${version(name)}: ${clip(entry)}` : clip(entry));
   }
   // The organization's own skills SKF Cloud did not give this time: the copies stay, and the agent says why.
-  for (const [short, { name }] of Object.entries(state.orgSkillsError ? state.orgSkills : {})) {
-    if (installed(name) && !stale.has(name) && namesOfInstalled(state, short).some((spelled) => state.failed.some((entry) => entry.startsWith(`skill ${spelled} from this organization (`)))) stale.set(name, `kept at ${version(name)}: ${clip(state.orgSkillsError)}`);
+  // By short name, since the failure is under the declared name and a renamed organization's copy has the old one.
+  for (const [short, { name }] of Object.entries(state.orgSkills)) {
+    const why = state.failed.map((entry) => entry.match(/^skill (\S+) from this organization \((.*)\)$/s)).find((match) => match && shortOf(match[1]) === short)?.[2];
+    if (why && installed(name) && !stale.has(name)) stale.set(name, `kept at ${version(name)}: ${clip(why)}`);
   }
   // An environment name (SKF_SKILLS, a default) or a Project skill with no copy on disk: its failure is recorded by name,
   // not by path.

@@ -357,3 +357,46 @@ test('the installer before organization skills reads this state, and this one re
   assert.deepEqual(await w.skills(), { alpha: 'alpha', posts: 'tiny/posts@0.1.1' });
   assert.equal((await w.state()).orgSkills.posts.version, '0.1.1');
 });
+
+test('the organization is renamed and the switch goes off before the next thread start: the copy stays', async () => {
+  for (const status of [403, 404]) {
+    const w = await world({}, ['tiny/house']);
+    w.cloud.org.skills = [skill('tiny/house')];
+    await w.install();
+    // The rename moves the Project's list to the new name; this environment has not heard it from the organization's own list.
+    w.cloud.project = ['grand/house'];
+    w.cloud.org = { names: ['grand', 'tiny'], skills: [skill('grand/house')] };
+    w.cloud.answer = status;
+    for (let start = 0; start < 2; start += 1) {
+      assert.match(await w.refresh(), /tiny\/house \(kept at 0\.1\.0: /, `${status}, start ${start}`);
+      assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.0' });
+    }
+    assert.deepEqual(ids(await w.findings()), [status === 403 ? 'D-org-skills-off' : 'D-org-skills-unreachable']);
+    w.cloud.answer = null;
+    await w.refresh();
+    assert.deepEqual((await w.state()).orgSkills, { house: { version: '0.1.0', name: 'grand/house' } });
+    assert.deepEqual(await w.findings(), []);
+  }
+});
+
+test('a version listed in a way this script does not know keeps the copy instead of reading as deleted', async () => {
+  for (const rows of [
+    [skill('tiny/house', '0.1.1', 'paused')],
+    [skill('tiny/house', '2026-12')],
+    // Never back to an older version because the installed one has a status from later.
+    [skill('tiny/house', '0.1.1', 'paused'), skill('tiny/house', '0.1.0', 'superseded')]
+  ]) {
+    const w = await world({ app: { 'tiny/house': '^0.1.0' } });
+    w.cloud.org.skills = [skill('tiny/house', '0.1.1')];
+    await w.install();
+    w.cloud.org.skills = rows;
+    for (let start = 0; start < 2; start += 1) {
+      assert.match(await w.refresh(), /tiny\/house \(kept at 0\.1\.1: [^)]*cannot read/);
+      assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.1' });
+    }
+    // A newer one it does know installs, whatever the others say.
+    w.cloud.org.skills = [skill('tiny/house', '0.1.0', 'paused'), skill('tiny/house', '0.1.2')];
+    await w.refresh();
+    assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.2' });
+  }
+});

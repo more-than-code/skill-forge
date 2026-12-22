@@ -312,6 +312,11 @@
         "version": "0.29.0",
         "commit": "83e4aede4ca89bd5867081df9e8ca1c99017b34d",
         "integrity": "sha256-vHusVlwxdHdjwDq3ve7AY193GLKXCO6B3+pwlel5WWg="
+      },
+      {
+        "version": "0.29.1",
+        "commit": "4928ba05e8dc1bebd2c0d19d279ad869c5e3dc20",
+        "integrity": "sha256-iNKxJYX/oH+z9L0V4+VtOZv346kXL0T9DRocWmQ/p9Q="
       }
     ],
     "code-quality": [
@@ -1109,6 +1114,11 @@
         "version": "0.5.1",
         "commit": "8b9f33d03b62f2bbc2abf5e4b80901ebe5614a98",
         "integrity": "sha256-+wFehQ3WP5+uyjYYGo3FFWqBn9jD4JWraPSco91aavk="
+      },
+      {
+        "version": "0.5.2",
+        "commit": "4928ba05e8dc1bebd2c0d19d279ad869c5e3dc20",
+        "integrity": "sha256-VGUb41y9WsC17ESFSlElKMfYfeUTU5pXfjM40snGQAc="
       }
     ],
     "skill-forge-import": [

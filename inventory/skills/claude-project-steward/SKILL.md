@@ -483,7 +483,8 @@ in Skill Forge.
    by PR, as the gap report does (diagnose.md item 4, "Then ask the owner"). About the Project or
    its owner, whatever repo a task is in (study notes, a language the owner studies, a harness for
    the owner's own product) → a Project skill. When it could be either, say which you chose and
-   why in one line, and go on. A name not in the registry is imported first (skill-forge-import).
+   why in one line, and go on. Private to the owner's organization, or not for the public → step 7. Any
+   other name not in the registry is imported first (skill-forge-import).
 2. **Find the home.** Run doctor (`node "$DOCTOR" doctor --json`, §1). A `project` block means
    SKF Cloud is in use: `project.id` and `project.name` name the SKF Cloud project and
    `project.skills` its list. No block (no `SKF_CLOUD_URL`, or `SKF_PROJECT_SKILLS=0`) means the
@@ -513,6 +514,21 @@ in Skill Forge.
    a skill in, draft that line from the skill's own text, filled in for this Project, and give it
    to the owner to paste (the steward never edits Project instructions). Opting out: name the
    line to delete. If the skill has a setup step of its own (the Tutored chat feed), offer it once.
+
+7. **An organization's own skill** (private to it, kept in SKF Cloud, named `<organization>/<skill>`).
+   `list_org_skills` lists them with their versions. A new one or a new version: `propose_org_skill`
+   with the files; it reaches nobody until an owner or admin approves it (`review_org_skill`, or the
+   `console_url` it returns). Approve, retire or delete only on the owner's word for that
+   skill, and never put a secret in one. Then:
+   - Opt the Project in with step 3, by the full name. Prefer the Project's list to a repo's
+     `skill-forge.json`: everyone who can read the repo sees the name, and `skf sync` stops on it.
+   - The environment must be allowed to read them: `set_token_skills` with its token's id
+     (`list_tokens`), on the owner's yes, since it can then read every published skill of the
+     organization. The token stays the same, except when the answer says the person who made it is not a
+     member: then `request_token` with `skills_read`, and the owner pastes the new one.
+   - One that does not install: `get_project`'s `org_skill_problems` or doctor's `D-org-*` findings say
+     why (not allowed, waiting for approval, retired, no such skill), each with its fix.
+   Without these tools, give the owner the Console: Catalog, Your organization, and the Tokens page.
 
 When the gap report's confirm (diagnose.md item 4) picks Project skills, it saves them by steps 3
 and 4 in one call, with the confirm as the approval.

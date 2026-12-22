@@ -16,7 +16,7 @@ Pull requests go into `dev`; CI does not test them (above), so the gates run on 
   ```sh
   git fetch origin dev && git merge origin/dev
   pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
-  gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs   # pwd -P: through a symlink, v0.3.0 runs nothing and exits 0
+  gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs   # pwd -P: through a symlink, v0.3.0 and older run nothing and exit 0
   curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
   node "$gates" run          # exit 0 only if every selected check passed
   ```

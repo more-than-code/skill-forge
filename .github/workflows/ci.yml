@@ -49,12 +49,12 @@ jobs:
         run: node bin/cli.js validate
       # Fails when a tracked file is in no group of .github/path-gates.json or a glob matches nothing.
       - name: path map coverage
-        uses: more-than-code/product-kit/actions/path-gates@f45fb397763c19d369a9826f94bda541742513dc # actions/path-gates/v0.3.0
+        uses: more-than-code/product-kit/actions/path-gates@5c255d23fa626036ecba07e33f319cd89ae525aa # actions/path-gates/v0.3.1
         with:
           coverage: 'true'
       - name: pick tests (path map)
         id: gates
-        uses: more-than-code/product-kit/actions/path-gates@f45fb397763c19d369a9826f94bda541742513dc # actions/path-gates/v0.3.0
+        uses: more-than-code/product-kit/actions/path-gates@5c255d23fa626036ecba07e33f319cd89ae525aa # actions/path-gates/v0.3.1
         with:
           base: ''  # a pull request: its target branch; a push or a manual run: every test
       # The map's skip entries are test files: run every test file the change does not let skip.

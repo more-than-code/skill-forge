@@ -33,6 +33,11 @@
         "version": "0.2.0",
         "commit": "df181a089b157a829ee46830ca48fe71b96de9ee",
         "integrity": "sha256-aEgoJ7EMYkGWZYp5R4TgeDTGQZ/65cuxcyRm78pKeRQ="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "6dbecc16b0bb028e1d76e4da332502fe2568938c",
+        "integrity": "sha256-A5JuEgxBk0G8vgMHjvbSDYtoUIMZOK28n7qBFelqB3Y="
       }
     ],
     "claude-project-steward": [
@@ -298,7 +303,7 @@
       },
       {
         "version": "0.29.0",
-        "commit": "68ac242ddd69161afe5c1220858ff440c26e4bf4",
+        "commit": "83e4aede4ca89bd5867081df9e8ca1c99017b34d",
         "integrity": "sha256-vHusVlwxdHdjwDq3ve7AY193GLKXCO6B3+pwlel5WWg="
       }
     ],
@@ -798,7 +803,7 @@
       },
       {
         "version": "0.3.0",
-        "commit": "68ac242ddd69161afe5c1220858ff440c26e4bf4",
+        "commit": "83e4aede4ca89bd5867081df9e8ca1c99017b34d",
         "integrity": "sha256-MXcpeeou15a/ePldDo8ZJBy87iZgTWb1WgkSEG0bSCM="
       }
     ],

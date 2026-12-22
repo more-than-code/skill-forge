@@ -69,13 +69,13 @@
     },
     "inventory/skills/ci-gates": {
       "name": "ci-gates",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-A5JuEgxBk0G8vgMHjvbSDYtoUIMZOK28n7qBFelqB3Y=",
+      "integrity": "sha256-xUDT41TahpLdmDj3SYy2m/iLwNTKru9W96aKwzl2LG4=",
       "files": {
-        "SKILL.md": "sha256-VHXEZQfiQDipXXb12maJouigFNqkEHuc+le56l1x624="
+        "SKILL.md": "sha256-PVI+OBCkRYmOatbyTHoQXriV3rJCgDIbpfkbfnvg4VM="
       }
     },
     "inventory/skills/claude-project-steward": {

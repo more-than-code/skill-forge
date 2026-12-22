@@ -33,6 +33,11 @@
         "version": "0.2.0",
         "commit": "df181a089b157a829ee46830ca48fe71b96de9ee",
         "integrity": "sha256-aEgoJ7EMYkGWZYp5R4TgeDTGQZ/65cuxcyRm78pKeRQ="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "6dbecc16b0bb028e1d76e4da332502fe2568938c",
+        "integrity": "sha256-A5JuEgxBk0G8vgMHjvbSDYtoUIMZOK28n7qBFelqB3Y="
       }
     ],
     "claude-project-steward": [

@@ -129,7 +129,7 @@ on:
   workflow_dispatch:
 ```
 
-Product Kit's action `actions/path-gates` (v0.3.0 or later) does both halves from the one map: in
+Product Kit's action `actions/path-gates` (v0.3.1 or later) does both halves from the one map: in
 CI it is the job's classify step, and on a machine `run` picks the checks and runs their `commands`.
 The action's `base` input is `''`: a pull request diffs its target branch, a push or a manual run
 runs every check. AGENTS.md gets a "Merging into dev" section with this block, which fetches the kit
@@ -145,7 +145,7 @@ node "$gates" run          # exit 0 only if every selected check passed
 
 - `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, reads the skips
   from the map on `origin/dev`, stops at the first failure and prints a result table for the PR.
-- A run that prints no table ran nothing: it is not a pass. Keep `pwd -P`: v0.3.0 exits 0 in silence
+- A run that prints no table ran nothing: it is not a pass. Keep `pwd -P`: v0.3.0 and older exit 0 in silence
   when the path to its file goes through a symlink, as a macOS temp folder does.
 - The commands come from the branch. When one differs from `origin/dev`, `run` shows both and runs
   nothing. Read the difference, then add `--accept-commands` and say so in the PR. A repository's

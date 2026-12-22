@@ -105,12 +105,13 @@ owner, once: they meant it to be on.
 **Otherwise** make one `log_study_messages` call with the entries, each with `reply`: a short excerpt of your own
 answer, prose only (no code, tables or links), about 300 characters. An excerpt, because here you do write it twice.
 If the tool's schema shows no `cause` in `corrections` (a connection opened before Tutored added it), leave
-`cause` out: an unknown field refuses the whole call.
+`cause` out: an unknown field refuses the whole call. When a call with a `cause` is refused as invalid all the same,
+send it once more without any `cause`, and leave it out for the rest of the session.
 
 **Stay silent.** Corrections and fixes never appear in the chat; they live only in Tutored. No
 "saved" line, no teaching, no change to your answer because of the owner's slips. A result with
-`capture: "off"` means the owner has not switched capture on in Tutored: carry on silently. A
-failed call is dropped, not retried in front of the owner; a queued note is retried by the hook.
+`capture: "off"` means the owner has not switched capture on in Tutored: carry on silently. Any
+other failed call is dropped, not retried in front of the owner; a queued note is retried by the hook.
 
 ## On request, in any session
 

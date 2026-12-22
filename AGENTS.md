@@ -16,12 +16,13 @@ Pull requests go into `dev`; CI does not test them (above), so the gates run on 
   ```sh
   git fetch origin dev && git merge origin/dev
   pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
-  gates=$(mktemp -d)/path-gates.mjs
+  gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs   # pwd -P: through a symlink, v0.3.0 runs nothing and exits 0
   curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
   node "$gates" run          # exit 0 only if every selected check passed
   ```
   `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the checks with the
   map from `origin/dev`, runs each one's `commands`, stops at the first failure and prints a table for the PR.
+  A run that prints no table ran nothing: it is not a pass.
   When the branch changes a command it shows both versions and runs nothing: read the difference, then add
   `--accept-commands` and say so in the PR. `validate` needs `dev`'s full history (`git fetch --unshallow origin dev`).
   The tests run on this machine's Node (22); CI adds 24.

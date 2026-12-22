@@ -151,9 +151,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-MCR7iq+S1L2qlP1WgKatyEcQ1VmprGd6XbAaxF8bdt8=",
+      "integrity": "sha256-A5JuEgxBk0G8vgMHjvbSDYtoUIMZOK28n7qBFelqB3Y=",
       "files": {
-        "SKILL.md": "sha256-NURQWcE/NUiZLvRQki+UR5852auDJZmlgF6zzqA4gvM="
+        "SKILL.md": "sha256-VHXEZQfiQDipXXb12maJouigFNqkEHuc+le56l1x624="
       }
     },
     "inventory/skills/claude-project-steward": {

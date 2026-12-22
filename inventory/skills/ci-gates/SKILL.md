@@ -41,10 +41,19 @@ default). It lists groups; each group says which files it covers and which check
       "paths": ["content/**"],
       "json": { "index.json": [["entries"]], "index-lock.json": [["packages", "content/*"]] },
       "skip": ["e2e"]
+    },
+    {
+      "name": "core",
+      "paths": [".github/**", ".gitignore", "package.json", "package-lock.json", "src/**", "tests/**"],
+      "skip": []
     }
   ]
 }
 ```
+
+Every tracked file belongs to a group: the coverage check, which `run` does first, fails on one that
+doesn't. The code, the workflow files, the map and the package manifests go in a group with
+`"skip": []`, here `core`, so changing them runs every check.
 
 - `checks`: every check name, in the order they run. A `skip` that names anything else is an error.
 - `commands`: how to run each check on a machine, one shell command or a list. Every check needs one.
@@ -54,7 +63,7 @@ default). It lists groups; each group says which files it covers and which check
 - `json` (optional): for a JSON file that mixes kinds of entries, such as a registry or a lock
   file. The file belongs to the group only when every difference between base and head lies
   under one of the listed key paths; a key may end in `*` to match a prefix. Any other
-  difference, or a file that does not parse, puts it in no group.
+  difference, or a file that does not parse, puts it in no group for that change.
 - `skip`: the checks this group may skip, by the names the workflow uses (a job step, a script,
   a test file glob). List what may be skipped, never what runs, so a check added later runs by
   default.
@@ -70,7 +79,8 @@ default). It lists groups; each group says which files it covers and which check
 2. Put each file in every group whose `paths` (or `json` rule) it matches.
 3. A check is skipped only when every changed file is in at least one group that may skip it.
 4. Run everything when: any file is in no group, the map is missing or does not parse, the base
-   cannot be found, or the diff is empty.
+   cannot be found, or the diff is empty. This is CI's fallback, not a way to set up the map: a
+   file left out of every group fails the coverage check.
 5. Print the decision in the job log: each file's groups and the checks skipped.
 
 The classify step belongs inside the required job, as its first step, not in a separate job
@@ -94,14 +104,15 @@ data. Before adding a skip:
 
 Keep a test in the repository that covers: a change entirely inside one group, a mixed change,
 a file in no group, a JSON file changed outside its allowed keys, a workflow file changed, an
-empty diff, and that every glob in the map matches at least one tracked file (a stale glob
-silently stops covering what it was meant to).
+empty diff, that every tracked file is in a group, and that every glob in the map matches at
+least one tracked file (a stale glob silently stops covering what it was meant to). The kit's
+coverage check does the last two.
 
 ## What changes in the instructions
 
 The repository's AGENTS.md names the map file and says in one line what each group skips, so
-an agent reading the gates knows a skill-only or docs-only change runs less. The workflow file
-itself, the map, the classifier and the package manifests are never in a group: changing how
+an agent reading the gates knows a skill-only or docs-only change runs less. The workflow
+files, the map and the package manifests stay in the group that skips nothing: changing how
 checks are chosen runs every check.
 
 ## Gates before a dev merge (release-only CI)

@@ -80,7 +80,7 @@ One entry per message, just before you send your reply to it:
 
 Several messages since your last reply (the owner wrote twice): one entry each.
 
-**With a shell** (a Project thread, Claude Code), write a note first. Skill Forge's turn-end hook sends it with your
+**In a Project thread** (with a shell), write a note first. Skill Forge's turn-end hook sends it with your
 reply, read from the transcript, so you never write the reply twice:
 
 ```sh
@@ -90,7 +90,8 @@ EOF_NOTE
 ```
 
 One JSON entry a command, with no `reply` field. Exit `0`: queued, and done; do not call the connector as well. Exit
-`2`: the entry is wrong; the line says why, so fix it once. Exit `3` (off here), or no such file or command: use the
+`2`: the entry is wrong; the line says why, so fix it once. Exit `1`: it could not be queued; use the
+connector for that message. Exit `3` (off here), or no such file or command: use the
 connector, now and for the rest of the session.
 
 **Otherwise** make one `log_study_messages` call with the entries, each with `reply`: a short excerpt of your own

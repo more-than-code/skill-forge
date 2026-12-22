@@ -6351,24 +6351,38 @@ function cleanStudyReply(raw) {
     }
     if (!/^\s*\|/.test(lines[i])) kept.push(lines[i]);
   }
+  // Everything below matches inside a word too (after `:`, `=`, `<` or a CJK character), and stops at one.
+  const word = String.raw`\w\p{Script=Latin}`;
+  const keepEnd = (match) => /[.,:;!?)\]'*_~]*$/.exec(match)[0];
   const text = kept.join('\n')
     .replace(/``[^\n]{1,2000}?``|`[^`\n]{1,2000}`/g, '')
     .replace(/!\[[^\]\n]{0,500}\]\([^)\n]{0,2000}\)/g, '')
     .replace(/\[([^\]\n]{0,500})\]\((?:[^()\n]|\([^()\n]{0,200}\)){0,2000}\)/g, '$1')
-    .replace(/<?\b(?:https?|ftp|file|ssh|git|wss?):\/\/[!#-&(*-;=?-[\\^_a-~]+>?/gi, '')
-    .replace(/[^\s]+/g, (token) => {
-      const [, lead, core, trail] = /^(["'(\[{*_]*)([\s\S]*?)([)\]}"'.,;:!?*_]*)$/.exec(token.length > 400 ? '' : token) ?? [];
-      if (core === undefined) return token;
-      if (core === '') return /^[\x21-\x7e]{401,}$/.test(token) ? '' : token;
-      const drop = /^(?:~|\.{1,2}|\$\w+)?\/[\w.@]/.test(core) || /^[A-Za-z]:\\/.test(core)
-        || (core.includes('/') && /^[\w.@+/-]+\.[A-Za-z][A-Za-z0-9]{0,5}$/.test(core))
-        || /^(?:www\.|(?:[\w-]+\.)+[a-z]{2,}\/)/i.test(core)
-        || /^[^\s@]+@[\w-]+\.[\w.-]+$/.test(core)
-        || (core.length >= 24 && /^[\w.+/=-]+$/.test(core) && /\d/.test(core) && /[A-Za-z]/.test(core));
-      return drop ? `${lead}${trail}` : token;
-    });
+    // URLs of any scheme, with a user and password.
+    .replace(/[a-z][a-z0-9+.-]{0,30}:\/\/(?:[^\s/@]{0,300}@)?[!#-;=?-_a-~]*/gi, keepEnd)
+    // Email addresses, and git@host:path.
+    .replace(new RegExp(String.raw`[${word}.+%-]{1,64}@(?:(?:[${word}-]{1,63}\.){1,8}\p{Script=Latin}{2,}|\d{1,3}(?:\.\d{1,3}){3})(?::[\w./~-]+)?(?:['’]s)?`, 'gu'), '')
+    // Windows paths (C:\x, C:/x, \\host\x), then absolute ones (/x, ~/x, ./x, $HOME/x).
+    .replace(new RegExp(String.raw`(?:(?<![${word}])[A-Za-z]:[\\/]|\\\\(?=\w))[${word}.@%+~:#=,$()\\/-]*`, 'gu'), keepEnd)
+    .replace(new RegExp(String.raw`(?<![${word})\]/])(?:~[\w-]{0,50}|\.{1,2}|\$\{?\w{1,50}\}?)?\/(?=[${word}.@])[${word}.@%+~:#=,$\/-]*`, 'gu'), keepEnd)
+    // Relative paths and bare web addresses: a file with an extension, a folder (two slashes or one at the end), a
+    // domain with a path; each with its line (x.mjs:12, x.mjs#L3). "and/or" and "owner/name" stay.
+    .replace(new RegExp(String.raw`[${word}.@+%\/-]+(?::\d+(?:[:-]\d+)?|#L?\d+(?:-L?\d+)?)?`, 'gu'), (match) => {
+      const [run, line] = [match.replace(/(?::\d|#L?\d).*$/, ''), /[:#]/.test(match)];
+      const core = run.replace(/[.,]+$/, '');
+      const file = /\.[A-Za-z]\w{0,5}$/.test(core);
+      const drop = /^www\./i.test(core) || (line && file)
+        || (core.includes('/') && !/^[\d/.]+$/.test(core) && (file || core.endsWith('/') || core.split('/').length > 2 || /^[^/]+\.[A-Za-z]{2,}\//.test(core)));
+      return drop ? (line ? '' : run.slice(core.length)) : match;
+    })
+    // Long ids and tokens.
+    .replace(/[\w.+/=-]+/g, (run) => {
+      const core = run.replace(/[.]+$/, '');
+      return core.length >= 24 && /\d/.test(core) && /[A-Za-z]/.test(core) ? run.slice(core.length) : run;
+    })
+    .replace(/[\x21-\x7e]+/g, (run) => (run.length > 400 ? '' : run));
   const tidy = text.split('\n')
-    .map((line) => line.replace(/\(\s*\)|\[\s*\]|\*{4,}/g, '').replace(/[ \t]+/g, ' ').replace(/ (?=[.,;:!?)])/g, '').trimEnd())
+    .map((line) => line.replace(/\(\s*\)|\[\s*\]|<\s*>|\*{4,}|~{4,}/g, '').replace(/[ \t]+/g, ' ').replace(/ (?=[.,;:!?)])/g, '').trimEnd())
     .map((line) => (/[\p{L}\p{N}]/u.test(line) ? line : ''))
     .join('\n').replace(/\n{3,}/g, '\n\n').trim();
   if (tidy.length <= STUDY_REPLY_MAX) return tidy;
@@ -6558,32 +6572,51 @@ async function runStudySend(args) {
       return;
     }
     if (missing > 0) logStudy('no-reply', `${missing} reply_ref message(s) not found in the turn's chat reads`);
-    for (let next = batches.shift(); next; next = batches.shift()) {
-      const sent = await postStudy(config, next.map((line) => line.entry));
+    // At most two log lines a send, whatever the number of requests: usage.log is capped and shared with the usage push.
+    let stored = 0;
+    let bad = 0;
+    let badStatus = null;
+    let stop = null;
+    /** Posts entries; true when the store took them, false when it cannot take them as they are; else sets `stop`. */
+    const deliver = async (batch) => {
+      const sent = await postStudy(config, batch.map((line) => line.entry));
       if (!sent.ok) {
-        // One entry the store cannot take must not hold back the others in its request.
-        if ([400, 413, 422].includes(sent.status) && next.length > 1) {
-          batches.unshift(...next.map((line) => [line]));
-          continue;
-        }
-        logStudy(sent.kind, sent.reason, sent.status);
-        if ([400, 413, 422].includes(sent.status)) continue;
-        return;
-      }
-      if (sent.capture === 'off') {
+        if ([400, 413, 422].includes(sent.status)) badStatus = sent.status;
+        else stop = sent;
+      } else if (sent.capture === 'off') {
         updateStudyQueue(() => []);
-        logStudy('off', 'the store has capture switched off');
-        return;
-      }
-      if (sent.refused > 0) {
+        stop = { kind: 'off', reason: 'the store has capture switched off' };
+      } else if (sent.refused > 0) {
         // The answer only counts refusals, so the whole request stays; sending a stored entry again changes nothing.
-        logStudy('failed', `the store refused ${sent.refused} of ${next.length} entries (its daily or waiting limit)`);
-        return;
+        stop = { kind: 'failed', reason: `the store refused ${sent.refused} of ${batch.length} entries (its daily or waiting limit)` };
+      } else {
+        const done = new Set(batch.map((line) => line.id));
+        updateStudyQueue((queue) => queue.filter((line) => !done.has(line.id)));
+        stored += batch.length;
+        return true;
       }
-      const done = new Set(next.map((line) => line.id));
-      updateStudyQueue((queue) => queue.filter((line) => !done.has(line.id)));
-      logStudy('sent', `${next.length} entries`);
+      return false;
+    };
+    // One entry the store cannot take must not hold back the others in its request, so those go one by one; not again
+    // once a whole request failed that way: then the store refuses everything.
+    let split = true;
+    for (const batch of batches) {
+      if (await deliver(batch)) continue;
+      if (stop) break;
+      let took = 0;
+      if (split && batch.length > 1) {
+        for (const line of batch) {
+          if (await deliver([line])) took += 1;
+          if (stop) break;
+        }
+        if (stop) break;
+        split = took > 0;
+      }
+      bad += batch.length - took;
     }
+    if (stored > 0) logStudy('sent', `${stored} entries`);
+    if (stop) logStudy(stop.kind, stop.reason, stop.status);
+    else if (bad > 0) logStudy('failed', `HTTP ${badStatus} for ${bad} entries`, badStatus);
   } catch (error) {
     logStudy('failed', error.code ?? error.message ?? String(error));
   }

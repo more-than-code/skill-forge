@@ -69,7 +69,8 @@ The token is read from the process environment only. It is never written to a fi
   Code saved a large result to a file. Only an agent's message is taken. The shape of those reads is the platform's,
   not ours: a message that cannot be found means the note goes without a reply, and doctor says so.
 - The reply is cleaned **by pattern**: code, tables, images, URLs, paths, email addresses and ids of 24 characters or
-  more go; a link keeps its label. It is then cut to 6,000 characters, the store's limit. This is not a judgment: a
+  more go, also inside a word (`path:/x`, `bin/x.mjs:12`); a link keeps its label. A single `a/b` with no extension
+  stays, since "and/or" looks the same. It is then cut to 6,000 characters, the store's limit. This is not a judgment: a
   secret or a private detail written as ordinary words stays. The rule against putting secrets in replies is the guard.
 - The raw user message is never read into a request.
 
@@ -85,7 +86,7 @@ The token is read from the process environment only. It is never written to a fi
 | `2xx`, `refused` 0 | those lines go |
 | `capture: "off"` | emptied, quietly |
 | `refused` above 0 (the store's daily or waiting limit) | the whole request stays, since the answer only counts refusals; an entry sent again with the same text and time adds nothing |
-| `400`, `413`, `422` | its entries are sent one by one, so one bad entry holds back no other |
+| `400`, `413`, `422` | its entries are sent one by one, so one bad entry holds back no other. Once a whole request fails that way too, the rest are not split |
 | anything else, or no answer | all stays, with the replies already in it, for the next turn |
 
 ## Doctor
@@ -100,12 +101,13 @@ The JSON report has a `study` block: `on`, `queued`, `lastSent`, `error`.
 | `D-study-send-failed` | Any other failure |
 | `D-study-reply-missing` | A `reply_ref` was not found in its turn's reads |
 
-`~/.claude/skill-forge/usage.log` gets one line per send with `sink: "study"` (time, class, reason, status); never the
+`~/.claude/skill-forge/usage.log` gets at most two lines per send with `sink: "study"` (time, class, reason, status); never the
 token or any text.
 
 ## Limits
 
-- It needs hooks: Claude Project threads and cloud sessions on an environment that sets the variables. A Project's
+- It runs in Claude Project threads only for now, on an environment that sets the variables; any other session exits
+  `3`, like the usage push's allowlist. A Project's
   coordinator chat has no hooks, so a feed thread reads it and notes its messages (`tutored-harness`, `feed.md`).
 - Notes still queued when a container is lost are lost with it.
 

@@ -23,7 +23,9 @@ Nothing else: the rules are this skill.
 ## Run (each wake)
 
 1. Read the memory file. Read `read_project_chat` from `cursor` with `full_bodies` true and the
-   largest page it allows, oldest first, until no page is left.
+   largest page it allows, oldest first, until no page is left or one more page could take this run
+   past 200 kept messages: the note queue holds 200 and drops the oldest. Save the cursor of the
+   last page you used; the next run takes the rest.
 2. Keep the owner's own top-level messages (the human author, not the coordinator). Never read
    or log other threads: each thread logs its own.
 3. Pair each kept message with the coordinator's next answer.
@@ -53,7 +55,7 @@ Nothing else: the rules are this skill.
   schedule would do anyway.
 
 The run is the same with one difference: the owner asked, so end with one line saying how many
-messages went, that there was nothing new, or what failed (`capture: "off"` included). Leave the
+messages went, that some wait for the next run, that there was nothing new, or what failed (`capture: "off"` included). Leave the
 scheduled task as it is. The next daily run starts from the `cursor` this one saved, so nothing is
 sent twice.
 

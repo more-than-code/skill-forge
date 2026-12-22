@@ -123,14 +123,23 @@ test('cleanStudyReply keeps prose and drops code, tables, URLs, paths, addresses
     '```js', 'const secret = 1;', '```', '', '| Gate | Exit |', '|---|---|', '| unit | 0 |', '', 'Name | Value', '--- | ---', 'a | b', '',
     'It lives in `bin/x.mjs` and /etc/hosts, ~/.claude/rules, docs/STUDY-SINK.md and learn.tutored.app/api/log.',
     'Ask joe@example.com about cmsg_01SS2pPE9NZySSS6C7nKA5Z1J6QV and/or wait 24/7.', '', '- `only code`', '~~~', 'unclosed'].join('\n');
-  assert.equal(cleanStudyReply(reply), ['The build is **done**. See the pull request, or', '', 'It lives in and,, and.', 'Ask about and/or wait 24/7.'].join('\n'));
+  assert.equal(cleanStudyReply(reply), ['The build is **done**. See the pull request, or.', '', 'It lives in and,, and.', 'Ask about and/or wait 24/7.'].join('\n'));
   assert.equal(cleanStudyReply('见https://a.example/b，然后继续。'), '见，然后继续。');
   assert.equal(cleanStudyReply('```\nonly code\n```'), '');
+  const ghp = `ghp_${'a1B2'.repeat(9)}`;
+  // Inside a word, not only as a whole one (review of PR 221).
+  for (const [raw, out] of [['see postgres://user:pw@host:5432/db.', 'see.'], ['see redis://:pw@h now', 'see now'], ['see postgres://u:pä,s@h/db now', 'see now'],
+    [`the token:${ghp} now`, 'the token: now'], [`say sk-ant-${'a1'.repeat(15)},next`, 'say,next'], [`令牌是${ghp}，然后`, '令牌是，然后'], [`old ~~${ghp}~~ now`, 'old now'],
+    ['ask <joe@example.com> now', 'ask now'], ["use joe@example.com's key", 'use key'], ['mail:josé@example.co.uk now', 'mail: now'], ['clone git@github.com:acme/app.git now', 'clone now'],
+    ['at path:/home/joe/secret.txt now', 'at path: now'], ['at C:/Users/joe/x now', 'at now'], ['at C:\\Users\\joe\\x now', 'at now'], ['在/etc/hosts里', '在里'],
+    ['at bin/skf-cloud.mjs:123.', 'at.'], ['at bin/skf-cloud.mjs:12-20, or a/b.ts#L1-L5 now', 'at, or now'], ['at skf-cloud.mjs:123 now', 'at now'], ['at inventory/skills/x and docs/ now', 'at and now'],
+    ['at $HOME/.claude/x or ${HOME}/y now', 'at or now'], ['x=learn.tutored.app/api now', 'x= now']]) assert.equal(cleanStudyReply(raw), out, raw);
+  for (const prose of ['Use and/or, 24/7, owner/name and 22/12/2026.', 'At 19:51, 3:2 odds; N/A for coding-discipline@0.3.4.', 'Read SKILL.md and Node.js, e.g. v1.2.3: fine.', 'I said (yes)/no — naïve café, 和/或者。', 'Is it 50%? A: yes; B: no!']) assert.equal(cleanStudyReply(prose), prose);
   const long = cleanStudyReply('word '.repeat(3000));
   assert.ok(long.length <= 6000 && long.endsWith('word'));
   assert.ok(cleanStudyReply('好'.repeat(9000)).length === 6000, 'text with no spaces is cut, not dropped');
   const start = Date.now();
-  for (const hostile of ['[', '(', '`', '[a](', '*', '|', 'a/', '<http://']) cleanStudyReply(hostile.repeat(100000));
+  for (const hostile of ['[', '(', '`', '[a](', '*', '|', 'a/', '<http://', 'a', 'a.', 'a@', 'a.a@', 'x://', 'a:', '/', '~', '$', '\\', 'a/a.', '1:1', '#L1', 'é']) cleanStudyReply(hostile.repeat(100000));
   assert.ok(Date.now() - start < 5000, 'no runaway pattern');
 });
 
@@ -232,7 +241,7 @@ test('reply_ref takes the coordinator\'s message from the turn\'s chat read, inl
   }
   await send(at);
   assert.equal(requests.length, 1);
-  assert.deepEqual(requests[0].entries.map(({ text, reply }) => [text, reply]), [['first', 'Answer {one}. See'], ['second', 'Answer two.'], ['own', undefined], ['card', undefined], ['outside', undefined], ['other tool', undefined]]);
+  assert.deepEqual(requests[0].entries.map(({ text, reply }) => [text, reply]), [['first', 'Answer {one}. See.'], ['second', 'Answer two.'], ['own', undefined], ['card', undefined], ['outside', undefined], ['other tool', undefined]]);
   assert.deepEqual(studyFindings(await doctor(at)), ['D-study-reply-missing']);
 });
 
@@ -273,6 +282,18 @@ test('at most 20 entries a request; one the store cannot take does not hold back
   await send(at);
   assert.deepEqual(requests.map((request) => request.entries.length), [20, 3, 1, 1, 1]);
   assert.deepEqual((await queued(at)).map((line) => line.entry.text), ['bad']);
+  const logged = async (home) => (await read(home.log)).trim().split('\n').map((line) => JSON.parse(line).reason);
+  assert.deepEqual(await logged(at), ['22 entries', 'HTTP 400 for 1 entries']);
+
+  // A store that refuses everything: one request is split, the rest are not, and one line is logged.
+  const never = await store(() => [400, { error: 'x' }]);
+  const full = await home({ url: never.url });
+  await fs.mkdir(path.dirname(full.queue), { recursive: true });
+  await fs.writeFile(full.queue, `${Array.from({ length: 200 }, (_, i) => JSON.stringify({ ...lines[0], id: `f${i}` })).join('\n')}\n`);
+  await send(full);
+  assert.equal(never.requests.length, 30);
+  assert.deepEqual(await logged(full), ['HTTP 400 for 200 entries']);
+  assert.equal((await queued(full)).length, 200);
 
   const off = await store(() => [200, { stored: 0, refused: 0, capture: 'off' }]);
   await send(at, { SKF_STUDY_URL: off.url });

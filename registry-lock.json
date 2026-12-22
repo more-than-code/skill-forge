@@ -801,9 +801,9 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-buuBPWoUGzsMk5RrshHB1PxfNR/G/VjrPYappFyt4/k=",
+      "integrity": "sha256-AwKg4UQbSQEhuisJvNhuz8OUQdTVyHl1jjIwZHFQ1Qk=",
       "files": {
-        "feed.md": "sha256-T8Cr4NSWuRVEaqojrHhmyDt/FXkrSsfPh0SMZefBtAU=",
+        "feed.md": "sha256-319svhlwyK1yWM6765W3bCotTaFkrn3PY44qHflWobw=",
         "SKILL.md": "sha256-u2lAslRmxn1X0lmPVC0YiKy8O4kaw0vj0h4iN4OsM40="
       }
     },

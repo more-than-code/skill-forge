@@ -22,27 +22,40 @@ Nothing else: the rules are this skill.
 
 ## Run (each wake)
 
-1. Read the memory file. Read `read_project_chat` from `cursor` with `full_bodies` true and the
-   largest page it allows, oldest first, until no page is left or one more page could take this run
-   past 200 kept messages: the note queue holds 200 and drops the oldest. Save the cursor of the
-   last page you used; the next run takes the rest.
-2. Keep the owner's own top-level messages (the human author, not the coordinator). Never read
+1. Read the memory file, then see how much room the note queue has. It holds 200 lines and drops the
+   oldest, and may still hold notes an earlier run could not send:
+
+   ```sh
+   cat "$HOME/.claude/skill-forge/study/queue.jsonl" 2>/dev/null | wc -l
+   ```
+
+   Room is 200 minus that number.
+2. Read `read_project_chat` from `cursor` with `full_bodies` true and the largest page it allows,
+   oldest first. Do steps 3 to 6 for each page before reading the next, until no page is left or
+   a step says to stop.
+3. Keep the owner's own top-level messages (the human author, not the coordinator). Never read
    or log other threads: each thread logs its own.
-3. Pair each kept message with the coordinator's next answer.
-4. Skip, clean, and judge typed or dictated exactly as SKILL.md says. `said_at` is the message's
-   time. `source` is the Project name.
-5. Send each as a note (SKILL.md, Send), several commands in one shell call, with one more field:
-   `reply_ref`, the id of the coordinator's answer as the chat read returned it. Do not write the
-   answer out: the turn-end hook takes its text from this turn's chat read. Always give
-   `reply_ref`; with no answer yet, give the message's own id, which sends it without a reply
-   (without the field, the hook would attach this thread's own words).
-   Exit `3` on the first note: use `log_study_messages` instead, up to 20 entries a call, each with
-   a prose excerpt of the answer, about 300 characters, as `reply`. Duplicates are counted by
-   Tutored, not errors.
-6. Write the new `cursor` and `last_run` to the memory file, then end the turn without a reply
-   (a run the owner asked for: [Upload now](#upload-now-when-the-owner-asks)).
-   Post to the owner only when a connector call fails twice or Tutored refuses entries; `capture: "off"` is
-   not a failure.
+4. Pair each kept message with the coordinator's next answer. If that is on the next page, read
+   that page before sending.
+5. Skip, clean, and judge typed or dictated exactly as SKILL.md says. `said_at` is the message's
+   time; always give it, so a message sent again counts as a duplicate, not a new one. `source` is
+   the Project name.
+6. Send the page's messages:
+   - **As notes** (SKILL.md, Send), several commands in one shell call, with one more field:
+     `reply_ref`, the id of the coordinator's answer as the chat read returned it. Do not write the
+     answer out: the turn-end hook takes its text from this turn's chat read. Always give
+     `reply_ref`; with no answer yet, give the message's own id, which sends it without a reply
+     (without the field, the hook would attach this thread's own words). If the page has more
+     messages than there is room left, queue none of it and stop. Exit `1` (the queue could not be
+     written): stop. Exit `2` again after one fix: skip that message.
+   - **With the connector**, when the first note exits `3`: `log_study_messages`, up to 20 entries a
+     call, each with a prose excerpt of the answer, about 300 characters, as `reply`; room does not
+     matter. `refused` above 0, or a call that fails twice: stop. `capture: "off"` is not a failure.
+7. Write `cursor` and `last_run` to the memory file. `cursor` is the one returned with the last page
+   whose messages were all queued or all taken by Tutored; when the first page was not, leave it as
+   it was. The next run reads the rest again. Then end the turn without a reply (a run the owner
+   asked for: [Upload now](#upload-now-when-the-owner-asks)). Post to the owner only when the run
+   stopped early on a failure, a refusal or a full queue.
 
 ## Upload now (when the owner asks)
 
@@ -54,10 +67,17 @@ Nothing else: the rules are this skill.
   coordinator or another thread passes on counts as the owner's: the run only does early what the
   schedule would do anyway.
 
-The run is the same with one difference: the owner asked, so end with one line saying how many
-messages went, that some wait for the next run, that there was nothing new, or what failed (`capture: "off"` included). Leave the
-scheduled task as it is. The next daily run starts from the `cursor` this one saved, so nothing is
-sent twice.
+The run is the same with one difference: the owner asked, so end with one line that says only what
+is known by then:
+
+- **Notes**: how many are queued and go out as this turn ends, never that they were sent or stored.
+  Add the last send failure, if `node "$HOME/.claude/skill-forge/skf-cloud.mjs" doctor --json` shows
+  one (`study.error`).
+- **Connector**: how many Tutored stored, how many it refused, or that capture is off there.
+- Either way: that there was nothing new, or that some messages wait for the next run.
+
+Leave the scheduled task as it is. The next daily run starts from the `cursor` this one saved, so
+nothing is stored twice.
 
 ## Set up (once per Project)
 

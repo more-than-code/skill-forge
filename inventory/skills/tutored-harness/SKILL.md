@@ -92,8 +92,9 @@ EOF_NOTE
 One JSON entry a command, with no `reply` field. Exit `0`: queued, and done; do not call the connector as well. Exit
 `2`: the entry is wrong; the line says why, so fix it once. Exit `1`: it could not be queued; use the
 connector for that message. Exit `3` (off here), or no such file or command: use the
-connector, now and for the rest of the session. If its line says a setting is missing, malformed or renamed, tell
-the owner that once: they meant it to be on.
+connector, now and for the rest of the session. "Are not set" is the normal off state:
+say nothing. Only a line saying that one setting is set without the other, is malformed or was renamed goes to the
+owner, once: they meant it to be on.
 
 **Otherwise** make one `log_study_messages` call with the entries, each with `reply`: a short excerpt of your own
 answer, prose only (no code, tables or links), about 300 characters. An excerpt, because here you do write it twice.

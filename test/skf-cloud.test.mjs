@@ -15,6 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const run = promisify(execFile);
 // Tests run inside cloud sessions too: thread-only findings appear only where a test asks for them.
 delete process.env.CLAUDE_CODE_REMOTE;
+// A thread's own study settings would make the installer write their hooks.
+for (const name of ['TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN']) delete process.env[name];
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'bin', 'cli.js');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');

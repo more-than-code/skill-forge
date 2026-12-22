@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 // opt-in rules the Project's list switches on. A rule is on in a thread when that list has it or any cloned repo
 // switches it on; a repo's false does not switch a Project rule off.
 
+// A thread's own study settings would make the installer write their hooks.
+for (const name of ['TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN']) delete process.env[name];
 const run = promisify(execFile);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'bin', 'cli.js');

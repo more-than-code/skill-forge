@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 // skf-cloud usage --cloud (spec issue #86, phase 1c): this environment's usage read back from SKF Cloud's read API
 // (skill-forge-cloud docs/API-V1.md) with a read token. A local HTTP server stands in for the API.
 
+// A thread's own study settings would make the installer write their hooks.
+for (const name of ['TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN']) delete process.env[name];
 const run = promisify(execFile);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');

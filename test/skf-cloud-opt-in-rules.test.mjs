@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 // Opt-in rules in cloud threads (docs/RULES.md, spec #142): skf-cloud reads `instructions.rules` from every
 // cloned repo's skill-forge.json and writes each rule that is on to ~/.claude/rules/skill-forge-<name>.md.
 
+// A thread's own study settings would make the installer write their hooks.
+for (const name of ['TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN']) delete process.env[name];
 const run = promisify(execFile);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'bin', 'cli.js');

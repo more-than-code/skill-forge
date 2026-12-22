@@ -1269,6 +1269,11 @@
         "version": "0.2.0",
         "commit": "224eb22cc82e4ef3642071ab0e317b3af31445de",
         "integrity": "sha256-9mK0DQMMMz2gBu+UYVDBFGrs2ZqL/jH+vjYag5vFeSI="
+      },
+      {
+        "version": "0.2.1",
+        "commit": "b59f41b86dbaaa4343188af301851dbda17ea306",
+        "integrity": "sha256-AwKg4UQbSQEhuisJvNhuz8OUQdTVyHl1jjIwZHFQ1Qk="
       }
     ],
     "ui-design-tokens": [

@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // turn-end hook. A local HTTP server stands in for the store; transcripts are shaped like a Project thread's.
 
 const run = promisify(execFile);
-for (const name of ['CLAUDE_CODE_REMOTE', 'SKF_STUDY', 'SKF_STUDY_URL', 'SKF_STUDY_TOKEN', 'SKF_CLOUD_URL', 'SKF_CLOUD_TOKEN', 'CLAUDE_CODE_SESSION_ID']) delete process.env[name];
+for (const name of ['CLAUDE_CODE_REMOTE', 'TUTORED_STUDY', 'TUTORED_STUDY_URL', 'TUTORED_STUDY_TOKEN', 'SKF_STUDY_URL', 'SKF_STUDY_TOKEN', 'SKF_CLOUD_URL', 'SKF_CLOUD_TOKEN', 'CLAUDE_CODE_SESSION_ID']) delete process.env[name];
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLOUD = path.join(REPO, 'bin', 'skf-cloud.mjs');
 process.env.SKF_CLOUD_NO_MAIN = '1';
@@ -73,7 +73,7 @@ async function home({ records = [], url = null, hooks = url !== null } = {}) {
   await fs.mkdir(path.dirname(transcript), { recursive: true });
   const write = (list) => fs.writeFile(transcript, list.map((record) => `${JSON.stringify(record)}\n`).join(''));
   await write(records);
-  const env = { ...process.env, HOME: dir, CLAUDE_CODE_ENTRYPOINT: 'remote_projects', CLAUDE_CODE_SESSION_ID: SESSION, ...(url ? { SKF_STUDY_URL: url, SKF_STUDY_TOKEN: TOKEN } : {}) };
+  const env = { ...process.env, HOME: dir, CLAUDE_CODE_ENTRYPOINT: 'remote_projects', CLAUDE_CODE_SESSION_ID: SESSION, ...(url ? { TUTORED_STUDY_URL: url, TUTORED_STUDY_TOKEN: TOKEN } : {}) };
   return { dir, transcript, write, env, queue: path.join(dir, '.claude/skill-forge/study/queue.jsonl'), log: path.join(dir, '.claude/skill-forge/usage.log') };
 }
 
@@ -96,14 +96,30 @@ const queued = async (at) => ((await read(at.queue)) ?? '').split('\n').filter(B
 const doctor = async (at, more = {}) => JSON.parse((await cli({ ...at.env, ...more }, ['doctor', '--json', '--offline', '--repos-dir', at.dir])).stdout);
 const studyFindings = (report) => report.findings.map((entry) => entry.id).filter((id) => id.startsWith('D-study'));
 
-test('studyConfig: both variables, https or this machine only, SKF_STUDY=0 off', () => {
+test('studyConfig: both variables, https or this machine only, TUTORED_STUDY=0 off', () => {
   const url = 'https://learn.example.app/api/study-notes/log';
-  assert.deepEqual(studyConfig({ SKF_STUDY_URL: url, SKF_STUDY_TOKEN: 't' }), { url, token: 't' });
-  assert.equal(studyConfig({ SKF_STUDY_URL: 'http://127.0.0.1:9/x', SKF_STUDY_TOKEN: 't' }).token, 't');
+  assert.deepEqual(studyConfig({ TUTORED_STUDY_URL: url, TUTORED_STUDY_TOKEN: 't' }), { url, token: 't' });
+  assert.equal(studyConfig({ TUTORED_STUDY_URL: 'http://127.0.0.1:9/x', TUTORED_STUDY_TOKEN: 't' }).token, 't');
   assert.deepEqual(studyConfig({}), { off: null });
-  assert.deepEqual(studyConfig({ SKF_STUDY_URL: url, SKF_STUDY_TOKEN: 't', SKF_STUDY: '0' }), { off: null });
-  for (const bad of [{ SKF_STUDY_URL: url }, { SKF_STUDY_TOKEN: 't' }, { SKF_STUDY_URL: 'http://learn.example.app/x', SKF_STUDY_TOKEN: 't' },
-    { SKF_STUDY_URL: 'https://user:pw@learn.example.app/x', SKF_STUDY_TOKEN: 't' }, { SKF_STUDY_URL: url, SKF_STUDY_TOKEN: 'a b' }]) assert.ok(studyConfig(bad).off, JSON.stringify(bad));
+  assert.deepEqual(studyConfig({ TUTORED_STUDY_URL: url, TUTORED_STUDY_TOKEN: 't', TUTORED_STUDY: '0' }), { off: null });
+  for (const bad of [{ TUTORED_STUDY_URL: url }, { TUTORED_STUDY_TOKEN: 't' }, { TUTORED_STUDY_URL: 'http://learn.example.app/x', TUTORED_STUDY_TOKEN: 't' },
+    { TUTORED_STUDY_URL: 'https://user:pw@learn.example.app/x', TUTORED_STUDY_TOKEN: 't' }, { TUTORED_STUDY_URL: url, TUTORED_STUDY_TOKEN: 'a b' }]) assert.ok(studyConfig(bad).off, JSON.stringify(bad));
+});
+
+test('the first release\'s SKF_ names are not used, and a setup that has only them is told so', async () => {
+  const { url, requests } = await store();
+  const old = { SKF_STUDY_URL: url, SKF_STUDY_TOKEN: TOKEN };
+  assert.deepEqual(studyConfig({ ...old, TUTORED_STUDY_URL: 'https://a.example/x', TUTORED_STUDY_TOKEN: 't' }), { url: 'https://a.example/x', token: 't' });
+  assert.deepEqual(studyConfig({ ...old, TUTORED_STUDY: '0' }), { off: null });
+  const at = await home();
+  const refused = await note(at, { text: 'hi' }, old);
+  assert.equal(refused.code, 3);
+  assert.match(refused.stderr, /were renamed; set TUTORED_STUDY_URL and TUTORED_STUDY_TOKEN instead/);
+  const report = await doctor(at, old);
+  assert.deepEqual(studyFindings(report), ['D-study-token-missing']);
+  assert.match(report.study.error, /renamed/);
+  await send(at, old);
+  assert.equal(requests.length, 0);
 });
 
 test('readStudyNote takes the documented fields and refuses the rest', () => {
@@ -155,7 +171,7 @@ test('off: no hooks, no folder, --note exits 3 and doctor has no finding; half s
   assert.equal(report.version, 1);
   assert.deepEqual(report.study, { on: false, queued: 0, lastSent: null, error: null });
   assert.deepEqual(studyFindings(report), []);
-  assert.deepEqual(studyFindings(await doctor(at, { SKF_STUDY_TOKEN: TOKEN })), ['D-study-token-missing']);
+  assert.deepEqual(studyFindings(await doctor(at, { TUTORED_STUDY_TOKEN: TOKEN })), ['D-study-token-missing']);
 });
 
 test('refresh writes both hooks while set, keeps other hooks, and takes hooks and queue away when unset', async () => {
@@ -170,7 +186,7 @@ test('refresh writes both hooks while set, keeps other hooks, and takes hooks an
   const settings = async () => JSON.parse(await read(path.join(at.dir, '.claude/settings.json')));
   assert.deepEqual(await settings(), { hooks: { Stop: [mine, HOOK], SessionEnd: [HOOK] } });
   assert.equal((await note(at, { text: 'hi' })).code, 0);
-  await refresh({ SKF_STUDY: '0' });
+  await refresh({ TUTORED_STUDY: '0' });
   assert.deepEqual(await settings(), { hooks: { Stop: [mine] } });
   assert.equal(await read(at.queue), null);
   // An older kept copy has no study mode: its hook would only fail.
@@ -296,7 +312,7 @@ test('at most 20 entries a request; one the store cannot take does not hold back
   assert.equal((await queued(full)).length, 200);
 
   const off = await store(() => [200, { stored: 0, refused: 0, capture: 'off' }]);
-  await send(at, { SKF_STUDY_URL: off.url });
+  await send(at, { TUTORED_STUDY_URL: off.url });
   assert.equal(await read(at.queue), null);
   assert.deepEqual(studyFindings(await doctor(at)), []);
 });

@@ -56,8 +56,8 @@
 //            warn about (or block) repo edits, commits, pushes, tags and PR create or merge without one. Interactive
 //            sessions only; any hook error lets the call through. --waive lifts it for this session, logged.
 //   study --note | --send [--dry-run] | --send --hook
-//            The study sink (docs/STUDY-SINK.md, spec issue #127), on when SKF_STUDY_URL and SKF_STUDY_TOKEN are set
-//            (SKF_STUDY=0 turns it off): --note queues one cleaned message from stdin (exit 0 queued, 2 bad entry,
+//            The study sink (docs/STUDY-SINK.md, spec issue #127), on when TUTORED_STUDY_URL and TUTORED_STUDY_TOKEN are set
+//            (TUTORED_STUDY=0 turns it off): --note queues one cleaned message from stdin (exit 0 queued, 2 bad entry,
 //            3 off), and the turn-end hook sends the queue with each reply read from the transcript.
 //   doctor   Read-only. Checks the setup, the cloned repositories and (optionally) the
 //            Project-instructions text and the setup script (--setup-script <file>), and prints
@@ -6152,7 +6152,7 @@ function checkCloud(findings) {
 // Sends the owner's cleaned messages, each with the session's reply, to a study store (docs/STUDY-SINK.md, spec issue
 // #127). `study --note` checks one entry and queues it, with no network. Stop and SessionEnd hooks start a detached
 // `study --send`, which reads the reply from the transcript, cleans it by pattern and posts the queue. On only when
-// the environment sets SKF_STUDY_URL and SKF_STUDY_TOKEN (SKF_STUDY=0 turns it off). The token is read from the
+// the environment sets TUTORED_STUDY_URL and TUTORED_STUDY_TOKEN (TUTORED_STUDY=0 turns it off). The token is read from the
 // environment only, never written or printed. Only a note and the reply paired with it leave the session.
 
 const STUDY_HOOK_COMMAND = 'node "$HOME/.claude/skill-forge/skf-cloud.mjs" study --send --hook';
@@ -6181,21 +6181,25 @@ const studyLockPath = () => path.join(studyDir(), 'send.lock');
 
 /** { url, token } when the study sink is on and well formed, else { off: reason } (reason null when simply not set). */
 function studyConfig(env = process.env) {
-  if (env.SKF_STUDY === '0') return { off: null };
-  const url = String(env.SKF_STUDY_URL ?? '').trim();
-  const token = String(env.SKF_STUDY_TOKEN ?? '').trim();
+  if (env.TUTORED_STUDY === '0') return { off: null };
+  const url = String(env.TUTORED_STUDY_URL ?? '').trim();
+  const token = String(env.TUTORED_STUDY_TOKEN ?? '').trim();
+  // The names of the first release (DD 9v04): never read, only reported, so a setup with them is not silently off.
+  if (!url && !token && (env.SKF_STUDY_URL || env.SKF_STUDY_TOKEN)) {
+    return { off: 'SKF_STUDY_URL and SKF_STUDY_TOKEN were renamed; set TUTORED_STUDY_URL and TUTORED_STUDY_TOKEN instead' };
+  }
   if (!url && !token) return { off: null };
-  if (!url) return { off: 'SKF_STUDY_TOKEN is set but SKF_STUDY_URL is not' };
-  if (!token) return { off: 'SKF_STUDY_URL is set but SKF_STUDY_TOKEN is not' };
-  if (!/^[\x21-\x7e]{1,500}$/.test(token)) return { off: 'SKF_STUDY_TOKEN is not a token (it holds spaces or other characters)' };
+  if (!url) return { off: 'TUTORED_STUDY_TOKEN is set but TUTORED_STUDY_URL is not' };
+  if (!token) return { off: 'TUTORED_STUDY_URL is set but TUTORED_STUDY_TOKEN is not' };
+  if (!/^[\x21-\x7e]{1,500}$/.test(token)) return { off: 'TUTORED_STUDY_TOKEN is not a token (it holds spaces or other characters)' };
   // https only; plain http only to this machine (a local self-host or a test).
   if (!/^https:\/\/[^/@\s]+(\/[^\s]*)?$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/.test(url)) {
-    return { off: 'SKF_STUDY_URL is not an https URL' };
+    return { off: 'TUTORED_STUDY_URL is not an https URL' };
   }
   try {
     new URL(url);
   } catch {
-    return { off: 'SKF_STUDY_URL is not an https URL' };
+    return { off: 'TUTORED_STUDY_URL is not an https URL' };
   }
   return { url, token };
 }
@@ -6208,7 +6212,7 @@ function syncStudyHooks(log) {
   if (on && !ready) log('study hooks not written: ~/.claude/skill-forge/skf-cloud.mjs has no study mode yet');
   const entry = { hooks: [{ type: 'command', command: STUDY_HOOK_COMMAND, timeout: STUDY_HOOK_TIMEOUT_S }] };
   for (const event of STUDY_EVENTS) {
-    syncHook(event, isStudyHook, on && ready ? entry : null, `study hook (${event})`, ready ? 'SKF_STUDY_URL or SKF_STUDY_TOKEN not set' : 'the kept script has no study mode', log);
+    syncHook(event, isStudyHook, on && ready ? entry : null, `study hook (${event})`, ready ? 'TUTORED_STUDY_URL or TUTORED_STUDY_TOKEN not set' : 'the kept script has no study mode', log);
   }
   if (on) return;
   try {
@@ -6305,7 +6309,7 @@ async function runStudyNote() {
     process.exitCode = code;
   };
   const config = studyConfig();
-  if (!config.url) return stop(3, `off (${config.off ?? 'SKF_STUDY_URL and SKF_STUDY_TOKEN are not set'})`);
+  if (!config.url) return stop(3, `off (${config.off ?? 'TUTORED_STUDY_URL and TUTORED_STUDY_TOKEN are not set'})`);
   if (!INTERACTIVE_ENTRYPOINTS.has(process.env.CLAUDE_CODE_ENTRYPOINT ?? '')) return stop(3, 'off (not an interactive session)');
   if (!hasStudyHook()) return stop(3, 'off (no turn-end hook in ~/.claude/settings.json, so nothing would send the note)');
   let raw = '';
@@ -6528,7 +6532,7 @@ async function postStudy(config, entries) {
   const body = parseLine(response.text);
   if (status >= 200 && status < 300) {
     // A web page answering 200 at a wrong address must not empty the queue.
-    if (!Number.isInteger(body?.stored) && body?.capture !== 'off') return { ok: false, status, kind: 'failed', reason: 'the answer is not a study store\'s (check SKF_STUDY_URL)' };
+    if (!Number.isInteger(body?.stored) && body?.capture !== 'off') return { ok: false, status, kind: 'failed', reason: 'the answer is not a study store\'s (check TUTORED_STUDY_URL)' };
     return { ok: true, capture: body.capture, refused: count(body.refused) };
   }
   if (status === 401 || (status === 403 && body)) return { ok: false, status, kind: 'rejected', reason: `the store refused the token (${status})` };
@@ -6666,7 +6670,7 @@ function checkStudy(findings) {
   const study = { on: Boolean(config.url), queued, lastSent: sentAt >= 0 ? String(lines[sentAt].at) : null, error: config.off ?? (last ? String(last.reason ?? 'unknown') : null) };
   if (config.off) {
     findings.push(finding('D-study-token-missing', 'note', 'owner-paste', `study notes are not sent: ${config.off}`,
-      'In the environment\'s settings, set SKF_STUDY_URL and SKF_STUDY_TOKEN (both from the study store). Paste the token there yourself, never into an agent chat.'));
+      'In the environment\'s settings, set TUTORED_STUDY_URL and TUTORED_STUDY_TOKEN (both from the study store). Paste the token there yourself, never into an agent chat.'));
   }
   if (!config.url) return study;
   const lost = lines.filter((entry) => entry.kind === 'no-reply').at(-1);

@@ -1,6 +1,6 @@
 ---
 name: tutored-harness
-description: Send the account owner's own chat messages to Tutored (their language-practice app) as study material, silently, with dictation slips fixed and listed, and run the hourly feed that does the same for a Claude Project's top-level chat. Also saves words to their Tutored dictionary, shows their trouble spots and starts a drill when they ask. Activate when the Project instructions say Tutored capture is on, when the owner asks to log their messages to Tutored or to stop, asks to save a word or phrase to Tutored, asks about their slips, trouble spots or a correction drill, or when a scheduled task or the owner asks to run or set up the Tutored chat feed, even if they do not name this skill. Not for technical study notes (study-notes, Briefed), project memory, or correcting the owner's English in the chat.
+description: Send the account owner's own chat messages to Tutored (their language-practice app) as study material, silently, with dictation slips fixed and listed, and run the daily feed that does the same for a Claude Project's top-level chat. Also saves words to their Tutored dictionary, shows their trouble spots and starts a drill when they ask. Activate when the Project instructions say Tutored capture is on, when the owner asks to log their messages to Tutored or to stop, asks to upload their project chat now, asks to save a word or phrase to Tutored, asks about their slips, trouble spots or a correction drill, or when a scheduled task or the owner asks to run or set up the Tutored chat feed, even if they do not name this skill. Not for technical study notes (study-notes, Briefed), project memory, or correcting the owner's English in the chat.
 ---
 
 # Tutored harness
@@ -118,8 +118,9 @@ The owner's ask is the approval for each of these.
 ## The project chat: the feed thread
 
 In a Claude Project the coordinator's chat has no skills and no hooks, so it never calls Tutored.
-One dedicated thread per Project reads the top-level project chat every hour and logs the
-owner's messages with the coordinator's replies. To run it, set it up or change it, read
+One dedicated thread per Project reads the top-level project chat once a day and logs the
+owner's messages with the coordinator's replies. It also runs at once when the owner asks for an
+upload now, wherever they ask. To run it, pass such a request on, set it up or change it, read
 [feed.md](feed.md).
 
 ## Capture line
@@ -129,10 +130,12 @@ when the Project opts into this skill (claude-project-steward, Project skills); 
 it. Shape:
 
 ```
-- Tutored capture: on (tutored-harness skill). Languages: english. Terms and feed state: project memory `<file>.md`. Recurring threads: <feed thread title>.
+- Tutored capture: on (tutored-harness skill). Languages: english. Terms and feed state: project memory `<file>.md`. Recurring threads: <feed thread title>. Asked to upload now: message that thread to run its feed at once.
 ```
 
-`Recurring threads` keeps the feed thread from being resolved.
+`Recurring threads` keeps the feed thread from being resolved. The last sentence is for the
+coordinator, which reads the Project instructions but not this skill; a line without it still
+turns capture on.
 
 ## Not this skill
 

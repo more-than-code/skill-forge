@@ -904,7 +904,7 @@
     {
       "type": "skill",
       "name": "tutored-harness",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "scope": "custom",
       "path": "inventory/skills/tutored-harness",
       "installable": true,

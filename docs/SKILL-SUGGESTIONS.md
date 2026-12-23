@@ -24,8 +24,8 @@ Doctor itself detects no stack and installs nothing. Matching is the agent's jud
   install used). Only a 40-character ref and an `https://` (or absolute mirror) base, the
   forms install accepts, are used; anything else skips the check.
 - Candidates: registry skills that are installable per the registry (`installable` not
-  false, path `inventory/skills/<name>`, semver version), not `workstation-only`, not
-  installed in `~/.claude/skills`, and not named by any cloned repo: a `skills.dependencies`
+  false, path `inventory/skills/<name>`, semver version), not `workstation-only`, not tagged
+  `retired`, not installed in `~/.claude/skills`, and not named by any cloned repo: a `skills.dependencies`
   or `skills.local` key (even with a malformed range) or a folder committed in
   `.claude/skills`. A skill a repo declares but the environment lacks is already reported by
   `D-skill-missing` or `D-skill-range`. The lock is not consulted; `validate` keeps it in
@@ -100,8 +100,8 @@ doctor JSON version bump.
    (owner `thread`) listing exactly the installable, non-workstation-only skills that are
    neither installed nor declared, with version, tags and SKILL.md URL at `SKF_REF`.
 2. A skill installed in `~/.claude/skills`, or declared, kept in `skills.local` or committed
-   in `.claude/skills` by any repo, is not listed; a workstation-only skill (tag or flag) and
-   a skill that is not installable are never listed.
+   in `.claude/skills` by any repo, is not listed; a workstation-only skill (tag or flag), a
+   skill tagged `retired` and a skill that is not installable are never listed.
 3. No candidates: no finding.
 4. `--offline`, no install state or a malformed recorded ref: no finding; a failed fetch:
    one `D-skill-suggest-unchecked` note.

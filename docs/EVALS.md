@@ -1,6 +1,8 @@
 # Skill Forge evaluation — design
 
-Status: **approved by the owner (2026-11-27); first suites authored ([`evals/`](../evals/README.md)), runner not built.** Part of the
+Status: **approved by the owner (2026-11-27); first suites authored ([`evals/`](../evals/README.md)), runner not built.**
+Evaluate in SKF Cloud is a separate feature and is live since 2026-12-23: it compares set-ups on one real
+task that people build in their own sessions, and does not use these suites. This document is part of the
 [platform](PLATFORM.md) design. It answers the Defect Drainer requirement "Eval: show whether
 a skill or rule change actually helps agents" and feeds the Console's Evaluation page
 ([CONSOLE.md](CONSOLE.md#evaluation-results)). The jobs run on the Defect Drainer worker, extended

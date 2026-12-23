@@ -131,7 +131,7 @@ inventory/
   agents/                  # managed instruction core and overlays (global installs and project variants)
   subagents/               # managed subagent definitions
   hooks/                   # managed runtime hook scripts (usage stats)
-showcase/<skill>/          # optional Site showcase per skill (not installed; see docs/SHOWCASE.md)
+showcase/<skill>/          # old Site showcases (the Site keeps its own now; see docs/SHOWCASE.md)
 test/                      # node:test CLI suite (npm test)
 docs/
   CLI.md                   # skf CLI reference

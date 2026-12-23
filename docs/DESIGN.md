@@ -322,6 +322,17 @@ checks each file's SHA-256 and vendors it like a registry skill. The registry
 wins a name both have; a retired row or a hash mismatch fails the sync. `skf
 project add` takes a catalog name too, at `^<live version>`.
 
+Skill Forge's own skills are in that catalog too, signed and with their text
+(skill-forge-cloud issue #163). Once the CLI holds a public key
+(`OFFICIAL_KEYS` in `lib/catalog.js`; [CLOUD-THREADS.md](CLOUD-THREADS.md)),
+`sync` takes an official skill from there when the catalog has a newer version
+in range than the checkout, or the checkout lacks the skill; its lock entry then
+has `"source": "catalog"`. Otherwise, and whenever SKF Cloud cannot give it, the
+checkout does, but never an older version than the lock took from SKF Cloud: the
+locked version stays while a copy that matches the lock is on disk (`sync --check`
+passes), and without one the sync stops and changes nothing.
+`SKF_OFFICIAL_SKILLS=repo` keeps to the checkout.
+
 A dependency may be a full name, `<namespace>/<short name>`
 ([PROJECT-SKILLS.md](PROJECT-SKILLS.md), "Full names"). Lock entries and folders
 stay keyed by the short name; an entry declared by its full name also records

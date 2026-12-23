@@ -156,7 +156,7 @@ const statePath = (root = claudeDir()) => path.join(root, 'skill-forge', 'state.
 const logPath = () => path.join(home(), 'skf-setup.log');
 
 // A plain relative path inside one package: no absolute paths, no "..", no empty segments.
-const isSafeRelative = (rel) => typeof rel === 'string' && rel !== '' && !path.isAbsolute(rel) && !/[?#%\\]/.test(rel)
+const isSafeRelative = (rel) => typeof rel === 'string' && rel !== '' && !path.isAbsolute(rel) && !/[?#%\\\u0000-\u001f\u007f]/.test(rel)
   && rel.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 const isSafeName = (name) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
 // Skill names (docs/PROJECT-SKILLS.md, "Full names"): a skill is declared by its short name, or by its full name,
@@ -191,6 +191,8 @@ const labelOf = (state, short) => state.fullNames[short] ?? short;
 const clashOf = (state, name) => Object.values(state.clashes).find((clash) => clash.names.includes(name));
 /** What the repositories declare (readRepoNeeds) for the skill installed in folder `short`, in either spelling. */
 const wantsOf = (state, needs, short) => namesOfInstalled(state, short).flatMap((name) => needs.get(name) ?? []);
+/** The skip of an official skill SKF Cloud lists as retired, which installs no stub: { from, detail, ... }; else null. */
+const retiredSkip = (state, name) => (state.retired.includes(name) && state.skipped[name]?.reason === 'catalog-retired' ? state.skipped[name] : null);
 const reposOf = (wants) => [...new Set(wants.map((want) => want.repo))];
 /** Who declares the skill installed in folder `short`: "environment", "project" and repository names. */
 function declarersOf(state, needs, short) {
@@ -295,6 +297,11 @@ function readState(root = claudeDir()) {
     // from before the field).
     catalog: Object.fromEntries(Object.entries(object(raw.catalog)).filter(([name, entry]) => isSafeName(name)
       && typeof entry?.version === 'string' && typeof entry.source === 'string' && typeof entry.commit === 'string')),
+    // Official skills installed from SKF Cloud rather than the registry repository (skill-forge-cloud issue #163):
+    // { name: { version } } (absent when none was).
+    officialSkills: Object.fromEntries(Object.entries(object(raw.officialSkills)).filter(([name, entry]) => isSafeName(name) && typeof entry?.version === 'string')),
+    // officialListHash at the last install or refresh that had every official skill it asked SKF Cloud for.
+    officialSeen: typeof raw.officialSeen === 'string' ? raw.officialSeen : null,
     // Why the last install or refresh could not read the SKF Cloud catalog (spec #190; absent when it could, or did not
     // need to). Doctor: D-catalog-unreachable.
     catalogError: typeof raw.catalogError === 'string' ? raw.catalogError.slice(0, 300) : null,
@@ -863,6 +870,96 @@ function catalogRawBase(base, owner, repo, env = process.env) {
   return base.startsWith('/') ? path.join(base, 'github', owner, repo) : `https://raw.githubusercontent.com/${owner}/${repo}`;
 }
 
+// Skill Forge's own skills are served by the same catalog, text included (skill-forge-cloud issue #163). SKF Cloud signs
+// each version, so its database alone cannot put a skill in a thread: a version with no signature by one of these keys
+// is not used. Raw Ed25519 public keys, 64 hex characters each; the same list as lib/catalog.js. While the list is
+// empty, official skills come from the registry repository only. SKF_OFFICIAL_KEYS adds keys (tests, a trial environment).
+const OFFICIAL_KEYS = [];
+const OFFICIAL_SEEN_REPO = 'repo';
+const OFFICIAL_TEXT_TIMEOUT_MS = 10000;
+const OFFICIAL_REFRESH_TEXT_TIMEOUT_MS = 3000; // a refresh has 10 s for everything
+const OFFICIAL_TEXT_MAX_BYTES = 16 * 1024 * 1024;
+
+const givenKeys = (env) => (env.SKF_OFFICIAL_KEYS || '').split(/[\s,]+/).filter(Boolean);
+/** A public key's 32 bytes, from hex or from base64 (how SKF Cloud logs it); null for anything else. */
+const rawKey = (text) => (/^[0-9a-f]{64}$/i.test(text) ? Buffer.from(text, 'hex') : /^[A-Za-z0-9+/]{43}=?$/.test(text) ? Buffer.from(text, 'base64') : null);
+/** What to say of SKF_OFFICIAL_KEYS entries that are not keys, or null: a trial must not read the registry unnoticed. */
+function officialKeysProblem(env = process.env) {
+  const bad = givenKeys(env).filter((text) => !rawKey(text)).length;
+  return bad > 0 ? `SKF_OFFICIAL_KEYS: ignored ${bad} value(s) that are not an Ed25519 public key (32 bytes, in hex or base64)` : null;
+}
+
+/** The keys official skills must be signed with, as { id, key }. Empty: read them from the registry repository. */
+function officialKeys(env = process.env) {
+  if (env.SKF_OFFICIAL_SKILLS === 'repo' || env.SKF_CATALOG === '0') return [];
+  return [...OFFICIAL_KEYS, ...givenKeys(env)].map(rawKey).filter(Boolean).map((raw) => {
+    // The fixed DER header of an Ed25519 public key, then the key.
+    const der = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]);
+    return { id: crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16), key: crypto.createPublicKey({ key: der, format: 'der', type: 'spki' }) };
+  });
+}
+
+/** Why an official row is not to be used, or null when one of `keys` signed its name, version, status and file hashes. */
+function officialProblem(row, keys) {
+  const signer = keys.find((entry) => entry.id === row.key_id);
+  if (!row.signature || !signer) return 'not signed with a key this installer knows';
+  const files = Object.entries(row.files).sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const message = ['skf-skill-v1', row.full, row.version, row.status, ...files.map(([rel, hash]) => `${hash} ${rel}`)].map((line) => `${line}\n`).join('');
+  return crypto.verify(null, Buffer.from(message), signer.key, Buffer.from(row.signature, 'base64')) ? null : 'wrong signature';
+}
+
+/**
+ * What SKF Cloud lists of the official skills in `state` (installed or skipped), as one hash: while it is what the last
+ * install or refresh saw, a thread start has nothing to do for them.
+ */
+function officialListHash(rows, state) {
+  const names = new Set([...Object.keys(state.skillSources), ...Object.keys(state.skipped).map(shortOf)]);
+  return hashBytes(rows.filter((row) => row.official && names.has(row.name)).map((row) => `${row.name} ${row.version} ${row.status} ${row.key_id} ${row.signature}`).sort().join('\n'));
+}
+
+/** One official version's files as Buffers, every one checked against the row's hashes; throws with the reason. */
+async function readOfficialText(base, row, deadline, timeoutMs) {
+  const source = catalogSource(base);
+  const route = `skills/${row.full}/${row.version}`;
+  let text;
+  if (source.startsWith('/')) text = fs.readFileSync(path.join(path.dirname(source), `${route}.json`), 'utf8');
+  else {
+    const response = await cloudRequest(`${source}/catalog/v1/${route}`, { headers: { 'user-agent': 'skf-cloud' }, timeoutMs, maxBytes: OFFICIAL_TEXT_MAX_BYTES, deadline });
+    if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
+    text = response.text;
+  }
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Error('the answer is not JSON');
+  }
+  return checkedFiles(row, body);
+}
+
+/** The files of a text answer (`{ files: { path: { content } } }`, base64), each checked against the row's hashes. */
+function checkedFiles(row, body) {
+  const files = {};
+  for (const [rel, expected] of Object.entries(row.files)) {
+    const content = Object.hasOwn(Object(body?.files), rel) ? body.files[rel]?.content : undefined;
+    if (typeof content !== 'string') throw new Error(`${rel} is missing from the answer`);
+    files[rel] = Buffer.from(content, 'base64');
+    if (hashBytes(files[rel]) !== expected) throw new Error('hash mismatch');
+  }
+  return files;
+}
+
+/** The row's files as already on disk under `dir`, or null when any differs or is missing. */
+function localFiles(row, dir) {
+  const files = {};
+  for (const [rel, expected] of Object.entries(row.files)) {
+    if (!isFile(path.join(dir, rel))) return null;
+    files[rel] = fs.readFileSync(path.join(dir, rel));
+    if (hashBytes(files[rel]) !== expected) return null;
+  }
+  return files;
+}
+
 /** A catalog row's namespace: as given, else (a catalog from before full names) its source's GitHub owner. */
 const catalogNamespace = (row) => (typeof row.namespace === 'string' && FULL_NAME.test(`${row.namespace}/x`) ? row.namespace : ownerOf(row.source));
 
@@ -870,6 +967,7 @@ const catalogNamespace = (row) => (typeof row.namespace === 'string' && FULL_NAM
  * The catalog's installable rows, checked: a safe name, x.y.z version, live, superseded or retired, a github: source,
  * a full commit, a safe path and files with safe paths and sha256 hashes. [] when a mirror has none; null when the
  * catalog is off; { error } when it could not be read (logged), so a name it would have had keeps its old copy.
+ * Skill Forge's own rows carry `official`, and no commit is asked of them: their text comes from SKF Cloud.
  */
 async function readCatalog(base, log, deadline = null) {
   const source = catalogSource(base);
@@ -908,7 +1006,14 @@ async function readCatalog(base, log, deadline = null) {
     // `name` is the name the skill is declared by, short or full; `full` is always its full name.
     .map((row) => ({ name: row.name, full: row.name.includes('/') ? row.name : `${catalogNamespace(row)}/${row.name}`, version: row.version, status: row.status, source: row.source, commit: row.commit, path: row.path,
       files: row.files, license: String(row.license ?? '').slice(0, 100), ...(row.replaced_by ? { replaced_by: row.replaced_by } : {}) }));
-  return rows;
+  const official = body.skills.filter((row) => row?.official === true && row.namespace === OFFICIAL_NAMESPACE && isSafeName(row.short_name)
+    && SEMVER.test(row.version ?? '') && CATALOG_STATUSES.has(row.status) && row.files && typeof row.files === 'object' && !Array.isArray(row.files)
+    && Object.hasOwn(row.files, 'SKILL.md') && Object.entries(row.files).every(([rel, hash]) => isSafeRelative(rel.replaceAll('%', '_')) && isHash(hash)))
+    .map((row) => ({ official: true, name: row.short_name, full: `${OFFICIAL_NAMESPACE}/${row.short_name}`, version: row.version, status: row.status, files: row.files,
+      commit: typeof row.commit === 'string' && /^[0-9a-f]{40}$/.test(row.commit) ? row.commit : null, tags: Array.isArray(row.tags) ? row.tags : [],
+      signature: typeof row.signature === 'string' ? row.signature : null, key_id: typeof row.key_id === 'string' ? row.key_id : null,
+      ...(isDeclaredName(String(row.replaced_by)) ? { replaced_by: row.replaced_by } : {}) }));
+  return [...rows, ...official];
 }
 
 // --- an organization's own skills (skill-forge-cloud issue #130) ---
@@ -976,14 +1081,7 @@ async function readOrgSkills(log, deadline = null) {
 async function readOrgText(row, deadline) {
   const read = await getOrg(cloudConfig(), `/skills/v1/org/${shortOf(row.name)}/${row.version}`, ORG_TEXT_TIMEOUT_MS, ORG_TEXT_MAX_BYTES, deadline);
   if (read.error) throw new Error(read.error);
-  const files = {};
-  for (const [rel, expected] of Object.entries(row.files)) {
-    const content = Object.hasOwn(Object(read.body?.files), rel) ? read.body.files[rel]?.content : undefined;
-    if (typeof content !== 'string') throw new Error(`${rel} is missing from the answer`);
-    files[rel] = Buffer.from(content, 'base64');
-    if (hashBytes(files[rel]) !== expected) throw new Error('hash mismatch');
-  }
-  return files;
+  return checkedFiles(row, read.body);
 }
 
 function readDeclaration(env) {
@@ -1115,6 +1213,8 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     const name = shortOf(declared);
     const skill = isDeclaredName(declared) && [name, `${OFFICIAL_NAMESPACE}/${name}`].includes(declared) ? (registry.skills || []).find((entry) => entry.name === name) : null;
     const locked = skill && skill.path === `inventory/skills/${name}` ? packages[skill.path] : null;
+    // An official skill the registry does not have (any more), as SKF Cloud lists it.
+    if (!skill && isOfficialSpelling(declared) && isWorkstationOnly(newestOfficial(name) ?? {})) return { problem: 'workstation-only' };
     if (!locked || skill.installable === false) return { problem: 'unknown or not installable' };
     if (isWorkstationOnly(skill)) return { skill, problem: 'workstation-only' };
     return { skill, locked };
@@ -1130,16 +1230,28 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // registry wins a name both have.
   const catalog = {};
   const orgSkills = {};
+  const officialSkills = {};
+  const signingKeys = officialKeys();
+  const keysProblem = officialKeysProblem();
+  if (keysProblem) log(`FAILED ${keysProblem}`);
+  let officialRows = [];
   let catalogRows;
   let catalogError = null;
   const readCatalogOnce = async () => {
     if (catalogRows === undefined) {
-      const read = await readCatalog(decl.base, log, deadline);
-      catalogRows = Array.isArray(read) ? read : read === null ? [] : null;
+      const read = decl.catalogRead ?? await readCatalog(decl.base, log, deadline);
+      catalogRows = Array.isArray(read) ? read.filter((row) => !row.official) : read === null ? [] : null;
+      if (Array.isArray(read) && signingKeys.length > 0) officialRows = read.filter((row) => row.official).sort((a, b) => compareSemver(b.version, a.version));
       if (read?.error) catalogError = read.error;
     }
     return catalogRows;
   };
+  /** The newest version SKF Cloud lists of an official skill, by short name. */
+  const newestOfficial = (short) => officialRows.find((row) => row.name === short);
+  /** Whether a declared name can only mean an official skill or, short, one of either kind. */
+  const isOfficialSpelling = (name) => isDeclaredName(name) && (!name.includes('/') || name.startsWith(`${OFFICIAL_NAMESPACE}/`));
+  // Official skills are signed rows of the catalog, so it is read whenever any skill is declared.
+  if (signingKeys.length > 0 && decl.skills.length + (decl.project ?? []).length + repoNeeds.size > 0) await readCatalogOnce();
   const inRegistry = (name) => (registry.skills || []).some((entry) => entry.name === name);
   const fullNames = {};
   /**
@@ -1177,7 +1289,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     const version = previous?.versions?.[`skill:${short}`];
     if (kept.length > 0 && version) {
       versions[`skill:${short}`] = version;
-      for (const [now, before] of [[catalog, previous.catalog], [orgSkills, previous.orgSkills], [fullNames, previous.fullNames]]) if (before?.[short]) now[short] = before[short];
+      for (const [now, before] of [[catalog, previous.catalog], [officialSkills, previous.officialSkills], [orgSkills, previous.orgSkills], [fullNames, previous.fullNames]]) if (before?.[short]) now[short] = before[short];
     } else if (name.includes('/')) fullNames[short] = name;
     fail(`skill ${name} from ${own ? 'this organization' : 'the SKF Cloud catalog'}`, unreadable || 'unreadable', kept);
   };
@@ -1207,7 +1319,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   const orgNames = async () => (await readOrgOnce())?.names ?? previous?.orgNames ?? [];
   /** A full name under one of the organization's old names, as its current one. */
   const canonical = async (name) => {
-    const names = lookupSkill(name).skill ? [] : await orgNames();
+    const names = lookupSkill(name).skill || name.startsWith(`${OFFICIAL_NAMESPACE}/`) ? [] : await orgNames();
     return names.some((own) => name.startsWith(`${own}/`)) ? `${names[0]}/${shortOf(name)}` : name;
   };
   /**
@@ -1216,7 +1328,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
    * `unknown` a name neither has.
    */
   const fromElsewhere = async (declared, ranges = []) => {
-    if (!isDeclaredName(declared) || !declared.includes('/')) return fromCatalog(declared, ranges);
+    if (!isDeclaredName(declared) || !declared.includes('/') || declared.startsWith(`${OFFICIAL_NAMESPACE}/`)) return fromCatalog(declared, ranges);
     const read = await readOrgOnce();
     if (read === null || read.error) {
       const recorded = recordedOrg(declared);
@@ -1255,9 +1367,8 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   const planOrg = async (row) => {
     const short = shortOf(row.name);
     const dir = path.join(root, 'skills', short);
-    const local = (rel) => (isFile(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel)) : null);
-    let files = Object.fromEntries(Object.keys(row.files).map((rel) => [rel, local(rel)]));
-    if (!Object.entries(row.files).every(([rel, expected]) => files[rel] !== null && hashBytes(files[rel]) === expected)) {
+    let files = localFiles(row, dir);
+    if (files === null) {
       try {
         files = await readOrgText(row, deadline);
       } catch (error) {
@@ -1305,7 +1416,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   /** A declared name's full name; null when nothing has that short name, undefined when the catalog could not be read. */
   const identify = async (name) => {
     if (name.includes('/')) return canonical(name);
-    if (inRegistry(name)) return `${OFFICIAL_NAMESPACE}/${name}`;
+    if (inRegistry(name) || newestOfficial(name)) return `${OFFICIAL_NAMESPACE}/${name}`;
     const rows = await readCatalogOnce();
     if (rows === null) {
       // As last recorded: the skill the name was refused for, or the installed one when the name means it.
@@ -1353,7 +1464,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   /** Records a skip under each spelling its declarers use, with SKF Cloud's name for the skill when that differs. */
   const skip = (group, entry) => {
     const name = lookupName(group);
-    const known = lookupSkill(name).skill ? group.short : (catalogRows ?? []).find((row) => (name.includes('/') ? row.full : row.name) === name)?.name;
+    const known = lookupSkill(name).skill || (isOfficialSpelling(name) && newestOfficial(group.short)) ? group.short : (catalogRows ?? []).find((row) => (name.includes('/') ? row.full : row.name) === name)?.name;
     for (const spelled of group.wants.length > 0 && entry.reason !== 'project-excluded' ? new Set(group.wants.map((want) => want.name)) : group.names) {
       skipped[spelled] = { ...entry, repos: reposOf(group.wants.filter((want) => want.name === spelled)), ...(known && known !== spelled ? { name: known } : {}) };
     }
@@ -1362,6 +1473,86 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   const skipRetired = (group, listed, from) => {
     skip(group, { reason: listed.own ? 'org-retired' : 'catalog-retired', repos: [], detail: listed.problem, version: null, from, ...(listed.retired ? { replacedBy: listed.retired } : {}) });
     log(`skipped skill ${group.names[0]} (${listed.problem})`);
+  };
+
+  // Official skills from SKF Cloud (skill-forge-cloud issue #163): the highest version inside every range (the live one
+  // when there are none), its signature and every hash checked. The registry repository is the second source while it
+  // has the skill: when SKF Cloud cannot give it, and when the registry has a newer version than SKF Cloud lists.
+  const retiredOfficial = [];
+  let textTimedOut = false; // one text timed out: the others are not waited for
+  /** Plans the group's skill from SKF Cloud. False when the registry (or nothing) is to give it, as before. */
+  const planOfficial = async (group, sources, from) => {
+    const { short, wants } = group;
+    const name = lookupName(group);
+    const found = lookupSkill(name);
+    if (signingKeys.length === 0 || !isOfficialSpelling(name) || found.problem === 'workstation-only') return false;
+    const inRange = (version) => wants.every((want) => satisfiesRange(version, want.range));
+    const dir = path.join(root, 'skills', short);
+    /** SKF Cloud could not give it: the registry does, unless it lacks the skill or would put back an older version than the copy here. */
+    const instead = (reason) => {
+      const installed = previous && isRecorded(previous, short) && ownedUnder(dir).length > 0 ? previous.versions[`skill:${short}`] : null;
+      if (found.skill && !(SEMVER.test(installed ?? '') && isNewer(installed, found.skill.version) && inRange(installed))) {
+        log(`skill ${short}: from the registry instead of SKF Cloud (${reason})`);
+        return false;
+      }
+      skillSources[short] = sources;
+      keepCopy(name, { unreadable: reason });
+      return true;
+    };
+    const rows = officialRows.filter((row) => row.name === short);
+    if (catalogRows === null) return found.skill || name.includes('/') ? instead(catalogError) : false;
+    if (rows.length === 0 || (found.skill && isNewer(found.skill.version, rows[0].version))) return false;
+    const usable = rows.filter((row) => row.status === 'live' || (wants.length > 0 && row.status === 'superseded'));
+    const row = rows[0].status === 'retired' ? rows[0] : usable.find((entry) => inRange(entry.version));
+    if (!row) {
+      if (found.skill) return false;
+      const versions = usable.map((entry) => entry.version).reverse();
+      const available = versions.length > 1 ? `${versions[0]} to ${versions.at(-1)}` : versions[0];
+      const detail = `${wants.map((want) => `${want.repo} wants ${want.range}`).join(', ')}; versions available: ${versions.join(', ') || 'none'}`;
+      skip(group, { reason: 'range', repos: [], detail, version: rows[0].version, ...(available ? { available } : {}) });
+      log(`skipped skill ${name} (range: ${detail})`);
+      return true;
+    }
+    const problem = officialProblem(row, signingKeys);
+    if (problem) {
+      // SKF Cloud does not sign again a skill that is retired because it left the registry.
+      if (problem === 'wrong signature' && row.status !== 'retired') catalogError ??= `${short} ${row.version} has a wrong signature`;
+      return instead(problem);
+    }
+    if (row.status === 'retired') {
+      // No stub is installed. SKF Cloud serves no text for a retired skill: while the registry has the stub, its
+      // description, which names the replacement, is what the agent and doctor pass on.
+      let problem = `retired in the SKF Cloud catalog${row.replaced_by ? `; replaced by ${row.replaced_by}` : ''}`;
+      try {
+        const stub = found.locked && !row.replaced_by ? await get(`${found.skill.path}/SKILL.md`) : null;
+        if (stub && hashBytes(stub) === found.locked.files['SKILL.md']) problem = descriptionOf(stub.toString('utf8')).slice(0, 200) || problem;
+      } catch (error) {
+        log(`the stub of retired skill ${short} was not read: ${error.message}`);
+      }
+      retiredOfficial.push(...group.names);
+      skipRetired(group, { retired: row.replaced_by ?? null, problem }, from);
+      return true;
+    }
+    let files = localFiles(row, dir);
+    let unread = null;
+    try {
+      if (files === null && textTimedOut) unread = 'timed out';
+      else files ??= await readOfficialText(decl.base, row, deadline, decl.reuseLocal ? OFFICIAL_REFRESH_TEXT_TIMEOUT_MS : OFFICIAL_TEXT_TIMEOUT_MS);
+    } catch (error) {
+      textTimedOut = error.name === 'TimeoutError' || error.name === 'AbortError';
+      unread = textTimedOut ? 'timed out' : error.message;
+    }
+    if (unread) {
+      catalogError ??= `${short} ${row.version}: ${unread}`;
+      return instead(unread);
+    }
+    versions[`skill:${short}`] = row.version;
+    skillSources[short] = sources;
+    officialSkills[short] = { version: row.version };
+    if (row.status === 'superseded') older[short] = { version: row.version, commit: row.commit ?? '', latest: usable.find((entry) => entry.status === 'live')?.version ?? rows[0].version };
+    log(`skill ${short}: ${row.version} from SKF Cloud`);
+    for (const [rel, content] of Object.entries(files)) planned.push({ dest: path.join(dir, rel), content, label: `skill ${short}` });
+    return true;
   };
 
   // A Project exclusion (spec #178): a skill the project removed is left out whatever declares it (SKF_SKILLS, a
@@ -1380,6 +1571,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // short name; when there is none, the name stays the environment's and an installed copy stays (after the loop).
   const envFailed = [];
   const planEnv = async (group) => {
+    if (await planOfficial(group, 'env', 'env')) return;
     const name = group.env[0];
     const found = lookupSkill(lookupName(group));
     if (found.problem === 'workstation-only') {
@@ -1409,6 +1601,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // environment's, and one a cloned repo declares is left to the repo below, with its ranges. A name the registry
   // lacks is a skip with no repos, which the skills line and doctor name as a Project skill.
   const planProject = async (group) => {
+    if (await planOfficial(group, 'project', 'project')) return;
     const found = lookupSkill(lookupName(group));
     const listed = found.problem && found.problem !== 'workstation-only' ? await fromElsewhere(lookupName(group)) : null;
     if (listed?.row) {
@@ -1442,6 +1635,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   const planRepos = async (group) => {
     const { short: name, wants } = group;
     const repos = reposOf(wants);
+    if (await planOfficial(group, repos, 'repos')) return;
     const found = lookupSkill(lookupName(group));
     const outside = found.skill ? wants.filter((want) => !satisfiesRange(found.skill.version, want.range)) : [];
     let reason = null;
@@ -1593,9 +1787,9 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     }
   }
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
-  const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => lookupSkill(name).skill
-    && (registry.skills || []).some((entry) => entry.name === shortOf(name) && Array.isArray(entry.tags) && entry.tags.includes('retired'))).sort();
-  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, catalogError, orgSkills, orgNames: orgRead?.names ?? null, orgSkillsError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
+  const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => retiredOfficial.includes(name) || (lookupSkill(name).skill
+    && (registry.skills || []).some((entry) => entry.name === shortOf(name) && Array.isArray(entry.tags) && entry.tags.includes('retired')))).sort();
+  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, officialSkills, officialRows: signingKeys.length > 0 && Array.isArray(catalogRows) ? officialRows : null, catalogError, orgSkills, orgNames: orgRead?.names ?? null, orgSkillsError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
 }
 
 /**
@@ -1627,6 +1821,24 @@ function catalogFields(versions, ...sources) {
   }
   return Object.keys(catalog).length > 0 ? { catalog } : {};
 }
+
+/** state.json `officialSkills`: official skills installed from SKF Cloud, kept like `catalog`. Absent when there are none. */
+function officialFields(versions, ...sources) {
+  const { catalog } = catalogFields(versions, ...sources);
+  return catalog ? { officialSkills: catalog } : {};
+}
+
+/**
+ * state.json `officialSeen`: officialListHash of the list this install or refresh used, absent when a skill has to be
+ * asked for again. With official skills back on the registry it is OFFICIAL_SEEN_REPO while `kept` (an edited copy, say)
+ * still came from SKF Cloud, so that the next thread starts do not try again.
+ */
+const officialSeenField = (plan, failed, kept = {}) => (officialKeys().length === 0
+  ? (Object.keys(kept).length > 0 && failed.length === 0 ? { officialSeen: OFFICIAL_SEEN_REPO } : {})
+  : plan.officialRows && !plan.catalogError && !failed.some((entry) => /^skill \S+ from the SKF Cloud catalog \(/.test(entry))
+    ? { officialSeen: officialListHash(plan.officialRows, plan) } : {});
+/** Whether official skills have still to go back to the registry (SKF_OFFICIAL_SKILLS=repo, or no key any more). */
+const officialToRepo = (state) => state.officialSeen !== OFFICIAL_SEEN_REPO && (state.officialSeen !== null || Object.keys(state.officialSkills).length > 0);
 
 /**
  * state.json `orgSkills`, `orgNames` and `orgSkillsError` (skill-forge-cloud issue #130), each absent when there is
@@ -1784,6 +1996,8 @@ async function runInstall() {
       skipped: plan.skipped,
       ...olderFields(plan.versions, plan.older),
       ...catalogFields(plan.versions, plan.catalog),
+      ...officialFields(plan.versions, plan.officialSkills),
+      ...officialSeenField(plan, failed),
       ...orgFields(plan.versions, plan.orgSkills, plan.orgNames ?? previous?.orgNames ?? [], [...decl.skills, ...decl.project, ...needs.keys()], plan.orgSkillsError),
       ...nameFields(plan.fullNames, plan.clashes),
       catalogError: plan.catalogError ?? undefined,
@@ -1953,8 +2167,11 @@ async function runTopUp(args) {
           ...(optIn ? { optIn } : {}),
           older: undefined,
           catalog: undefined,
+          officialSkills: undefined,
+          officialSeen: undefined, // the next thread start looks at the whole list again
           ...olderFields({ ...state.versions, ...plan.versions }, others(state.older), plan.older),
           ...catalogFields({ ...state.versions, ...plan.versions }, merged.catalog),
+          ...officialFields({ ...state.versions, ...plan.versions }, others(state.officialSkills), plan.officialSkills),
           orgSkills: undefined,
           orgNames: undefined,
           orgSkillsError: undefined,
@@ -2249,6 +2466,8 @@ async function runRefresh(args) {
   let cloud = null;
   // The Project skills read this run (null: the read is off), recorded when the refresh did not write the state itself.
   let projectRecord;
+  // Why SKF Cloud's list could not be read this run (null: it was read; undefined: not asked), recorded the same way.
+  let catalogError;
   const bootstrapFailed = String(process.env.SKF_REFRESH_FAILED ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const release = previous?.ref ? takeRefreshLock() : null;
   if (!previous?.ref) {
@@ -2267,12 +2486,19 @@ async function runRefresh(args) {
       const names = (record) => (record ? `${[...record.skills].sort().join(',')}|${[...(record.rules ?? [])].sort().join(',')}|${[...(record.excluded ?? [])].sort().join(',')}` : null);
       // Installed catalog skills are checked at every start, main moved or not, so a retired one goes (DD wf28).
       const catalogInstalled = Object.keys(previous.catalog ?? {}).length > 0;
-      if (ref === previous.ref && !catalogInstalled && !needsOrgRead(previous, project) && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
+      // Official skills change in SKF Cloud without a commit on main, so its list is read at every start too. One that
+      // cannot be read changes nothing here; with the setting back on the registry, one more refresh moves them there.
+      const officialOn = officialKeys().length > 0;
+      const catalogRead = officialOn ? await readCatalog(process.env.SKF_BASE || DEFAULT_BASE, log, deadline) : undefined;
+      const officialMoved = officialOn ? Array.isArray(catalogRead) && officialListHash(catalogRead, previous) !== previous.officialSeen : officialToRepo(previous);
+      if (ref === previous.ref && !catalogInstalled && !officialMoved && !needsOrgRead(previous, project) && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
+        // Copies stay as they are when the list could not be read; doctor says so.
+        catalogError = officialOn ? catalogRead?.error ?? null : undefined;
         refresh = { at, from: previous.ref, to: ref, result: 'current', kept: Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [] };
         log(`already current at ${ref.slice(0, 12)}`);
       } else {
-        const { changed, notWritten, notUpdated, ...record } = await refreshTo(ref, previous, log, at, project, deadline);
+        const { changed, notWritten, notUpdated, ...record } = await refreshTo(ref, previous, log, at, project, deadline, catalogRead);
         refresh = record;
         const oldKept = Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [];
         const newKept = refresh.kept.filter((label) => !oldKept.includes(label));
@@ -2298,6 +2524,7 @@ async function runRefresh(args) {
         const current = { ...readJsonFile(statePath()), refresh };
         if (projectRecord) current.project = projectRecord;
         else if (projectRecord === null) delete current.project;
+        if (catalogError !== undefined) current.catalogError = catalogError ?? undefined;
         writeAtomic(statePath(), `${JSON.stringify(current, null, 2)}\n`);
       } catch (error) {
         log(`FAILED recording the refresh: ${error.code || error.message}`);
@@ -2439,8 +2666,9 @@ function usageLine({ kind, reason }) {
 }
 
 /** A SKILL.md's frontmatter description on one line (plain, quoted, or a folded `>` / `|` block); '' if none. */
-function skillDescription(file) {
-  const text = readText(file) ?? '';
+const skillDescription = (file) => descriptionOf(readText(file) ?? '');
+
+function descriptionOf(text) {
   const front = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '';
   const lines = front.split(/\r?\n/);
   const at = lines.findIndex((line) => /^description:/.test(line));
@@ -2497,7 +2725,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   // Skills the project removed in SKF Cloud (spec #178), with who declares them: named so the agent knows why.
   const removed = [];
   for (const [name, skip] of Object.entries(state.skipped)) {
-    if (skip.reason === 'workstation-only') continue;
+    if (skip.reason === 'workstation-only' || retiredSkip(state, name)) continue;
     if (skip.reason === 'project-excluded') {
       const owners = [...skip.repos, ...(state.skills.includes(name) ? ['environment'] : [])];
       const notes = [...(owners.length > 0 ? [`declared by ${owners.join(', ')}`] : []), ...(installed(name) ? ['edited copy kept'] : [])];
@@ -2544,10 +2772,11 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   // Retired names someone still declares, with who and the stub's own pointer to its replacement.
   const retired = [];
   for (const name of state.retired) {
-    const source = isRecorded(state, name) ? state.skillSources[shortOf(name)] : undefined;
-    const owners = [...new Set([...(needs.get(name) ?? []).map((want) => want.repo), ...(source === 'env' ? ['environment'] : [])])];
+    const skip = retiredSkip(state, name);
+    const source = skip ? skip.from : isRecorded(state, name) ? state.skillSources[shortOf(name)] : undefined;
+    const owners = [...new Set([...(needs.get(name) ?? []).map((want) => want.repo), ...(source === 'env' ? ['environment'] : skip && source === 'project' ? ['project'] : [])])];
     if (owners.length === 0) continue;
-    const description = skillDescription(path.join(root, 'skills', shortOf(name), 'SKILL.md'));
+    const description = skip ? clip(skip.detail) : skillDescription(path.join(root, 'skills', shortOf(name), 'SKILL.md'));
     retired.push(`${name} (declared by ${owners.join(', ')}${description ? `; ${description.slice(0, 160)}` : ''})`);
   }
   // A declared name the registry no longer has may be a retired skill after its stub was deleted.
@@ -2589,7 +2818,8 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   if (state.rulesChosen && fresh.length > 0) lines.push(`New rules to consider (off until set; rules chosen by ${chosenBy(state.rulesChosen)}): ${fresh.join(', ')}`);
   // Every thread starts from the same snapshot, so a failed or long catch-up repeats in each one; a rebuild ends it.
   const days = snapshotAgeDays();
-  const caughtUp = state.refresh?.result === 'updated' && days !== null && days > SNAPSHOT_STALE_DAYS;
+  // A refresh that only checked the skills at the same commit had nothing of main to catch up on.
+  const caughtUp = state.refresh?.result === 'updated' && state.refresh.from !== state.refresh.to && days !== null && days > SNAPSHOT_STALE_DAYS;
   if (failedRefresh || caughtUp) {
     const age = days > 0 ? `, ${days} day${days === 1 ? '' : 's'} old` : '';
     lines.push(`Snapshot: ${failedRefresh ? `this thread could not catch up from the setup snapshot${age}` : `the setup snapshot is ${days} days old, so every thread repeats the catch-up to main`}. Ask the user to save the setup script once unchanged (Project settings, Environment), which rebuilds the snapshot.`);
@@ -2624,7 +2854,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
  * Plans everything at `ref`; a failed package keeps its old copy, and only an unreadable registry, lock or script
  * stops the whole refresh. Records what it will write, writes it, then the new state.
  */
-async function refreshTo(ref, previous, log, at, project = null, deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS)) {
+async function refreshTo(ref, previous, log, at, project = null, deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS), catalogRead = undefined) {
   // The source is the environment's (the hook passes the base setup baked in) or the public registry, never state.json's.
   const base = process.env.SKF_BASE || DEFAULT_BASE;
   const root = claudeDir();
@@ -2635,7 +2865,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: [...new Set([...previous.skills, ...(defaults ? DEFAULT_SKILLS : [])])],
     // One deadline for every fetch: the registry, the files and the script.
     projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: reposDirOf(previous), deadline, reuseLocal: true, project: project?.skills ?? [],
-    projectRules: project?.rules ?? [], excluded: project?.excluded ?? []
+    projectRules: project?.rules ?? [], excluded: project?.excluded ?? [], catalogRead
   };
   // A refresh an earlier run started but did not record: files whose bytes are what it was writing count as ours,
   // not as edits, so a kill between the writes and the state write never freezes a package.
@@ -2764,7 +2994,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, fullNames: _oldNames, clashes: _oldClashes, orgSkills: _oldOrg, orgNames: _oldOrgNames, orgSkillsError: _oldOrgError, ...current } = readJsonFile(statePath()) ?? {};
+  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, officialSkills: _oldOfficial, officialSeen: _oldSeen, fullNames: _oldNames, clashes: _oldClashes, orgSkills: _oldOrg, orgNames: _oldOrgNames, orgSkillsError: _oldOrgError, ...current } = readJsonFile(statePath()) ?? {};
   if (project) current.project = project;
   if (plan.optIn) current.optIn = plan.optIn;
   Object.assign(current, ruleStateFields(plan));
@@ -2775,6 +3005,8 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     // A kept skill keeps its mark while it keeps its version.
     ...olderFields(plan.versions, previous.older, plan.older),
     ...catalogFields(plan.versions, recordedSkills('catalog')),
+    ...officialFields(plan.versions, recordedSkills('officialSkills')),
+    ...officialSeenField(plan, failed, officialFields(plan.versions, recordedSkills('officialSkills')).officialSkills),
     ...orgFields(plan.versions, recordedSkills('orgSkills'), plan.orgNames ?? previous.orgNames, [...decl.skills, ...decl.project, ...needs.keys()], plan.orgSkillsError),
     ...nameFields(fullNames, clashes),
     catalogError: plan.catalogError ?? undefined,
@@ -3113,6 +3345,9 @@ async function installInto(root, names, ref, needs, log) {
   Object.assign(state, olderFields(versions, replaced(previous?.older, plan.older)));
   delete state.catalog;
   Object.assign(state, catalogFields(versions, replaced(previous?.catalog, plan.catalog)));
+  delete state.officialSkills;
+  delete state.officialSeen;
+  Object.assign(state, officialFields(versions, replaced(previous?.officialSkills, plan.officialSkills)));
   for (const field of ['orgSkills', 'orgNames', 'orgSkillsError']) delete state[field];
   Object.assign(state, orgFields(versions, replaced(previous?.orgSkills, plan.orgSkills), plan.orgNames ?? previous?.orgNames ?? [], names, plan.orgSkillsError));
   delete state.fullNames;
@@ -4539,11 +4774,11 @@ function checkCatalog(findings, state) {
   if (!state) return;
   if (state.catalogError) {
     findings.push(finding('D-catalog-unreachable', 'issue', 'thread',
-      `the SKF Cloud catalog could not be read at the last install or refresh (${state.catalogError}); third-party skills from it kept their installed copies and none was added`,
+      `the SKF Cloud catalog could not be read at the last install or refresh (${state.catalogError}); third-party skills from it kept their installed copies and none was added${officialKeys().length > 0 ? ', and official skills came from the registry repository or stayed as they were' : ''}`,
       'Nothing to change if SKF Cloud was down: the next thread start retries. If it keeps failing, check that the environment\'s network allows ingest.skillforgecloud.com, raw.githubusercontent.com and api.github.com (or the SKF_CATALOG_URL host).'));
   }
   for (const [name, skip] of Object.entries(state.skipped)) {
-    if (skip.reason !== 'catalog-retired') continue;
+    if (skip.reason !== 'catalog-retired' || retiredSkip(state, name)) continue;
     const owners = skip.repos.length > 0 ? skip.repos : [skip.from === 'project' ? 'the Project\'s skill list in SKF Cloud' : 'the environment (SKF_SKILLS)'];
     const replacement = typeof skip.replacedBy === 'string' && isDeclaredName(skip.replacedBy) ? skip.replacedBy : null;
     const swap = replacement ? `swap ${name} for ${replacement}` : `drop ${name}`;
@@ -4624,13 +4859,16 @@ function checkRetired(findings, repos, state) {
   const needs = readRepoNeeds(repos, () => {});
   for (const name of state.retired) {
     const declaring = (needs.get(name) ?? []).map((want) => want.repo);
-    const env = isRecorded(state, name) && state.skillSources[shortOf(name)] === 'env';
-    if (declaring.length === 0 && !env) continue;
-    const owners = [...declaring, ...(env ? ['the environment (SKF_SKILLS)'] : [])];
+    const skip = retiredSkip(state, name);
+    const env = skip ? skip.from === 'env' : isRecorded(state, name) && state.skillSources[shortOf(name)] === 'env';
+    const project = skip?.from === 'project';
+    if (declaring.length === 0 && !env && !project) continue;
+    const owners = [...declaring, ...(env ? ['the environment (SKF_SKILLS)'] : []), ...(project ? ['the Project\'s skill list in SKF Cloud'] : [])];
     findings.push(finding('D-skill-retired', 'issue', declaring.length > 0 ? 'thread-pr' : 'owner-paste',
-      `skill ${name} is retired in the registry (a stub whose description names its replacement) and still declared by ${owners.join(', ')}`,
+      `skill ${name} is retired${skip ? ` and not installed (${quote(skip.detail)})` : ' in the registry (a stub whose description names its replacement)'} and still declared by ${owners.join(', ')}`,
       declaring.length > 0
         ? `Run the claude-project-steward skill's retired-skill migration: a PR in ${declaring.join(', ')} that swaps ${name} for its replacement in ${MANIFEST_NAME}, then install --top-up.${env ? ` Replace it in SKF_SKILLS too (the steward drafts the line).` : ''}`
+        : project && !env ? `On the Console Project page (or update_project_skills), swap ${name} for its replacement.`
         : `Replace ${name} in SKF_SKILLS in the setup script with its replacement (the claude-project-steward skill drafts the line).`));
   }
 }

@@ -16,7 +16,7 @@ no announcement bar, no language or theme switch unless the owner asks for one.
 | # | Entry | What it is | Rules |
 |---|---|---|---|
 | 1 | Brand | The product's mark and its name as text, one link to `/` | The name is the product a visitor signs up for, as the owner writes it (doctrine 11). The mark is an `<img alt="">` (the text names the link). The link's accessible name is the full name at every width |
-| 2 | Page links | 2 to 5 text links to the Site's own pages or sections | In section-ranking-table order: the top-ranked path first. Plain labels of one or two words, sentence case. No icons |
+| 2 | Page links | 1 to 5 text links to the Site's own pages or sections | In section-ranking-table order: the top-ranked path first. When the Site has a Docs page (SKILL.md section 5b), one of them is `Docs`, placed by the rank of the setup path; it is not a landing-page section, so it has no table row of its own. No redundant entry: leave out a link whose content another entry already holds. Setup, connect and how-it-is-built pages are sections of Docs, linked from the landing page's text; search lives on the page that lists things, not in a page of its own. Plain labels of one or two words, sentence case. No icons |
 | 3 | GitHub | The GitHub mark followed by the visible text `GitHub`, linking to the main product repo | Mark 20 to 24 px, `aria-hidden="true"`, before the text. Accessible name `<open-source part> on GitHub` (it contains the visible word, WCAG 2.5.3). Never text alone; icon alone only in the narrow-row range of section 2. The site's own repo goes in the footer, never here |
 | 4 | Sign in | The header's only button, to the product's sign-in page | Only when the product has a sign-in. The Site's primary button style. Label `Sign in` |
 | 5 | Menu | The phone menu toggle, labelled `Menu` | At or below the phone boundary only (section 2) |
@@ -135,7 +135,7 @@ the guard test and every review read the same facts:
 | `GitHub` word hidden in the row | 641-739 px |
 | Open-source part (GitHub label) | Skill Forge |
 | Main product repo | `https://github.com/more-than-code/skill-forge` |
-| Page links, in order | Skills, Harness, Agent setup, Search |
+| Page links, in order | Skills, Docs |
 | Sign in | `https://console.skillforgecloud.com/`, behind `CONSOLE_LIVE` |
 | Exceptions to HEADER.md | none |
 

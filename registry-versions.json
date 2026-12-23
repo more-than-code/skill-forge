@@ -702,6 +702,11 @@
         "version": "0.6.0",
         "commit": "3e32c852a3c7a885681443d89d76bcf6cd0d11cc",
         "integrity": "sha256-OMF6ciidpdv/aMaeMXAX0lGLeAvOrYQABgCdRRlt4io="
+      },
+      {
+        "version": "0.7.0",
+        "commit": "274e176d4dcc9441cad13e3385dd60b6fb340404",
+        "integrity": "sha256-qp3wBm074kJ/AsNW5U0CfaVzkTFF3bYuE5LppJxzRbA="
       }
     ],
     "llm-json-portable": [

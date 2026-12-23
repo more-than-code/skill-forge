@@ -402,14 +402,14 @@
     },
     "inventory/skills/landing-page": {
       "name": "landing-page",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-qp3wBm074kJ/AsNW5U0CfaVzkTFF3bYuE5LppJxzRbA=",
+      "integrity": "sha256-TKPA0ve1ykc1LDkoD40J4SN71e3IrJalDVJlYSdolUM=",
       "files": {
-        "HEADER.md": "sha256-IPjD7gWWmzm5ye5QXoPBdEUb8OnZaPPS/2DvrvnJkj4=",
-        "SKILL.md": "sha256-oF3LniHqBE+HL1qrrdjbYxsPx+Rd8rHwKBw9WZSvgzI="
+        "HEADER.md": "sha256-wD91kf+EaS4qsuTnPi5yeJrGyGHs01twVuDzltDvFZk=",
+        "SKILL.md": "sha256-hajfSgg0afn+T0E8YEm4vda/zKhtu8/BmFf2FnC6rA4="
       }
     },
     "inventory/skills/llm-integration": {

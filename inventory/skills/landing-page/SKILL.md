@@ -1,21 +1,21 @@
 ---
 name: landing-page
 description: >
-  Create or refresh a product's public landing page (the Site) so it sells the
-  product's business value, demonstrates rather than describes, stays true to the code
-  that ships today, and belongs to the owner's family of sibling sites without copying
-  them. Covers inputs, ordering and weighting sections by the visitor's priorities, the
-  claims ledger, actions and icons, colour and contrast, gated wording, guides for people
-  and their AI agents (llms.txt, connect over MCP), Updated and Added dates from source
-  history, a separate site repo with previews, plain section headings, a section ranking
-  table kept in the site repo and checked by an order test, link previews (og:image and
-  the X large card on every page, with a guard test), the product name in the header,
-  one exact header shared by every family Site (HEADER.md: entries and order, GitHub
-  icon with its label, phone menu, no wrap, guard test), and visual checks before
-  hand-off. Activate when
-  building, redesigning or reviewing a landing or marketing page or its comparison table,
-  and for any change to a product Site's header, footer, navigation or pages, even a
-  phone, layout or copy fix that does not mention the landing page.
+  Create or refresh a product's public landing page (the Site) so it sells the product's
+  business value, demonstrates rather than describes, stays true to the code that ships
+  today, and belongs to the owner's family of sibling sites without copying them. Covers
+  inputs, ordering and weighting sections by the visitor's priorities, keeping
+  engineering details off the page and on a short Docs page, the claims ledger, actions
+  and icons, colour and contrast, gated wording, guides for people and their AI agents
+  (llms.txt, connect over MCP), Updated and Added dates from source history, a separate
+  site repo with previews, plain section headings, a section ranking table kept in the
+  site repo and checked by an order test, link previews (og:image and the X large card
+  on every page, with a guard test), the product name in the header, one exact header
+  shared by every family Site (HEADER.md: entries and order, GitHub icon with its label,
+  phone menu, no wrap, guard test), and visual checks before hand-off. Activate when
+  building, redesigning or reviewing a landing or marketing page or its comparison
+  table, and for any change to a product Site's header, footer, navigation or pages,
+  even a phone, layout or copy fix that does not mention the landing page.
 ---
 
 # Landing Page
@@ -25,31 +25,59 @@ tools vary per product; the doctrine and the checks below do not.
 
 ## Doctrine
 
-1. **Business value first.** Open with what the product saves or wins for a team, not
-   with features or mechanics.
+1. **Business value first, details in Docs.** A visitor sees at a glance what the product
+   is for and what it saves or wins for a team. Open with that, not with features or
+   mechanics, and keep engineering details off the page altogether:
+   - Off the landing page: install and setup steps, commands, config and manifest files,
+     server addresses, detailed architecture and internals. A reader deciding whether the
+     product is for them has to scroll past these, and they crowd out the value.
+   - Where they go: a simple **Docs page** on the Site (section 5b), linked from the
+     header. Docs gives the basics and links to the product's full documentation.
+   - What stays: when a detail matters to the decision (it works with your coding agent,
+     it installs in minutes), one or two plain sentences on what the visitor gets, with a
+     link to its place in Docs.
+   - A plain how-it-works section also stays: what happens for the visitor, step by step,
+     in their words (for example bring, use, evaluate, improve), with no commands or
+     internals.
+   - One simple operation diagram also stays: three or four boxes showing where the visitor
+     works (their coding agent, their browser), where the service runs, and what it acts
+     on (their repositories, their servers). It answers "where does this run, and how does
+     it work with my agent?" at a glance. Leave out internal parts (a registry, a queue, a
+     database), even real ones: a box the visitor never meets raises a question instead of
+     answering one. The detailed diagram goes in Docs.
+   - Test each section: does it say what the visitor gets, what happens for them or where
+     they use it, or how the product is built, installed or configured? The second kind moves to Docs, even
+     when it is accurate and well drawn.
 2. **Demonstrate, don't describe.** Show each key point with a simple diagram, image or
    short animation. A point with no visual is a candidate for cutting.
 3. **Don't overload.** A few key points, each about two lines plus a small visual. Cut
-   repeated sections; put detail (full comparison tables, specs) lower down or behind an
-   expander (`<details>`).
+   repeated sections. Detail that helps the visitor decide (the full comparison table)
+   goes lower down or behind an expander (`<details>`); engineering detail goes to Docs
+   (doctrine 1), not behind an expander.
 4. **Order and weight by priority, not a template.** A stock section order turns the
    page into a list of equal-weight sections and buries what matters. Instead:
    - Rank the visitor's main paths (for example: try it, use it with your AI agent, see
-     how it works, compare) with the owner, and keep the ranking in the site repo as the
+     what a team gets, compare) with the owner, and keep the ranking in the site repo as the
      section ranking table (below). The page, its order test and every review follow
      that table.
-   - Order sections by meaning: introduce the product (value, overview or architecture)
-     before deeper sections that build on it, such as an agent guide.
-   - Inside the overview, the picture of how it works (who talks to what: a flow or
-     architecture diagram) comes right under the hero. Cards that explain its parts, or
-     why it is safe, follow that picture; they never sit between the hero and it.
+   - Order sections by meaning: introduce the product (what it is for, what a team gets)
+     before sections that build on it, such as using it with an agent.
+   - The overview's picture or video comes right under the hero and shows the visitor's
+     side: their problem, what changes, what they end up with. Cards that spell out the
+     benefits, or why it is safe, follow it; they never sit between the hero and it.
+   - Then the how-it-works section, and after it the simple operation diagram (doctrine 1)
+     beside the short text on using the product from the visitor's agent (section 5a): a
+     visitor asks where it runs once they know what it does. On a page with no
+     how-it-works section, the diagram follows the benefits.
    - Key entry points sit at the top and link down: the top-ranked path gets a header
-     link and a secondary button beside the primary action in the hero, which jumps to
-     its section in its logical place. Do not move the section up to make it visible.
+     link (the `Docs` entry when the path is a setup guide) and a secondary button beside the primary action in the hero, which jumps to
+     its section in its logical place, or to Docs when the path is a setup guide. Do not
+     move the section up to make it visible, and do not put setup steps on the page
+     because setup ranks high: rank earns the link, not the details.
    - Prominence follows rank: a highlight panel or a button for the top paths, plain
      sections for the rest. Two sections of different importance never look the same.
    - Safety and limits (what the product, or the agent using it, can and cannot do)
-     come before the feature list.
+     come before the feature list, in a few plain lines; the full list goes in Docs.
    - No sidebar on a landing page; header anchors are enough.
 
    **Section ranking table.** Each site repo keeps one short table in its site doc (the
@@ -57,11 +85,15 @@ tools vary per product; the doctrine and the checks below do not.
 
    | Section id | Question it answers | Rank | Weight |
    |---|---|---|---|
-   | `how-it-works` | What talks to what when I use it? | 1 | highlight |
-   | `safety` | What can it and its agent not do? | 2 | plain |
+   | `value` | What does my team get? | 1 | highlight |
+   | `how-it-works` | What happens when my team uses it? | 2 | plain |
+   | `agents` | How does it work with my coding agent? | 3 | short text, simple diagram, link to Docs |
+   | `safety` | What can it and its agent not do? | 4 | plain |
 
    The id is the section's anchor on the page; rank is the visitor-path rank (1 is the
-   most important); weight is how it is shown (for example highlight, plain, expander).
+   most important); weight is how it is shown (for example highlight, plain, expander,
+   short text with a link to Docs). A question about how to install, configure or connect
+   is a Docs question: its row is a short text with a link, or no row.
    The section order test reads this table and fails when the built page's sections, by
    id, are not in the table's order, or when a section is on the page but not in the
    table, or the reverse. A change to the page's sections changes the table in the same
@@ -69,8 +101,8 @@ tools vary per product; the doctrine and the checks below do not.
    against the table.
 
    A common starting point, to reorder by the ranking: value, see it in action, use
-   cases, components, comparison (compact, full table behind an expander), call to
-   action.
+   cases, how it works, using it with your agent (short text, simple diagram, link to Docs),
+   comparison (compact, full table behind an expander), call to action.
 5. **Siblings are references, not templates.** Learn principles from the owner's other
    product sites; keep this product's own logic, brand, colours and voice. Never mirror
    a sibling's layout or copy. The one exception is the header, which every family Site
@@ -85,7 +117,7 @@ tools vary per product; the doctrine and the checks below do not.
      persistent sign-in (if the product has one), nothing else.
    - Hero: only the most important actions: one primary action that the header does not
      carry, plus at most one secondary button, which may repeat the header link to the
-     top-ranked path (doctrine 4) and nothing else.
+     top-ranked path or to Docs (doctrine 4) and nothing else.
    - Links that share a URL (Sign in and Get started going to the same page) keep one.
      Pages without the primary action (privacy, terms, 404) keep the header's sign-in.
    - Closing band: may repeat the primary action; sign-in only as a small text link.
@@ -105,7 +137,7 @@ tools vary per product; the doctrine and the checks below do not.
       first language is not English, or a translation tool, must read it literally.
     - No title repeats the hero headline or another section's title, in words or in
       meaning.
-    - Prefer the product's own nouns and verbs ("How Deploybot runs a deploy") to
+    - Prefer the product's own nouns and verbs ("What Deploybot does for your team") to
       abstractions; the hero may carry the value line, the sections carry the facts.
 11. **Name the product the site sells.** The header brand next to the mark, the page
     titles, `og:site_name`, the link-preview image and the first line of `llms.txt` use
@@ -188,7 +220,8 @@ publish, previews included.
 ## 3. Post a short spec, then build
 
 Before building, post a short spec for the owner: the value statement, the section
-ranking table (doctrine 4) with the title and the visual planned for each section, the comparison rows, the palette, and the open
+ranking table (doctrine 4) with the title and the visual planned for each section, what
+goes to Docs instead (section 5b), the comparison rows, the palette, and the open
 questions. Wait for the owner's answers to the open questions before building. Then
 build in short rounds: one preview link per round, the owner's feedback,
 the next round.
@@ -204,8 +237,8 @@ the next round.
   mark beside the text (HEADER.md). Never two levels of icons on one element.
 - Interactive diagrams (a hero flow, say): hover, tap or keyboard focus lifts one step,
   in its own colour, and fades the rest; a fixed-height panel beside or under the
-  diagram explains that step in terms of real product behaviour, and its empty state is
-  a short hint, not repeated text. Keep that detail next to the diagram, not in the hero
+  diagram explains that step in terms of what the visitor sees or gets, and its empty
+  state is a short hint, not repeated text. Keep that detail next to the diagram, not in the hero
   text. CSS only, with a reduced-motion fallback.
 - Animation in CSS only, with a `prefers-reduced-motion` fallback. No client JavaScript
   unless the owner asks for it.
@@ -259,7 +292,8 @@ Show visitors how fresh the site and its contents are:
 ## 4. The comparison
 
 - Compare against what the buyer already uses, not against an invented rival.
-- Rows are buyer questions ("Can it fix the bug for me?"), not feature names.
+- Rows are buyer questions ("Can it fix the bug for me?"), not feature names, and the
+  answers are in plain words too: which command does it is for Docs (doctrine 1).
 - Each own-product cell is backed by the claims ledger. Each competitor cell is backed by
   the competitor's current public docs, with an "as of" date in the footnote.
 - Planned work is left out, or marked planned only with the owner's explicit approval;
@@ -280,33 +314,60 @@ Show visitors how fresh the site and its contents are:
 - A date guard fails the build when an item page lacks its Updated date, a date is in
   the future, Added is later than Updated, or every item shares one date (a sign of a
   shallow clone or build-time dates).
-- Mirror the page's claims in `llms.txt` (or the site's equivalent) and keep it under
-  the same guards (section 5a).
+- Mirror the page's claims in `llms.txt` (or the site's equivalent) and keep it, and
+  the Docs page, under the same guards (sections 5a and 5b).
+- When the Site has a Docs page, a guard fails the build if the header has no Docs link,
+  or the home page contains an install command or the MCP server URL. The paste-ready prompt (section 5a)
+  is allowed there.
 
 ## 5a. Guides for people and their AI agents
 
 Every product site offers two ways in: one for the person reading, one for the agent
-they work with. Rank them with the other paths (doctrine 4); they usually sit right
-after the section on what the product or its agent can and cannot do.
+they work with. The landing page only says that each exists and what the visitor gets
+from it; the steps are in Docs (section 5b) and in `llms.txt`. Rank the two with the
+other paths (doctrine 4).
 
 - **`llms.txt`** served at `/llms.txt`: what the product is and how to set it up, in
-  the same claims as the page. Make it visible to people: a section card with a
-  paste-ready prompt ("Read <site>/llms.txt and help me set up <Product>.") and a link,
-  plus a button and a footer link.
-- **Connect over MCP** (only if the product ships an MCP server): a second card with the
-  server URL, the transport (for example Streamable HTTP), how sign-in works (for
-  example OAuth, with any headless fallback) and a link to the full setup guide and
-  tool reference.
-- Keep the server URL and the prompt as constants shared by the page and its tests; a
-  test checks that the URL on the page equals the one in `llms.txt`.
-- Commands for one vendor's client or CLI go in `llms.txt` or the README, not on the
-  page, when the site's rules keep AI product names off it.
+  the same claims as the page. Make it visible to people: a paste-ready prompt
+  ("Read <site>/llms.txt and help me set up <Product>.") on the Docs page, plus a footer link. The landing page may show that one prompt too, as the
+  whole of its setup section, since it needs no technical knowledge.
+- **Connect over MCP** (only if the product ships an MCP server), in two places:
+  - Landing page: a short text saying the visitor can use the product from their own
+    coding agent through MCP and what the agent can then do for them, with a link to the
+    MCP part of Docs. No server address, copy button, transport or sign-in steps there.
+  - Docs: the server URL, the transport (for example Streamable HTTP), how sign-in works
+    (for example OAuth, with any headless fallback), what the agent can and cannot do,
+    and a link to the full setup guide and tool reference.
+- Keep the server URL and the prompt as constants shared by the pages and their tests; a
+  test checks that the URL on the Docs page equals the one in `llms.txt`.
+- Commands for one vendor's client or CLI go in Docs, or only in `llms.txt` and the
+  README when the site's rules keep AI product names off its pages.
 - A static page with no JavaScript has no copy button: make the prompt and URL
   selectable in one click (`user-select: all`) and let code blocks wrap, so a long
   prompt is not cut off on a phone.
 - External links open in a new tab with a screen-reader note saying so.
 - Every line in both guides matches the shipped release, like any other claim. When
   several threads edit `llms.txt`, coordinate through their branches.
+
+## 5b. The Docs page
+
+One simple page on the Site that takes what doctrine 1 keeps off the landing page. Only a
+product with nothing to install, configure or connect goes without one.
+
+- **What it holds:** the basics only, each short: install, set up with your agent,
+  connect over MCP (section 5a), the detailed diagram, and what the product or its agent
+  can and cannot do.
+  Give each part an anchor, so the landing page links to the exact place.
+- **The full documentation stays where it is maintained,** usually the product's public
+  repo on GitHub. Docs links to it by topic and never copies or renders it: two copies
+  drift apart. Check that each link opens for a visitor who is not signed in; when the
+  documentation is private or missing, ask the owner where the public version goes.
+- **Where it is linked:** the header (HEADER.md section 1), the footer, and each short
+  text on the landing page that points to a detail.
+- Moving a section from the landing page to Docs is a move, not a copy: update the
+  section ranking table, header record, sitemap, `llms.txt` and guard tests in the same
+  PR. A renamed or removed anchor or page that others may have linked to gets a redirect
+  or keeps a link from Docs.
 
 ## 6. Site repo and hosting
 
@@ -367,7 +428,8 @@ and with `twitter:card` `summary` it shows a small square.
 - At phone width, `document.documentElement.scrollWidth` equals the viewport width:
   no horizontal scroll.
 - Check the header and hero together for duplicate actions (doctrine 8).
-- Check the header against HEADER.md on every page (doctrine 12): the product's name in
+- Check the header against HEADER.md on every page (doctrine 12): no page link whose
+  content another entry already holds, the product's name in
   the brand (doctrine 11), entries in order, the GitHub mark with its "GitHub" label,
   and the widths in HEADER.md section 4 (one row from 641 px up; brand, Sign in and
   Menu at 640 px and below; no wrap, no sideways scroll).
@@ -375,8 +437,13 @@ and with `twitter:card` `summary` it shows a small square.
   (doctrine 4): is the top path reachable from the first screen, and does nothing minor
   look as prominent as it?
 - Check the page against the section ranking table: same sections in the same order,
-  each shown at its weight; the how-it-works picture right under the hero, with the
-  explaining cards after it.
+  each shown at its weight; the overview picture or video right under the hero, with the
+  benefit cards after it.
+- Read the landing page as a visitor with one minute to spare (doctrine 1): what it is
+  for and what a team gets are clear from the first screen, and no section has setup
+  steps, commands, config, server addresses or internals; the operation diagram has no
+  box the visitor would not recognise. Follow every link to Docs and
+  check that the detail is there.
 - Read the section titles alone, in order (doctrine 10): each says what its section
   answers, in plain literal words, and none repeats the hero or another title.
 - Check the copy against the released product, not the branch you are building on.
@@ -395,7 +462,11 @@ review.
       importance (doctrine 4); safety and limits before features; each point has a visual
 - [ ] Section ranking table in the site repo's doc (id, question, rank, weight); the
       order test follows it; page changes update it in the same PR
-- [ ] How-it-works picture right under the hero; explaining cards after it
+- [ ] No engineering details on the landing page: setup, commands, config, server
+      addresses and internals are on the Docs page, which links to the full documentation
+- [ ] Overview picture or video right under the hero, showing the visitor's side; benefit
+      cards after it; then how it works, then one simple operation diagram (where you
+      work, where it runs, what it acts on), with the detailed one in Docs
 - [ ] Section titles plain and literal, each answering its table row's question; no
       idioms or slogans; none repeats the hero or another title
 - [ ] Claims ledger complete; outcome claims have a dated owner source; planned items
@@ -406,12 +477,13 @@ review.
       claims
 - [ ] Product's name in the header brand, titles, `og:site_name` and `llms.txt`; the
       open-source part named only where the text is about it (doctrine 11)
-- [ ] Header matches HEADER.md: brand, page links in ranking order, GitHub mark plus
+- [ ] Header matches HEADER.md: brand, page links in ranking order with none redundant, GitHub mark plus
       "GitHub" label, one Sign in button, Menu at 640 px and below; one row at every
       width; header record in the site repo's doc; header guard test on every page
 - [ ] Icons only at card or item level otherwise; brand marks on external links only
-- [ ] `llms.txt` visible to people with a paste-ready prompt; MCP connect card if the
-      product has a server; page and `llms.txt` URLs checked equal by a test
+- [ ] `llms.txt` visible to people with a paste-ready prompt; if the product has an MCP
+      server, a short text on the landing page and the address and setup in Docs; Docs
+      and `llms.txt` URLs checked equal by a test
 - [ ] Palette with semantic status colours; WCAG AA in light and dark
 - [ ] Design skills loaded where they apply (tokens, brand palette, quiet UI for app-like pages)
 - [ ] Comparison rows are buyer questions, sourced and dated; full table behind an expander

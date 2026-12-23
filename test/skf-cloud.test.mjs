@@ -1289,6 +1289,26 @@ test('doctor lists the installable registry skills nothing installs or declares 
   assert.doesNotMatch(found[0].fix, /Where it clearly applies, open a PR/);
 });
 
+test('doctor never suggests a registry skill tagged retired; with only retired candidates left there is no finding', async () => {
+  const { mirror, suggestions } = await suggestSetup();
+  const registryFile = path.join(mirror.root, 'registry.json');
+  const registry = JSON.parse(await read(registryFile));
+  registry.skills.push({ type: 'skill', name: 'theta', version: '0.1.0', scope: 'custom', path: 'inventory/skills/theta', installable: true, tags: ['retired'] });
+  await fs.writeFile(registryFile, JSON.stringify(registry));
+  // The others are listed exactly as before, and theta is named nowhere.
+  let found = await suggestions();
+  assert.deepEqual(found.map((entry) => entry.id), ['D-skill-suggest']);
+  assert.equal(found[0].evidence, '2 registry skill(s) are neither installed nor declared by a repo: beta 0.1.0, gamma 0.2.0 [frontend, workflow]');
+  assert.ok(found[0].fix.endsWith(`Skills (name, range): beta ^0.1.0; gamma ^0.2.0. Description: ${mirror.base}/${REF}/inventory/skills/<name>/SKILL.md`));
+  assert.doesNotMatch(`${found[0].evidence} ${found[0].fix}`, /theta/);
+
+  // Every remaining candidate retired: no D-skill-suggest at all.
+  for (const entry of registry.skills) if (['beta', 'gamma'].includes(entry.name)) entry.tags = [...(entry.tags ?? []), 'retired'];
+  await fs.writeFile(registryFile, JSON.stringify(registry));
+  found = await suggestions();
+  assert.deepEqual(found, []);
+});
+
 test('a skill a repo declares, keeps locally or commits is not suggested; no candidates, no finding', async () => {
   const { reposDir, suggestions } = await suggestSetup();
   await writeFiles(reposDir, {

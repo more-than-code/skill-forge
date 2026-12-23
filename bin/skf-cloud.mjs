@@ -3813,6 +3813,9 @@ function repoSkillNames(repo) {
   return names;
 }
 
+/** A registry entry tagged `retired`: a stub pointing at its replacement, never suggested (DD 6m4j). */
+const isRetiredEntry = (skill) => Array.isArray(skill?.tags) && skill.tags.includes('retired');
+
 /**
  * Lists the registry skills at SKF_REF that nothing installs or a repo accounts for, as a prompt
  * for the thread's agent to match against the repositories' stacks (docs/SKILL-SUGGESTIONS.md).
@@ -3834,7 +3837,7 @@ async function checkSuggestions(findings, state, repos, offline, base) {
   const taken = new Set([...listDir(path.join(claudeDir(), 'skills')), ...repos.flatMap(repoSkillNames)]);
   const isCandidate = (skill) => typeof skill?.name === 'string' && isSafeName(skill.name) && skill.path === `inventory/skills/${skill.name}`
     && skill.installable !== false && typeof skill.version === 'string' && /^\d+\.\d+\.\d+$/.test(skill.version)
-    && !isWorkstationOnly(skill) && !taken.has(skill.name);
+    && !isWorkstationOnly(skill) && !isRetiredEntry(skill) && !taken.has(skill.name);
   const candidates = skills.filter(isCandidate).sort((a, b) => a.name.localeCompare(b.name));
   if (candidates.length === 0) return;
   const listed = candidates.map((skill) => {

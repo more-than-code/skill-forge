@@ -1482,7 +1482,9 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   let textTimedOut = false; // one text timed out: the others are not waited for
   /** Plans the group's skill from SKF Cloud. False when the registry (or nothing) is to give it, as before. */
   const planOfficial = async (group, sources, from) => {
-    const { short, wants } = group;
+    const { short } = group;
+    // The environment's and the Project's own names take the newest version, whatever range a repository declares.
+    const wants = from === 'repos' ? group.wants : [];
     const name = lookupName(group);
     const found = lookupSkill(name);
     if (signingKeys.length === 0 || !isOfficialSpelling(name) || found.problem === 'workstation-only') return false;

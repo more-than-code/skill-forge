@@ -643,18 +643,15 @@
     {
       "type": "skill",
       "name": "landing-page",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "scope": "custom",
       "path": "inventory/skills/landing-page",
       "installable": true,
       "tags": [
         "frontend",
         "marketing",
-        "site"
-      ],
-      "loadWith": [
-        "ux-copy",
-        "accessibility-review"
+        "site",
+        "retired"
       ]
     },
     {

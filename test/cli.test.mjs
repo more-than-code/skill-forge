@@ -237,7 +237,7 @@ test('review-checklist skill uses the reviewers\' rubric and covers the required
 
 test('landing-page skill carries the site doctrine and stays host-agnostic', async () => {
   const skill = await fs.readFile(path.join(REPO_ROOT, 'inventory', 'skills', 'landing-page', 'SKILL.md'), 'utf8');
-  for (const marker of ['**Business value first.**', '**Demonstrate, don\'t describe.**', '**Siblings are references, not templates.**',
+  for (const marker of ['**Business value first, details in Docs.**', '**Demonstrate, don\'t describe.**', '**Siblings are references, not templates.**',
     '**Facts only.**', '"Illustrative interface"', '**One place per action.**', 'claims ledger', 'WCAG AA',
     'prefers-reduced-motion', '**CI checks, it never deploys:**', 'explicit yes', 'skipped is not passed', 'scrollWidth']) {
     assert.ok(skill.includes(marker), `landing-page lacks: ${marker}`);
@@ -248,6 +248,11 @@ test('landing-page skill carries the site doctrine and stays host-agnostic', asy
     assert.ok(skill.includes(marker), `landing-page lacks: ${marker}`);
   }
   assert.doesNotMatch(skill, /\*\*Section order\.\*\*/, 'no fixed section order');
+  // The page sells the value; engineering details go to a short Docs page (DD zt6g).
+  for (const marker of ['## 5b. The Docs page', 'No server address, copy button', 'architecture diagram (which component talks to what) belongs in Docs',
+    'the URL on the Docs page equals', 'never copies or renders it']) {
+    assert.ok(skill.replace(/\s+/g, ' ').includes(marker), `landing-page lacks: ${marker}`);
+  }
   // Guides for people and their agents (DD lptr).
   for (const marker of ['## 5a. Guides for people and their AI agents', '`/llms.txt`', 'Read <site>/llms.txt',
     'Connect over MCP', 'equals the one in `llms.txt`', 'user-select: all']) {

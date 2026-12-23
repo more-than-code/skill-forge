@@ -180,6 +180,18 @@ test('a range picks the highest version inside it, and a skill only SKF Cloud ha
   assert.match(skipped.detail, /site wants \^2\.0\.0; versions available: 1\.0\.0/);
 });
 
+test('a skill the environment names takes the newest version, whatever range a repository declares, as from the registry', async () => {
+  const base = await mirror([official('alpha', '0.1.5', 'superseded', { 'SKILL.md': 'fifteen' }), alpha3()]);
+  const reposDir = await repoWith({ alpha: '~0.1.0' });
+  for (const [extra, version] of [[{ SKF_OFFICIAL_SKILLS: 'repo' }, '0.2.0'], [{}, '0.3.0']]) {
+    const homeDir = await tempDir('skf-off-home-');
+    await install(homeDir, base, { SKF_REPOS_DIR: reposDir, ...extra });
+    const state = await readState(homeDir);
+    assert.equal(state.versions['skill:alpha'], version);
+    assert.equal(state.skillSources.alpha, 'env');
+  }
+});
+
 test('a wrong signature, changed file hashes, a missing signature and changed text are never installed', async () => {
   const evil = official('alpha', '0.3.0', 'live', { 'SKILL.md': 'evil' });
   const good = alpha3();

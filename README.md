@@ -83,6 +83,7 @@ and what each part of the harness does is in [docs/HARNESS.md](docs/HARNESS.md).
    hash-locked copies.
 3. **Evaluate** (in [SKF Cloud](#skf-cloud)): give the same real task to two set-ups, such as
    with and without a skill, and see which one passes, what it cost and how long it took.
+   It runs in Claude Project threads today.
 4. **Evolve**: revise a skill as it meets real work and ship a new version through a reviewed
    pull request.
 5. **Share**: propose what works to this registry; others install it as it is or fork it.

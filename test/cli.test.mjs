@@ -249,7 +249,7 @@ test('landing-page skill carries the site doctrine and stays host-agnostic', asy
   }
   assert.doesNotMatch(skill, /\*\*Section order\.\*\*/, 'no fixed section order');
   // The page sells the value; engineering details go to a short Docs page (DD zt6g).
-  for (const marker of ['## 5b. The Docs page', 'No server address, copy button', 'architecture diagram (which component talks to what) belongs in Docs',
+  for (const marker of ['## 5b. The Docs page', 'No server address, copy button', 'One simple operation diagram also stays', 'The detailed diagram goes in Docs',
     'the URL on the Docs page equals', 'never copies or renders it']) {
     assert.ok(skill.replace(/\s+/g, ' ').includes(marker), `landing-page lacks: ${marker}`);
   }

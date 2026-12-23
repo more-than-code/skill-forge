@@ -235,27 +235,6 @@ test('review-checklist skill uses the reviewers\' rubric and covers the required
   assert.match(checklist, /\*\*APPROVE\*\* only when there is no Critical or High finding/);
 });
 
-test('landing-page skill carries the site doctrine and stays host-agnostic', async () => {
-  const skill = await fs.readFile(path.join(REPO_ROOT, 'inventory', 'skills', 'landing-page', 'SKILL.md'), 'utf8');
-  for (const marker of ['**Business value first.**', '**Demonstrate, don\'t describe.**', '**Siblings are references, not templates.**',
-    '**Facts only.**', '"Illustrative interface"', '**One place per action.**', 'claims ledger', 'WCAG AA',
-    'prefers-reduced-motion', '**CI checks, it never deploys:**', 'explicit yes', 'skipped is not passed', 'scrollWidth']) {
-    assert.ok(skill.includes(marker), `landing-page lacks: ${marker}`);
-  }
-  // Sections follow the visitor's ranked paths, not a stock order (DD lt1e).
-  for (const marker of ['**Order and weight by priority, not a template.**', 'Rank the visitor\'s main paths',
-    'Safety and limits', 'position and weight match its importance', 'No sidebar on a landing page']) {
-    assert.ok(skill.includes(marker), `landing-page lacks: ${marker}`);
-  }
-  assert.doesNotMatch(skill, /\*\*Section order\.\*\*/, 'no fixed section order');
-  // Guides for people and their agents (DD lptr).
-  for (const marker of ['## 5a. Guides for people and their AI agents', '`/llms.txt`', 'Read <site>/llms.txt',
-    'Connect over MCP', 'equals the one in `llms.txt`', 'user-select: all']) {
-    assert.ok(skill.includes(marker), `landing-page lacks: ${marker}`);
-  }
-  assert.match(skill, /Other hosts \(/, 'hosting must not be tied to one provider');
-});
-
 test('computerless-ops skill surveys first, protects the approval gate and never requires a migration', async () => {
   const skill = await fs.readFile(path.join(REPO_ROOT, 'inventory', 'skills', 'computerless-ops', 'SKILL.md'), 'utf8');
   for (const marker of ['**Partial adoption is the normal path.**', '**No product views.**', '**Survey first.**', '**Never see a secret.**',

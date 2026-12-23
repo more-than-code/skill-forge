@@ -67,8 +67,6 @@ the box and swatch lengths are capped. Images must be real PNG, JPEG or WebP fil
 
 ## Rules
 
-These follow the `landing-page` skill's doctrine:
-
 - **Facts only.** Every line traces to the skill's own text or to the run its `source` names.
   Nothing planned, no placeholder numbers, no usage or install counts until the platform records them.
 - **Real samples from our own products only.** Runs on Skill Forge's own Site and repos, or on

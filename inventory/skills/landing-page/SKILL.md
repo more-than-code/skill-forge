@@ -29,21 +29,24 @@ tools vary per product; the doctrine and the checks below do not.
    is for and what it saves or wins for a team. Open with that, not with features or
    mechanics, and keep engineering details off the page altogether:
    - Off the landing page: install and setup steps, commands, config and manifest files,
-     server addresses, detailed architecture and internals. A reader deciding whether the product
-     is for them has to scroll past these, and they crowd out the value.
+     server addresses, detailed architecture and internals. A reader deciding whether the
+     product is for them has to scroll past these, and they crowd out the value.
    - Where they go: a simple **Docs page** on the Site (section 5b), linked from the
      header. Docs gives the basics and links to the product's full documentation.
    - What stays: when a detail matters to the decision (it works with your coding agent,
      it installs in minutes), one or two plain sentences on what the visitor gets, with a
      link to its place in Docs.
+   - A plain how-it-works section also stays: what happens for the visitor, step by step,
+     in their words (for example bring, use, evaluate, improve), with no commands or
+     internals.
    - One simple operation diagram also stays: three or four boxes showing where the visitor
      works (their coding agent, their browser), where the service runs, and what it acts
      on (their repositories, their servers). It answers "where does this run, and how does
      it work with my agent?" at a glance. Leave out internal parts (a registry, a queue, a
      database), even real ones: a box the visitor never meets raises a question instead of
      answering one. The detailed diagram goes in Docs.
-   - Test each section: does it say what the visitor gets or where they use it, or how
-     the product is built, installed or configured? The second kind moves to Docs, even
+   - Test each section: does it say what the visitor gets, what happens for them or where
+     they use it, or how the product is built, installed or configured? The second kind moves to Docs, even
      when it is accurate and well drawn.
 2. **Demonstrate, don't describe.** Show each key point with a simple diagram, image or
    short animation. A point with no visual is a candidate for cutting.
@@ -62,11 +65,12 @@ tools vary per product; the doctrine and the checks below do not.
    - The overview's picture or video comes right under the hero and shows the visitor's
      side: their problem, what changes, what they end up with. Cards that spell out the
      benefits, or why it is safe, follow it; they never sit between the hero and it.
-   - The simple operation diagram (doctrine 1) comes after the benefits, beside the short
-     text on using the product from the visitor's agent (section 5a), since both answer
-     how it works with their agent.
+   - Then the how-it-works section, and after it the simple operation diagram (doctrine 1)
+     beside the short text on using the product from the visitor's agent (section 5a): a
+     visitor asks where it runs once they know what it does. On a page with no
+     how-it-works section, the diagram follows the benefits.
    - Key entry points sit at the top and link down: the top-ranked path gets a header
-     link and a secondary button beside the primary action in the hero, which jumps to
+     link (the `Docs` entry when the path is a setup guide) and a secondary button beside the primary action in the hero, which jumps to
      its section in its logical place, or to Docs when the path is a setup guide. Do not
      move the section up to make it visible, and do not put setup steps on the page
      because setup ranks high: rank earns the link, not the details.
@@ -82,8 +86,9 @@ tools vary per product; the doctrine and the checks below do not.
    | Section id | Question it answers | Rank | Weight |
    |---|---|---|---|
    | `value` | What does my team get? | 1 | highlight |
-   | `safety` | What can it and its agent not do? | 2 | plain |
+   | `how-it-works` | What happens when my team uses it? | 2 | plain |
    | `agents` | How does it work with my coding agent? | 3 | short text, simple diagram, link to Docs |
+   | `safety` | What can it and its agent not do? | 4 | plain |
 
    The id is the section's anchor on the page; rank is the visitor-path rank (1 is the
    most important); weight is how it is shown (for example highlight, plain, expander,
@@ -96,7 +101,7 @@ tools vary per product; the doctrine and the checks below do not.
    against the table.
 
    A common starting point, to reorder by the ranking: value, see it in action, use
-   cases, how it works with your agent (short text, simple diagram, link to Docs),
+   cases, how it works, using it with your agent (short text, simple diagram, link to Docs),
    comparison (compact, full table behind an expander), call to action.
 5. **Siblings are references, not templates.** Learn principles from the owner's other
    product sites; keep this product's own logic, brand, colours and voice. Never mirror
@@ -423,7 +428,8 @@ and with `twitter:card` `summary` it shows a small square.
 - At phone width, `document.documentElement.scrollWidth` equals the viewport width:
   no horizontal scroll.
 - Check the header and hero together for duplicate actions (doctrine 8).
-- Check the header against HEADER.md on every page (doctrine 12): the product's name in
+- Check the header against HEADER.md on every page (doctrine 12): no page link whose
+  content another entry already holds, the product's name in
   the brand (doctrine 11), entries in order, the GitHub mark with its "GitHub" label,
   and the widths in HEADER.md section 4 (one row from 641 px up; brand, Sign in and
   Menu at 640 px and below; no wrap, no sideways scroll).
@@ -459,8 +465,8 @@ review.
 - [ ] No engineering details on the landing page: setup, commands, config, server
       addresses and internals are on the Docs page, which links to the full documentation
 - [ ] Overview picture or video right under the hero, showing the visitor's side; benefit
-      cards after it; one simple operation diagram (where you work, where it runs, what it
-      acts on), with the detailed one in Docs
+      cards after it; then how it works, then one simple operation diagram (where you
+      work, where it runs, what it acts on), with the detailed one in Docs
 - [ ] Section titles plain and literal, each answering its table row's question; no
       idioms or slogans; none repeats the hero or another title
 - [ ] Claims ledger complete; outcome claims have a dated owner source; planned items
@@ -471,7 +477,7 @@ review.
       claims
 - [ ] Product's name in the header brand, titles, `og:site_name` and `llms.txt`; the
       open-source part named only where the text is about it (doctrine 11)
-- [ ] Header matches HEADER.md: brand, page links in ranking order, GitHub mark plus
+- [ ] Header matches HEADER.md: brand, page links in ranking order with none redundant, GitHub mark plus
       "GitHub" label, one Sign in button, Menu at 640 px and below; one row at every
       width; header record in the site repo's doc; header guard test on every page
 - [ ] Icons only at card or item level otherwise; brand marks on external links only

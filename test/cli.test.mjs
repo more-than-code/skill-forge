@@ -250,9 +250,12 @@ test('landing-page skill carries the site doctrine and stays host-agnostic', asy
   assert.doesNotMatch(skill, /\*\*Section order\.\*\*/, 'no fixed section order');
   // The page sells the value; engineering details go to a short Docs page (DD zt6g).
   for (const marker of ['## 5b. The Docs page', 'No server address, copy button', 'One simple operation diagram also stays', 'The detailed diagram goes in Docs',
+    'Then the how-it-works section, and after it the simple operation diagram',
     'the URL on the Docs page equals', 'never copies or renders it']) {
     assert.ok(skill.replace(/\s+/g, ' ').includes(marker), `landing-page lacks: ${marker}`);
   }
+  const header = await fs.readFile(path.join(REPO_ROOT, 'inventory', 'skills', 'landing-page', 'HEADER.md'), 'utf8');
+  assert.ok(header.includes('leave out a link whose content another entry already holds'), 'HEADER.md lacks the no-redundant-entry rule');
   // Guides for people and their agents (DD lptr).
   for (const marker of ['## 5a. Guides for people and their AI agents', '`/llms.txt`', 'Read <site>/llms.txt',
     'Connect over MCP', 'equals the one in `llms.txt`', 'user-select: all']) {

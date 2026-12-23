@@ -1,5 +1,5 @@
 {
-  "value": "A product site that shows at a glance what the team saves or wins, keeps engineering details on a short Docs page, and says only what ships today, with every claim traced to the code in a claims ledger.",
+  "value": "A product site that sells what the team saves or wins, shows each point with a picture, and says only what ships today, with every claim traced to the code in a claims ledger.",
   "howItWorks": {
     "title": "Facts flow from the product branch to the page, and guards keep them true",
     "stages": [

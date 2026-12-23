@@ -52,7 +52,7 @@ import {
 } from '../lib/hosts.js';
 import { composeRuleSections, parseRuleSections } from '../lib/rule-sections.js';
 import {
-  IMPORT_SHORT_NAMES, OFFICIAL_NAMESPACE, catalogConfig, fetchCatalogSkill, fetchOfficialSkill, fullNamesFor, officialKeys, pickCatalogRow, readCatalog,
+  IMPORT_SHORT_NAMES, OFFICIAL_NAMESPACE, catalogConfig, fetchCatalogSkill, fetchOfficialSkill, fullNamesFor, officialCacheDir, officialKeys, officialKeysProblem, pickCatalogRow, readCatalog,
   readOfficialCatalog, shortOf
 } from '../lib/catalog.js';
 import {
@@ -1950,40 +1950,86 @@ async function homeProvidedSkills(projectRoot, resolution, noHome) {
   return { provided, conflicts };
 }
 
-/** SKF Cloud's signed rows of the official skills; [] when they are read from this checkout only, or (with a warning) unreadable. */
+/**
+ * SKF Cloud's signed rows of the official skills, as { on, rows, error }: `on` is false when they are read from this
+ * checkout only; `error` says why the list could not be read (rows is then empty).
+ */
 async function officialCatalogRows() {
+  const problem = officialKeysProblem();
+  if (problem) console.error(chalk.yellow(`  note: ${problem}.`));
   const keys = officialKeys();
-  if (keys.length === 0) return [];
+  if (keys.length === 0) return { on: false, rows: [], error: null };
   try {
-    return await readOfficialCatalog(catalogConfig(), keys);
+    return { on: true, rows: await readOfficialCatalog(catalogConfig(), keys), error: null };
   } catch (error) {
-    console.error(chalk.yellow(`  note: ${error.message}; official skills come from this checkout.`));
-    return [];
+    console.error(chalk.yellow(`  note: ${error.message}; official skills stay as locked, or come from this checkout.`));
+    return { on: true, rows: [], error: error.message };
   }
 }
 
-/**
- * Of the declared skills (`wanted`: short name to declarations), the official ones SKF Cloud has a newer version in
- * range for than this checkout, or that this checkout lacks, fetched into the cache and added to `found`.
- */
-async function resolveOfficialSkills(registry, wanted, rows, isOfficial, found) {
-  for (const [short, declarations] of wanted) {
-    if (!rows.some((row) => row.name === short) || !declarations.every(({ declared }) => isOfficial(declared))) continue;
-    const { skill } = resolveSkill(registry, short);
-    const pick = pickCatalogRow(rows, short, declarations.map(({ range }) => range));
-    if (skill && !(pick.row && compareVersions(pick.row.version, skill.version) > 0)) continue;
-    if (pick.problem) throw new Error(`Skill "${declarations[0].declared}" ${pick.problem}.`);
-    const { row } = pick;
-    let sourceDir;
-    try {
-      sourceDir = await fetchOfficialSkill(catalogConfig(), row);
-    } catch (error) {
-      if (!skill) throw error;
-      console.error(chalk.yellow(`  note: ${row.full} ${row.version} was not read from SKF Cloud (${error.message}); it comes from this checkout.`));
-      continue;
+/** The versions the project's two locks record from SKF Cloud (in the overlay's, any), by short name, without third-party skills. */
+async function lockedOfficialSkills(projectRoot) {
+  const locked = new Map();
+  for (const [file, source] of [[projectLockPath(projectRoot), 'catalog'], [overlayLockPath(projectRoot), 'overlay']]) {
+    const lock = await fs.pathExists(file) ? await fs.readJson(file) : null;
+    for (const [name, entry] of Object.entries(lock?.skills ?? {})) {
+      if (entry?.source === source && [undefined, OFFICIAL_NAMESPACE].includes(entry.namespace) && !IMPORT_SHORT_NAMES.has(name)
+        && SKILL_NAME_PATTERN.test(name) && /^\d+\.\d+\.\d+$/.test(entry.version ?? '')) locked.set(name, entry);
     }
-    found.set(short, { full: row.full, names: new Set(declarations.map(({ declared }) => declared)), shortMeansThis: true,
-      skill: { name: short, version: row.version, ...(row.commit ? { commit: row.commit } : {}), catalog: row.source ?? OFFICIAL_NAMESPACE, sourceDir } });
+  }
+  return locked;
+}
+
+/** A folder that still holds the locked version, byte for byte: the project's copy, the CLI's cache or $HOME's copy; null when none does. */
+async function lockedCopy(projectRoot, name, entry) {
+  const dirs = [path.join(projectRoot, PROJECT_NEUTRAL_SKILL_DIR, name), officialCacheDir(catalogConfig(), name, entry.version), path.join(os.homedir(), PROJECT_NEUTRAL_SKILL_DIR, name)];
+  for (const dir of dirs) {
+    if (await fs.pathExists(dir) && (await hashTree(dir)).integrity === entry.integrity) return dir;
+  }
+  return null;
+}
+
+/**
+ * Of the declared skills (`wanted`: short name to declarations), the official ones that do not come from this checkout,
+ * added to `found`: SKF Cloud's version when it is newer than the checkout's or the checkout lacks the skill, fetched
+ * into the cache. A version the project's lock took from SKF Cloud (`locked`) never goes back to an older one because
+ * SKF Cloud cannot give it: its copy on disk stays, and without one this throws.
+ */
+async function resolveOfficialSkills(projectRoot, registry, wanted, { rows, error: listError }, isOfficial, lockedSkills, found) {
+  for (const [short, declarations] of wanted) {
+    if (!declarations.every(({ declared }) => isOfficial(declared))) continue;
+    const ranges = declarations.map(({ range }) => range);
+    const inRange = (version) => ranges.every((range) => satisfiesRange(version, range));
+    const { skill } = resolveSkill(registry, short);
+    const entry = lockedSkills.get(short);
+    const locked = entry && inRange(entry.version) ? entry : null;
+    const own = skill && inRange(skill.version) ? skill.version : null;
+    const use = (version, commit, catalog, sourceDir) => found.set(short, { full: `${OFFICIAL_NAMESPACE}/${short}`, names: new Set(declarations.map(({ declared }) => declared)), shortMeansThis: true,
+      skill: { name: short, version, ...(commit ? { commit } : {}), catalog, sourceDir } });
+    const pick = pickCatalogRow(rows, short, ranges);
+    let problem = pick?.problem ?? listError ?? 'SKF Cloud lists no signed version of it';
+    let failed = false;
+    const { row } = pick ?? {};
+    const newer = row && (!skill || compareVersions(row.version, skill.version) > 0 || (locked && !own));
+    if (newer && !(locked && compareVersions(row.version, locked.version) < 0)) {
+      try {
+        use(row.version, row.commit, row.source ?? OFFICIAL_NAMESPACE, await fetchOfficialSkill(catalogConfig(), row));
+        continue;
+      } catch (error) {
+        problem = `${row.version} was not read from SKF Cloud (${error.message})`;
+        failed = true;
+      }
+    } else if (row) problem = `SKF Cloud's newest signed version in range is ${row.version}`;
+    if (locked && !pick?.retired && !(own && compareVersions(own, locked.version) >= 0)) {
+      const dir = await lockedCopy(projectRoot, short, locked);
+      if (!dir) throw new Error(`Skill "${declarations[0].declared}" is locked at ${locked.version}, and no copy here matches the lock: ${problem}. No skill was changed; run "${CLI_NAME} sync" again when SKF Cloud answers.`);
+      console.error(chalk.yellow(`  note: ${short} stays at the locked ${locked.version}: ${problem}.`));
+      use(locked.version, locked.commit, OFFICIAL_NAMESPACE, dir);
+    } else if (!skill) {
+      throw new Error(`Skill "${declarations[0].declared}" ${pick?.problem ? `${pick.problem}.` : `is not available: ${problem}.`}`);
+    } else if (failed) {
+      console.error(chalk.yellow(`  note: ${row.full} ${problem}; it comes from this checkout.`));
+    }
   }
 }
 
@@ -1994,7 +2040,7 @@ async function resolveOfficialSkills(registry, wanted, rows, isOfficial, found) 
  * lacks too is left for resolveDeclared's usual error. Official skills come from resolveOfficialSkills first. Two different skills with one short name are an error here: they
  * would share a folder.
  */
-async function resolveCatalogSkills(registry, manifest, overlay = null) {
+async function resolveCatalogSkills(projectRoot, registry, manifest, overlay = null) {
   const wanted = new Map();
   const add = (name, range, origin) => addDeclared(wanted, name, range, origin);
   for (const profileName of manifest.extends || []) {
@@ -2002,12 +2048,15 @@ async function resolveCatalogSkills(registry, manifest, overlay = null) {
   }
   for (const [name, range] of Object.entries(manifest.skills?.dependencies || {})) add(name, range, PROJECT_MANIFEST_NAME);
   for (const [name, range] of Object.entries(overlay?.skills?.dependencies || {})) add(name, range, PROJECT_OVERLAY_NAME);
-  const officialRows = wanted.size > 0 ? await officialCatalogRows() : [];
+  const official = wanted.size > 0 ? await officialCatalogRows() : { on: false, rows: [], error: null };
+  // With official skills read from this checkout only, the lock does not hold one above it.
+  const locked = official.on ? await lockedOfficialSkills(projectRoot) : new Map();
   const isOfficial = (name) => Boolean(resolveSkill(registry, name).skill?.installable)
-    || (!resolveSkill(registry, name).skill && officialRows.some((row) => [row.name, row.full].includes(name)));
+    || (!resolveSkill(registry, name).skill && (official.rows.some((row) => [row.name, row.full].includes(name))
+      || (locked.has(shortOf(name)) && [shortOf(name), `${OFFICIAL_NAMESPACE}/${shortOf(name)}`].includes(name))));
   const missing = [...wanted.values()].flat().map(({ declared }) => declared).filter((name) => !isOfficial(name));
   const found = new Map();
-  await resolveOfficialSkills(registry, wanted, officialRows, isOfficial, found);
+  await resolveOfficialSkills(projectRoot, registry, wanted, official, isOfficial, locked, found);
   const config = catalogConfig();
   if (missing.length === 0 || !config) return found;
   let rows;
@@ -2486,7 +2535,7 @@ async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HO
   const registry = await readRegistry();
   const manifest = await readProjectManifest(projectRoot);
   const overlay = await readOverlayManifest(projectRoot);
-  const catalog = await resolveCatalogSkills(registry, manifest, overlay);
+  const catalog = await resolveCatalogSkills(projectRoot, registry, manifest, overlay);
   const resolution = resolveProjectProfile(registry, manifest, catalog);
   const { realDir, linkDirs } = projectSkillLayout(manifest);
   const targetDirs = [realDir, ...linkDirs];
@@ -2738,6 +2787,8 @@ async function syncProject(projectRoot, options = {}) {
   const vendor = async ({ name, skill }, lock, label) => {
     const sourcePath = skillSourceDir(skill);
     const destPath = path.join(projectRoot, realDir, name);
+    // A locked copy kept while SKF Cloud cannot give it is its own source.
+    if (path.resolve(sourcePath) === path.resolve(destPath)) return;
     if (await fs.pathExists(destPath)) {
       const { integrity } = await hashTree(destPath);
       if (!ownedByLock(name) && integrity !== lock.skills[name].integrity) {
@@ -3633,7 +3684,7 @@ async function runProjectAdd(projectRoot, skillNames, { syncHint }) {
     const { skill: registrySkill } = resolveSkill(registry, name);
     let skill = registrySkill;
     if (!skill) {
-      officialRows ??= await officialCatalogRows();
+      officialRows ??= (await officialCatalogRows()).rows;
       const pick = pickCatalogRow(officialRows, name);
       if (pick?.problem) throw new Error(`Skill "${name}" ${pick.problem}.`);
       if (pick) skill = { name: pick.row.name, version: pick.row.version, installable: true, tags: Array.isArray(pick.row.tags) ? pick.row.tags : [] };
@@ -3682,7 +3733,7 @@ async function runOverlayAdd(projectRoot, skillNames) {
   if (skillNames.length === 0) {
     throw new Error('Provide skill names, e.g. "project add umbrella-workspace --overlay".');
   }
-  const resolution = resolveProjectProfile(registry, manifest, await resolveCatalogSkills(registry, manifest));
+  const resolution = resolveProjectProfile(registry, manifest, await resolveCatalogSkills(projectRoot, registry, manifest));
   const tracked = new Set([...resolution.resolved.map(({ name }) => name), ...resolution.locals.map(({ name }) => name)]);
   const overlay = await readOverlayManifest(projectRoot) || { schemaVersion: 1, skills: { dependencies: {} } };
   overlay.skills = overlay.skills || {};
@@ -3782,7 +3833,7 @@ async function runProjectGenerated(projectRoot, mode) {
   else next.generated = mode;
   // Everything that can refuse is checked before the manifest is written, so a refusal changes nothing.
   const registry = await readRegistry();
-  const resolution = resolveProjectProfile(registry, next, await resolveCatalogSkills(registry, next));
+  const resolution = resolveProjectProfile(registry, next, await resolveCatalogSkills(projectRoot, registry, next));
   if (mode === 'ignored') assertGeneratedShim(next);
   await planGitignore(projectRoot, mode === 'ignored' ? gitignoreBlockLines(resolution.locals) : null);
   await writeProjectManifest(projectRoot, next);

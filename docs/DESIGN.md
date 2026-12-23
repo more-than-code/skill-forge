@@ -328,7 +328,10 @@ Skill Forge's own skills are in that catalog too, signed and with their text
 `sync` takes an official skill from there when the catalog has a newer version
 in range than the checkout, or the checkout lacks the skill; its lock entry then
 has `"source": "catalog"`. Otherwise, and whenever SKF Cloud cannot give it, the
-checkout does. `SKF_OFFICIAL_SKILLS=repo` keeps to the checkout.
+checkout does, but never an older version than the lock took from SKF Cloud: the
+locked version stays while a copy that matches the lock is on disk (`sync --check`
+passes), and without one the sync stops and changes nothing.
+`SKF_OFFICIAL_SKILLS=repo` keeps to the checkout.
 
 A dependency may be a full name, `<namespace>/<short name>`
 ([PROJECT-SKILLS.md](PROJECT-SKILLS.md), "Full names"). Lock entries and folders

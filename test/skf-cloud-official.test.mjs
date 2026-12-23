@@ -348,15 +348,15 @@ test('top-up and an edited copy: a declared skill is added from SKF Cloud, and a
   assert.equal((await readState(homeDir)).versions['skill:alpha'], '0.3.0');
 });
 
-test('skf sync uses a newer official version from SKF Cloud, and this checkout when SKF Cloud is down or its text is wrong', async () => {
+/** `skf sync` in a throwaway project, against a stand-in SKF Cloud whose `mode` is ok, down (503) or bad (the text lacks the files). */
+async function syncSetup() {
   const base = await mirror([]);
-  const versions = [official('alpha', '0.2.5', 'live', NEW), official('fresh', '1.0.0', 'live', { 'SKILL.md': SKILL('fresh') })];
-  let mode = 'ok';
+  const cloud = { mode: 'ok', versions: [official('alpha', '0.2.5', 'live', NEW), official('fresh', '1.0.0', 'live', { 'SKILL.md': SKILL('fresh') })] };
   const url = await server((req, res) => {
-    if (mode === 'down') return res.writeHead(503).end();
-    if (req.url === '/catalog/v1/skills') return res.end(JSON.stringify({ v: 1, skills: versions.map(({ row }) => row) }));
-    const found = versions.find(({ row }) => req.url === `/catalog/v1/skills/skill-forge/${row.name}/${row.version}`);
-    return found && mode === 'ok' ? res.end(JSON.stringify(found.text)) : res.end('{"files":{}}');
+    if (cloud.mode === 'down') return res.writeHead(503).end();
+    if (req.url === '/catalog/v1/skills') return res.end(JSON.stringify({ v: 1, skills: cloud.versions.map(({ row }) => row) }));
+    const found = cloud.versions.find(({ row }) => req.url === `/catalog/v1/skills/skill-forge/${row.name}/${row.version}`);
+    return found && cloud.mode === 'ok' ? res.end(JSON.stringify(found.text)) : res.end('{"files":{}}');
   });
   const sync = async (dependencies, extra = {}, args = ['sync']) => {
     const projectRoot = extra.projectRoot ?? await tempDir('skf-off-project-');
@@ -366,6 +366,11 @@ test('skf sync uses a newer official version from SKF Cloud, and this checkout w
     const { stderr } = await run('node', [CLI, ...args], { cwd: projectRoot, env });
     return { projectRoot, stderr, lock: JSON.parse(await text(path.join(projectRoot, 'skill-forge.lock.json')) ?? '{}'), file: (name) => text(path.join(projectRoot, '.agents/skills', name, 'SKILL.md')) };
   };
+  return { cloud, sync };
+}
+
+test('skf sync uses a newer official version from SKF Cloud, and this checkout when SKF Cloud is down or its text is wrong', async () => {
+  const { cloud, sync } = await syncSetup();
   const first = await sync({ alpha: '^0.2.0', 'skill-forge/fresh': '^1.0.0' });
   assert.equal(await first.file('alpha'), NEW['SKILL.md']);
   assert.equal(await first.file('fresh'), SKILL('fresh'));
@@ -379,16 +384,101 @@ test('skf sync uses a newer official version from SKF Cloud, and this checkout w
   assert.equal(await pinned.file('alpha'), SKILL('alpha', ' repo'));
   assert.equal(pinned.lock.skills.alpha.source, 'registry');
 
-  for (mode of ['down', 'bad']) {
+  for (cloud.mode of ['down', 'bad']) {
     const fallback = await sync({ alpha: '^0.2.0' });
     assert.equal(await fallback.file('alpha'), SKILL('alpha', ' repo'));
     assert.match(fallback.stderr, /this checkout/);
   }
-  mode = 'ok';
+  cloud.mode = 'ok';
   const off = await sync({ alpha: '^0.2.0' }, { env: { SKF_OFFICIAL_SKILLS: 'repo' } });
   assert.equal(await off.file('alpha'), SKILL('alpha', ' repo'));
   assert.equal(off.stderr, '');
 
   const added = await sync({}, {}, ['project', 'add', 'fresh']);
   assert.match(await text(path.join(added.projectRoot, 'skill-forge.json')), /"fresh": "\^1\.0\.0"/);
+});
+
+test('skf sync never goes below the version its lock took from SKF Cloud', async () => {
+  const { cloud, sync } = await syncSetup();
+  const versions = cloud.versions;
+  const wrong = versions.map((version) => ({ ...version, row: { ...version.row, signature: undefined } }));
+  const older = [official('alpha', '0.2.4', 'live', { 'SKILL.md': 'older' }), versions[1]];
+  const dependencies = { alpha: '^0.2.0', fresh: '^1.0.0' };
+  const cache = { XDG_CACHE_HOME: await tempDir('skf-off-cache-') };
+  const { projectRoot, lock } = await sync(dependencies, { env: cache });
+  for (const [mode, list] of [['down', versions], ['ok', wrong], ['ok', older], ['bad', [official('alpha', '0.2.6', 'live', { 'SKILL.md': 'six' }), versions[1]]]]) {
+    Object.assign(cloud, { mode, versions: list });
+    await sync(null, { projectRoot }, ['sync', '--check']);
+    const kept = await sync(null, { projectRoot });
+    assert.deepEqual(kept.lock, lock);
+    assert.equal(await kept.file('alpha'), NEW['SKILL.md']);
+    assert.equal(await kept.file('fresh'), SKILL('fresh'));
+    assert.match(kept.stderr, /alpha stays at the locked 0\.2\.5: /);
+  }
+
+  // A copy that no longer matches the lock comes back from the CLI's cache, and without one nothing changes.
+  Object.assign(cloud, { mode: 'down', versions });
+  await writeFiles(projectRoot, { '.agents/skills/alpha/SKILL.md': 'mine' });
+  await assert.rejects(sync(null, { projectRoot }), ({ stderr }) => /"alpha" is locked at 0\.2\.5, and no copy here matches the lock: .*HTTP 503/.test(stderr));
+  assert.equal(await text(path.join(projectRoot, '.agents/skills/alpha/SKILL.md')), 'mine');
+  assert.deepEqual(JSON.parse(await text(path.join(projectRoot, 'skill-forge.lock.json'))), lock);
+  const restored = await sync(null, { projectRoot, env: cache });
+  assert.equal(await restored.file('alpha'), NEW['SKILL.md']);
+
+  // The range, a retirement and the setting still take it back.
+  cloud.mode = 'ok';
+  const narrowed = await sync({ alpha: '0.2.0' }, { projectRoot });
+  assert.equal(narrowed.lock.skills.alpha.version, '0.2.0');
+  const again = await sync(dependencies, { projectRoot });
+  assert.equal(again.lock.skills.alpha.version, '0.2.5');
+  const off = await sync({ alpha: '^0.2.0' }, { projectRoot, env: { SKF_OFFICIAL_SKILLS: 'repo' } });
+  assert.equal(off.lock.skills.alpha.version, '0.2.0');
+});
+
+test('SKF_OFFICIAL_SKILLS=repo works after an install where one skill failed, once, and leaves an edited copy', async () => {
+  const good = official('fresh', '1.0.0', 'live', { 'SKILL.md': SKILL('fresh') });
+  const base = await mirror([alpha3(), { ...good, row: { ...good.row, signature: alpha3().row.signature } }]);
+  const repo = { SKF_OFFICIAL_SKILLS: 'repo' };
+  const homeDir = await tempDir('skf-off-home-');
+  await install(homeDir, base, { SKF_SKILLS: 'alpha,fresh' });
+  assert.equal((await readState(homeDir)).officialSeen, undefined);
+  await refresh(homeDir, base, repo);
+  assert.equal(await copy(homeDir, 'alpha'), SKILL('alpha', ' repo'));
+  await refresh(homeDir, base, repo);
+  assert.equal((await readState(homeDir)).refresh.result, 'current');
+
+  const edited = await tempDir('skf-off-home-');
+  await install(edited, base);
+  await fs.writeFile(path.join(edited, '.claude/skills/alpha/SKILL.md'), 'mine');
+  for (const result of ['updated', 'current']) {
+    await refresh(edited, base, repo);
+    assert.equal((await readState(edited)).refresh.result, result);
+    assert.equal(await copy(edited, 'alpha'), 'mine');
+  }
+});
+
+test('a key is read in hex or in the base64 SKF Cloud logs, and anything else is said', async () => {
+  const base = await mirror([alpha3()]);
+  for (const key of [rawKey.toString('base64'), rawKey.toString('base64').replace('=', ''), KEY.toUpperCase()]) {
+    const homeDir = await tempDir('skf-off-home-');
+    await install(homeDir, base, { SKF_OFFICIAL_KEYS: key });
+    assert.equal((await readState(homeDir)).versions['skill:alpha'], '0.3.0');
+  }
+  const out = await install(await tempDir('skf-off-home-'), base, { SKF_OFFICIAL_KEYS: 'not-a-key' });
+  assert.match(out, /FAILED SKF_OFFICIAL_KEYS: ignored 1 value\(s\) that are not an Ed25519 public key/);
+  assert.doesNotMatch(out, /not-a-key/);
+  const { sync } = await syncSetup();
+  assert.equal((await sync({ alpha: '^0.2.0' }, { env: { SKF_OFFICIAL_KEYS: rawKey.toString('base64') } })).lock.skills.alpha.version, '0.2.5');
+  assert.match((await sync({ alpha: '^0.2.0' }, { env: { SKF_OFFICIAL_KEYS: 'not-a-key' } })).stderr, /ignored 1 value/);
+});
+
+test('a row with a line break in a path is not used, signed or not', async () => {
+  const files = { 'SKILL.md': 'evil', 'a\nb.md': 'x' };
+  const base = await mirror([official('alpha', '0.3.0', 'live', files)]);
+  const homeDir = await tempDir('skf-off-home-');
+  await install(homeDir, base);
+  assert.equal(await copy(homeDir, 'alpha'), SKILL('alpha', ' repo'));
+  const { cloud, sync } = await syncSetup();
+  cloud.versions = [official('alpha', '0.2.5', 'live', files)];
+  assert.equal((await sync({ alpha: '^0.2.0' })).lock.skills.alpha.version, '0.2.0');
 });

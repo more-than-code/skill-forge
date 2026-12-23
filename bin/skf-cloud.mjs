@@ -156,7 +156,7 @@ const statePath = (root = claudeDir()) => path.join(root, 'skill-forge', 'state.
 const logPath = () => path.join(home(), 'skf-setup.log');
 
 // A plain relative path inside one package: no absolute paths, no "..", no empty segments.
-const isSafeRelative = (rel) => typeof rel === 'string' && rel !== '' && !path.isAbsolute(rel) && !/[?#%\\]/.test(rel)
+const isSafeRelative = (rel) => typeof rel === 'string' && rel !== '' && !path.isAbsolute(rel) && !/[?#%\\\u0000-\u001f\u007f]/.test(rel)
   && rel.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 const isSafeName = (name) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
 // Skill names (docs/PROJECT-SKILLS.md, "Full names"): a skill is declared by its short name, or by its full name,
@@ -875,15 +875,24 @@ function catalogRawBase(base, owner, repo, env = process.env) {
 // is not used. Raw Ed25519 public keys, 64 hex characters each; the same list as lib/catalog.js. While the list is
 // empty, official skills come from the registry repository only. SKF_OFFICIAL_KEYS adds keys (tests, a trial environment).
 const OFFICIAL_KEYS = [];
+const OFFICIAL_SEEN_REPO = 'repo';
 const OFFICIAL_TEXT_TIMEOUT_MS = 10000;
 const OFFICIAL_REFRESH_TEXT_TIMEOUT_MS = 3000; // a refresh has 10 s for everything
 const OFFICIAL_TEXT_MAX_BYTES = 16 * 1024 * 1024;
 
+const givenKeys = (env) => (env.SKF_OFFICIAL_KEYS || '').split(/[\s,]+/).filter(Boolean);
+/** A public key's 32 bytes, from hex or from base64 (how SKF Cloud logs it); null for anything else. */
+const rawKey = (text) => (/^[0-9a-f]{64}$/i.test(text) ? Buffer.from(text, 'hex') : /^[A-Za-z0-9+/]{43}=?$/.test(text) ? Buffer.from(text, 'base64') : null);
+/** What to say of SKF_OFFICIAL_KEYS entries that are not keys, or null: a trial must not read the registry unnoticed. */
+function officialKeysProblem(env = process.env) {
+  const bad = givenKeys(env).filter((text) => !rawKey(text)).length;
+  return bad > 0 ? `SKF_OFFICIAL_KEYS: ignored ${bad} value(s) that are not an Ed25519 public key (32 bytes, in hex or base64)` : null;
+}
+
 /** The keys official skills must be signed with, as { id, key }. Empty: read them from the registry repository. */
 function officialKeys(env = process.env) {
   if (env.SKF_OFFICIAL_SKILLS === 'repo' || env.SKF_CATALOG === '0') return [];
-  return [...OFFICIAL_KEYS, ...(env.SKF_OFFICIAL_KEYS || '').split(/[\s,]+/)].filter((hex) => /^[0-9a-f]{64}$/.test(hex)).map((hex) => {
-    const raw = Buffer.from(hex, 'hex');
+  return [...OFFICIAL_KEYS, ...givenKeys(env)].map(rawKey).filter(Boolean).map((raw) => {
     // The fixed DER header of an Ed25519 public key, then the key.
     const der = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]);
     return { id: crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16), key: crypto.createPublicKey({ key: der, format: 'der', type: 'spki' }) };
@@ -1223,6 +1232,8 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   const orgSkills = {};
   const officialSkills = {};
   const signingKeys = officialKeys();
+  const keysProblem = officialKeysProblem();
+  if (keysProblem) log(`FAILED ${keysProblem}`);
   let officialRows = [];
   let catalogRows;
   let catalogError = null;
@@ -1817,9 +1828,17 @@ function officialFields(versions, ...sources) {
   return catalog ? { officialSkills: catalog } : {};
 }
 
-/** state.json `officialSeen`, absent when official skills come from the registry only or one has to be asked for again. */
-const officialSeenField = (plan, failed) => (plan.officialRows && !plan.catalogError && !failed.some((entry) => /^skill \S+ from the SKF Cloud catalog \(/.test(entry))
-  ? { officialSeen: officialListHash(plan.officialRows, plan) } : {});
+/**
+ * state.json `officialSeen`: officialListHash of the list this install or refresh used, absent when a skill has to be
+ * asked for again. With official skills back on the registry it is OFFICIAL_SEEN_REPO while `kept` (an edited copy, say)
+ * still came from SKF Cloud, so that the next thread starts do not try again.
+ */
+const officialSeenField = (plan, failed, kept = {}) => (officialKeys().length === 0
+  ? (Object.keys(kept).length > 0 && failed.length === 0 ? { officialSeen: OFFICIAL_SEEN_REPO } : {})
+  : plan.officialRows && !plan.catalogError && !failed.some((entry) => /^skill \S+ from the SKF Cloud catalog \(/.test(entry))
+    ? { officialSeen: officialListHash(plan.officialRows, plan) } : {});
+/** Whether official skills have still to go back to the registry (SKF_OFFICIAL_SKILLS=repo, or no key any more). */
+const officialToRepo = (state) => state.officialSeen !== OFFICIAL_SEEN_REPO && (state.officialSeen !== null || Object.keys(state.officialSkills).length > 0);
 
 /**
  * state.json `orgSkills`, `orgNames` and `orgSkillsError` (skill-forge-cloud issue #130), each absent when there is
@@ -2471,7 +2490,7 @@ async function runRefresh(args) {
       // cannot be read changes nothing here; with the setting back on the registry, one more refresh moves them there.
       const officialOn = officialKeys().length > 0;
       const catalogRead = officialOn ? await readCatalog(process.env.SKF_BASE || DEFAULT_BASE, log, deadline) : undefined;
-      const officialMoved = officialOn ? Array.isArray(catalogRead) && officialListHash(catalogRead, previous) !== previous.officialSeen : previous.officialSeen !== null;
+      const officialMoved = officialOn ? Array.isArray(catalogRead) && officialListHash(catalogRead, previous) !== previous.officialSeen : officialToRepo(previous);
       if (ref === previous.ref && !catalogInstalled && !officialMoved && !needsOrgRead(previous, project) && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
         // Copies stay as they are when the list could not be read; doctor says so.
@@ -2987,7 +3006,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     ...olderFields(plan.versions, previous.older, plan.older),
     ...catalogFields(plan.versions, recordedSkills('catalog')),
     ...officialFields(plan.versions, recordedSkills('officialSkills')),
-    ...officialSeenField(plan, failed),
+    ...officialSeenField(plan, failed, officialFields(plan.versions, recordedSkills('officialSkills')).officialSkills),
     ...orgFields(plan.versions, recordedSkills('orgSkills'), plan.orgNames ?? previous.orgNames, [...decl.skills, ...decl.project, ...needs.keys()], plan.orgSkillsError),
     ...nameFields(fullNames, clashes),
     catalogError: plan.catalogError ?? undefined,

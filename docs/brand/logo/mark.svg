@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Skill Forge">
-  <rect width="24" height="24" rx="5" fill="#1E293B"/>
-  <path d="M3.5 9.5H20.5V12H17.5Q15.5 12 15.5 14.2V15H18V17.5H8V15H10.5V14.2Q10.5 12 8.5 12H7.5Q4.6 12 3.5 9.5Z" fill="#F8FAFC"/>
-  <path d="M15 3.2L15.75 5.25L17.8 6L15.75 6.75L15 8.8L14.25 6.75L12.2 6L14.25 5.25Z" fill="#F97316"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Skill Forge">
+  <rect width="64" height="64" rx="14" fill="#1E293B"/>
+  <path d="M8 28H56V36H51Q43 36 43 43V44H49V52H19V44H25V43Q25 36 18 36H17Q11 36 8 28Z" fill="#fff"/>
+  <path d="M40 6.5Q42.4 13.6 49.5 16Q42.4 18.4 40 25.5Q37.6 18.4 30.5 16Q37.6 13.6 40 6.5Z" fill="#F97316"/>
 </svg>

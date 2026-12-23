@@ -226,7 +226,14 @@ test('SKF Cloud down or slow: the registry gives the skill, and a newer installe
   const homeDir = await tempDir('skf-off-home-');
   const extra = { SKF_SKILLS: 'alpha,skill-forge/fresh' };
   await install(homeDir, base, extra);
-  await refresh(homeDir, base, { SKF_CATALOG_URL: down });
+  // Main where it was: nothing to do, nothing said to the agent, and doctor knows.
+  const hook = await refresh(homeDir, base, { SKF_CATALOG_URL: down });
+  assert.match(hook.hookSpecificOutput.additionalContext, /Every declared skill is installed/);
+  assert.deepEqual([(await readState(homeDir)).refresh.result, (await readState(homeDir)).catalogError], ['current', 'HTTP 503']);
+  // Main moved: the copies stay too, though the registry has an older alpha and no fresh.
+  const next = 'b'.repeat(40);
+  await fs.symlink(await fs.readlink(path.join(base, REF)), path.join(base, next));
+  await refresh(homeDir, base, { SKF_CATALOG_URL: down, SKF_MAIN_SHA: next });
   assert.equal(await copy(homeDir, 'alpha'), NEW['SKILL.md']);
   assert.equal(await copy(homeDir, 'fresh'), SKILL('fresh'));
   const state = await readState(homeDir);
@@ -234,7 +241,7 @@ test('SKF Cloud down or slow: the registry gives the skill, and a newer installe
   assert.equal(state.versions['skill:alpha'], '0.3.0');
   assert.deepEqual(state.officialSkills, { alpha: { version: '0.3.0' }, fresh: { version: '1.0.0' } });
   await refresh(homeDir, base);
-  assert.deepEqual((await readState(homeDir)).failed, []);
+  assert.deepEqual([(await readState(homeDir)).failed, (await readState(homeDir)).catalogError], [[], undefined]);
 });
 
 test('the list answers but the text does not: the registry gives the skill, and an unchanged copy needs no text', async () => {
@@ -283,10 +290,14 @@ test('a thread start picks up a new version with main unchanged, from a state.js
   const hook = await refresh(homeDir, base);
   assert.match(hook.systemMessage, /alpha 0\.2\.0 -> 0\.3\.0/);
   assert.equal(await copy(homeDir, 'alpha'), NEW['SKILL.md']);
+  assert.equal((await readState(homeDir)).refresh.result, 'updated');
   const again = await refresh(homeDir, base);
+  assert.equal((await readState(homeDir)).refresh.result, 'current');
   assert.equal(again.systemMessage, undefined);
   assert.match(again.hookSpecificOutput.additionalContext, /Every declared skill is installed/);
   // Back on the registry with the setting.
+  await refresh(homeDir, base, { SKF_OFFICIAL_SKILLS: 'repo' });
+  assert.equal(await copy(homeDir, 'alpha'), SKILL('alpha', ' repo'));
   await refresh(homeDir, base, { SKF_OFFICIAL_SKILLS: 'repo' });
   assert.equal((await readState(homeDir)).refresh.result, 'current');
 });
@@ -297,6 +308,7 @@ test('a snapshot older than the limit is not called behind when main has not mov
   await install(homeDir, base);
   const log = path.join(homeDir, 'skf-setup.log');
   await fs.writeFile(log, (await fs.readFile(log, 'utf8')).replace(/^skf-cloud install \S+/, 'skf-cloud install 2020-01-01T00:00:00.000Z'));
+  await publish(base, [official('alpha', '0.4.0', 'live', { 'SKILL.md': 'four' })]);
   assert.doesNotMatch((await refresh(homeDir, base)).hookSpecificOutput.additionalContext, /Snapshot/);
 });
 

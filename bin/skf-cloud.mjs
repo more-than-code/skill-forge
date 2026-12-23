@@ -300,6 +300,8 @@ function readState(root = claudeDir()) {
     // Official skills installed from SKF Cloud rather than the registry repository (skill-forge-cloud issue #163):
     // { name: { version } } (absent when none was).
     officialSkills: Object.fromEntries(Object.entries(object(raw.officialSkills)).filter(([name, entry]) => isSafeName(name) && typeof entry?.version === 'string')),
+    // officialListHash at the last install or refresh that had every official skill it asked SKF Cloud for.
+    officialSeen: typeof raw.officialSeen === 'string' ? raw.officialSeen : null,
     // Why the last install or refresh could not read the SKF Cloud catalog (spec #190; absent when it could, or did not
     // need to). Doctor: D-catalog-unreachable.
     catalogError: typeof raw.catalogError === 'string' ? raw.catalogError.slice(0, 300) : null,
@@ -897,6 +899,15 @@ function officialProblem(row, keys) {
   return crypto.verify(null, Buffer.from(message), signer.key, Buffer.from(row.signature, 'base64')) ? null : 'wrong signature';
 }
 
+/**
+ * What SKF Cloud lists of the official skills in `state` (installed or skipped), as one hash: while it is what the last
+ * install or refresh saw, a thread start has nothing to do for them.
+ */
+function officialListHash(rows, state) {
+  const names = new Set([...Object.keys(state.skillSources), ...Object.keys(state.skipped).map(shortOf)]);
+  return hashBytes(rows.filter((row) => row.official && names.has(row.name)).map((row) => `${row.name} ${row.version} ${row.status} ${row.key_id} ${row.signature}`).sort().join('\n'));
+}
+
 /** One official version's files as Buffers, every one checked against the row's hashes; throws with the reason. */
 async function readOfficialText(base, row, deadline, timeoutMs) {
   const source = catalogSource(base);
@@ -1217,7 +1228,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   let catalogError = null;
   const readCatalogOnce = async () => {
     if (catalogRows === undefined) {
-      const read = await readCatalog(decl.base, log, deadline);
+      const read = decl.catalogRead ?? await readCatalog(decl.base, log, deadline);
       catalogRows = Array.isArray(read) ? read.filter((row) => !row.official) : read === null ? [] : null;
       if (Array.isArray(read) && signingKeys.length > 0) officialRows = read.filter((row) => row.official).sort((a, b) => compareSemver(b.version, a.version));
       if (read?.error) catalogError = read.error;
@@ -1767,7 +1778,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
   const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => retiredOfficial.includes(name) || (lookupSkill(name).skill
     && (registry.skills || []).some((entry) => entry.name === shortOf(name) && Array.isArray(entry.tags) && entry.tags.includes('retired')))).sort();
-  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, officialSkills, catalogError, orgSkills, orgNames: orgRead?.names ?? null, orgSkillsError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
+  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, officialSkills, officialRows: signingKeys.length > 0 && Array.isArray(catalogRows) ? officialRows : null, catalogError, orgSkills, orgNames: orgRead?.names ?? null, orgSkillsError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
 }
 
 /**
@@ -1805,6 +1816,10 @@ function officialFields(versions, ...sources) {
   const { catalog } = catalogFields(versions, ...sources);
   return catalog ? { officialSkills: catalog } : {};
 }
+
+/** state.json `officialSeen`, absent when official skills come from the registry only or one has to be asked for again. */
+const officialSeenField = (plan, failed) => (plan.officialRows && !plan.catalogError && !failed.some((entry) => /^skill \S+ from the SKF Cloud catalog \(/.test(entry))
+  ? { officialSeen: officialListHash(plan.officialRows, plan) } : {});
 
 /**
  * state.json `orgSkills`, `orgNames` and `orgSkillsError` (skill-forge-cloud issue #130), each absent when there is
@@ -1963,6 +1978,7 @@ async function runInstall() {
       ...olderFields(plan.versions, plan.older),
       ...catalogFields(plan.versions, plan.catalog),
       ...officialFields(plan.versions, plan.officialSkills),
+      ...officialSeenField(plan, failed),
       ...orgFields(plan.versions, plan.orgSkills, plan.orgNames ?? previous?.orgNames ?? [], [...decl.skills, ...decl.project, ...needs.keys()], plan.orgSkillsError),
       ...nameFields(plan.fullNames, plan.clashes),
       catalogError: plan.catalogError ?? undefined,
@@ -2133,6 +2149,7 @@ async function runTopUp(args) {
           older: undefined,
           catalog: undefined,
           officialSkills: undefined,
+          officialSeen: undefined, // the next thread start looks at the whole list again
           ...olderFields({ ...state.versions, ...plan.versions }, others(state.older), plan.older),
           ...catalogFields({ ...state.versions, ...plan.versions }, merged.catalog),
           ...officialFields({ ...state.versions, ...plan.versions }, others(state.officialSkills), plan.officialSkills),
@@ -2430,6 +2447,8 @@ async function runRefresh(args) {
   let cloud = null;
   // The Project skills read this run (null: the read is off), recorded when the refresh did not write the state itself.
   let projectRecord;
+  // Why SKF Cloud's list could not be read this run (null: it was read; undefined: not asked), recorded the same way.
+  let catalogError;
   const bootstrapFailed = String(process.env.SKF_REFRESH_FAILED ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const release = previous?.ref ? takeRefreshLock() : null;
   if (!previous?.ref) {
@@ -2448,13 +2467,19 @@ async function runRefresh(args) {
       const names = (record) => (record ? `${[...record.skills].sort().join(',')}|${[...(record.rules ?? [])].sort().join(',')}|${[...(record.excluded ?? [])].sort().join(',')}` : null);
       // Installed catalog skills are checked at every start, main moved or not, so a retired one goes (DD wf28).
       const catalogInstalled = Object.keys(previous.catalog ?? {}).length > 0;
-      // Official skills change in SKF Cloud without a commit on main, so they are checked at every start too.
-      if (ref === previous.ref && !catalogInstalled && officialKeys().length === 0 && !needsOrgRead(previous, project) && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
+      // Official skills change in SKF Cloud without a commit on main, so its list is read at every start too. One that
+      // cannot be read changes nothing here; with the setting back on the registry, one more refresh moves them there.
+      const officialOn = officialKeys().length > 0;
+      const catalogRead = officialOn ? await readCatalog(process.env.SKF_BASE || DEFAULT_BASE, log, deadline) : undefined;
+      const officialMoved = officialOn ? Array.isArray(catalogRead) && officialListHash(catalogRead, previous) !== previous.officialSeen : previous.officialSeen !== null;
+      if (ref === previous.ref && !catalogInstalled && !officialMoved && !needsOrgRead(previous, project) && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
+        // Copies stay as they are when the list could not be read; doctor says so.
+        catalogError = officialOn ? catalogRead?.error ?? null : undefined;
         refresh = { at, from: previous.ref, to: ref, result: 'current', kept: Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [] };
         log(`already current at ${ref.slice(0, 12)}`);
       } else {
-        const { changed, notWritten, notUpdated, ...record } = await refreshTo(ref, previous, log, at, project, deadline);
+        const { changed, notWritten, notUpdated, ...record } = await refreshTo(ref, previous, log, at, project, deadline, catalogRead);
         refresh = record;
         const oldKept = Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [];
         const newKept = refresh.kept.filter((label) => !oldKept.includes(label));
@@ -2480,6 +2505,7 @@ async function runRefresh(args) {
         const current = { ...readJsonFile(statePath()), refresh };
         if (projectRecord) current.project = projectRecord;
         else if (projectRecord === null) delete current.project;
+        if (catalogError !== undefined) current.catalogError = catalogError ?? undefined;
         writeAtomic(statePath(), `${JSON.stringify(current, null, 2)}\n`);
       } catch (error) {
         log(`FAILED recording the refresh: ${error.code || error.message}`);
@@ -2809,7 +2835,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
  * Plans everything at `ref`; a failed package keeps its old copy, and only an unreadable registry, lock or script
  * stops the whole refresh. Records what it will write, writes it, then the new state.
  */
-async function refreshTo(ref, previous, log, at, project = null, deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS)) {
+async function refreshTo(ref, previous, log, at, project = null, deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS), catalogRead = undefined) {
   // The source is the environment's (the hook passes the base setup baked in) or the public registry, never state.json's.
   const base = process.env.SKF_BASE || DEFAULT_BASE;
   const root = claudeDir();
@@ -2820,7 +2846,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: [...new Set([...previous.skills, ...(defaults ? DEFAULT_SKILLS : [])])],
     // One deadline for every fetch: the registry, the files and the script.
     projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: reposDirOf(previous), deadline, reuseLocal: true, project: project?.skills ?? [],
-    projectRules: project?.rules ?? [], excluded: project?.excluded ?? []
+    projectRules: project?.rules ?? [], excluded: project?.excluded ?? [], catalogRead
   };
   // A refresh an earlier run started but did not record: files whose bytes are what it was writing count as ours,
   // not as edits, so a kill between the writes and the state write never freezes a package.
@@ -2949,7 +2975,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, officialSkills: _oldOfficial, fullNames: _oldNames, clashes: _oldClashes, orgSkills: _oldOrg, orgNames: _oldOrgNames, orgSkillsError: _oldOrgError, ...current } = readJsonFile(statePath()) ?? {};
+  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, officialSkills: _oldOfficial, officialSeen: _oldSeen, fullNames: _oldNames, clashes: _oldClashes, orgSkills: _oldOrg, orgNames: _oldOrgNames, orgSkillsError: _oldOrgError, ...current } = readJsonFile(statePath()) ?? {};
   if (project) current.project = project;
   if (plan.optIn) current.optIn = plan.optIn;
   Object.assign(current, ruleStateFields(plan));
@@ -2961,6 +2987,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     ...olderFields(plan.versions, previous.older, plan.older),
     ...catalogFields(plan.versions, recordedSkills('catalog')),
     ...officialFields(plan.versions, recordedSkills('officialSkills')),
+    ...officialSeenField(plan, failed),
     ...orgFields(plan.versions, recordedSkills('orgSkills'), plan.orgNames ?? previous.orgNames, [...decl.skills, ...decl.project, ...needs.keys()], plan.orgSkillsError),
     ...nameFields(fullNames, clashes),
     catalogError: plan.catalogError ?? undefined,
@@ -3300,6 +3327,7 @@ async function installInto(root, names, ref, needs, log) {
   delete state.catalog;
   Object.assign(state, catalogFields(versions, replaced(previous?.catalog, plan.catalog)));
   delete state.officialSkills;
+  delete state.officialSeen;
   Object.assign(state, officialFields(versions, replaced(previous?.officialSkills, plan.officialSkills)));
   for (const field of ['orgSkills', 'orgNames', 'orgSkillsError']) delete state[field];
   Object.assign(state, orgFields(versions, replaced(previous?.orgSkills, plan.orgSkills), plan.orgNames ?? previous?.orgNames ?? [], names, plan.orgSkillsError));

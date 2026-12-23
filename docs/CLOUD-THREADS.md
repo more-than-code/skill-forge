@@ -107,7 +107,9 @@ no API for Project settings. What each line does:
   be added before the old one goes; `SKF_OFFICIAL_KEYS` adds one for a trial). **While that list is empty, official
   skills come from the registry repository only, as before.** With a key, it takes the live version, or for ranges the
   highest version inside every range, checks the signature and every hash, and fetches text only for a skill whose files
-  differ. The catalog is then read at every thread start, also when main has not moved, so a new version needs no release.
+  differ. The list is then read at every thread start, also when main has not moved, so a new version needs no release;
+  when nothing it says about this environment's skills changed (`state.json` `officialSeen`), or it cannot be read, that
+  start does nothing more.
   - The registry repository is the second source while it has the skill: when the catalog or a text cannot be read, when a
     signature is missing or wrong or a hash differs, and when the registry has a newer version than the catalog. A
     copy newer than the registry's stays instead of going back. A skill only SKF Cloud has keeps its installed copy.

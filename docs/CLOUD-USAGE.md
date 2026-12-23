@@ -81,6 +81,14 @@ of at most 1 KiB and takes only `version`, and only when it is a well-formed ver
 load as `session` with no version, and a marker that is not a regular file (a symlink, a folder) is ignored. A session
 install made before the marker existed is sent as `external`. Removing the skill's folder removes the marker.
 
+**Evaluations.** A session that joins a Skill Forge evaluation (skill-forge-cloud `docs/EVALUATE.md`) has its records
+matched to that part: every turn, skill load and boundary after the answer of a successful `join_evaluation` call,
+subagents' included, carries `eval_ref`, the `ej-` value in that answer. It ends with the session's own successful
+`finish_evaluation_side`, `submit_evaluation_verdict`, `save_evaluation_tests` (not one with `more: true`) or
+`leave_evaluation` call for the same `eval_ref`, that call's turn included, or with the next join. The tools are known by
+name, whatever the connector is called, and only the main thread's calls count: a subagent cannot join for the session.
+A session that never joins sends exactly what it did before the field existed.
+
 SKF Cloud measures a skill from its load to the end of the session, a manual compaction, or the next load of the same
 skill (skill-forge-cloud issue #31). `ask` boundaries and automatic compactions are still sent but no longer end
 a skill's window there.

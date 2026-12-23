@@ -3834,7 +3834,8 @@ async function checkSuggestions(findings, state, repos, offline, base) {
   const taken = new Set([...listDir(path.join(claudeDir(), 'skills')), ...repos.flatMap(repoSkillNames)]);
   const isCandidate = (skill) => typeof skill?.name === 'string' && isSafeName(skill.name) && skill.path === `inventory/skills/${skill.name}`
     && skill.installable !== false && typeof skill.version === 'string' && /^\d+\.\d+\.\d+$/.test(skill.version)
-    && !isWorkstationOnly(skill) && !taken.has(skill.name);
+    && !isWorkstationOnly(skill) && !taken.has(skill.name)
+    && !(Array.isArray(skill.tags) && skill.tags.includes('retired'));
   const candidates = skills.filter(isCandidate).sort((a, b) => a.name.localeCompare(b.name));
   if (candidates.length === 0) return;
   const listed = candidates.map((skill) => {

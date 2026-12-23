@@ -406,10 +406,10 @@
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-t4ZjTtSeduICcGeIGBdzvSg8LzNuFhaPlyXn9xy6M3M=",
+      "integrity": "sha256-I0VzOkYsP40Bt/qM+tJZ03DGUog/MwRWp4qhOfk9i9Q=",
       "files": {
         "HEADER.md": "sha256-9b3fpkP9cEm5esYL2HcsPz3coMnGc+D3KRmSUF6djrs=",
-        "SKILL.md": "sha256-/4ZShKcgRdxdHB/fO3AIQ4zSWmTuOd2ste2xmgv6qI0="
+        "SKILL.md": "sha256-1k8/2uAjMpmGeNK6qcEvS8n/ayPgX7zDgCyOrQiN0II="
       }
     },
     "inventory/skills/llm-integration": {

@@ -314,8 +314,8 @@ from it; the steps are in Docs (section 5b) and in `llms.txt`. Rank the two with
 other paths (doctrine 4).
 
 - **`llms.txt`** served at `/llms.txt`: what the product is and how to set it up, in
-  the same claims as the page. Make it visible to people: a paste-ready prompt ("Read
-  <site>/llms.txt and help me set up <Product>.") on the Docs page, plus a footer link. The landing page may show that one prompt too, as the
+  the same claims as the page. Make it visible to people: a paste-ready prompt
+  ("Read <site>/llms.txt and help me set up <Product>.") on the Docs page, plus a footer link. The landing page may show that one prompt too, as the
   whole of its setup section, since it needs no technical knowledge.
 - **Connect over MCP** (only if the product ships an MCP server), in two places:
   - Landing page: a short text saying the visitor can use the product from their own

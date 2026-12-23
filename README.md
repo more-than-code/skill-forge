@@ -2,7 +2,8 @@
 
 **A skill only matters if it works in your workflow.** Skill Forge keeps the skills and rules
 your coding agents already rely on in one git registry, pins them per repository, and installs
-the same checked copies in Claude Code, Codex, Copilot CLI, Grok and Claude Project threads.
+the same checked copies in Claude Code, Codex, Copilot CLI, Grok Build and Claude
+Project threads.
 
 It is for agent engineering, the way your agents review, test and ship real software, not
 one-off task recipes. Bring your own skills, use them everywhere, evolve them version by version.
@@ -80,8 +81,8 @@ and what each part of the harness does is in [docs/HARNESS.md](docs/HARNESS.md).
 1. **Bring**: write the skills you already use as plain `SKILL.md` files in a git registry.
 2. **Use**: pin them in each repository's `skill-forge.json`; `skf sync` vendors exact,
    hash-locked copies.
-3. **Evaluate** (coming): run each new version against no skill and against the previous
-   version, and gather signals from real use.
+3. **Evaluate** (in [SKF Cloud](#skf-cloud)): give the same real task to two set-ups, such as
+   with and without a skill, and see which one passes, what it cost and how long it took.
 4. **Evolve**: revise a skill as it meets real work and ship a new version through a reviewed
    pull request.
 5. **Share**: propose what works to this registry; others install it as it is or fork it.
@@ -102,7 +103,8 @@ are deployment targets, not the source of truth: change the registry, then sync 
 ## SKF Cloud
 
 Skill Forge is open source and works on its own. SKF Cloud is a separate, hosted service built on
-it, for seeing which skills your projects use and how their versions compare in real use. See
+it, for seeing which skills your projects use, how their versions compare in real use, and which
+set-up does better on the same real task. See
 [skillforgecloud.com](https://skillforgecloud.com). How this repository's harness sends usage to
 it, if you opt in, is in [docs/CLOUD-USAGE.md](docs/CLOUD-USAGE.md).
 
@@ -135,11 +137,11 @@ docs/
   CLOUD-THREADS.md         # skf-cloud reference for Claude Project threads
   DESIGN.md                # architecture, roadmap, design decisions
   HARNESS.md               # how the harness works: each part by job (remediate, detect, recommend, enforce, record)
-  MCP.md                   # MCP server for consumer agents (approved design, not built)
+  MCP.md                   # first design of the MCP server (the live one is in SKF Cloud)
   mcp-architecture.svg     # its architecture diagram
-  PLATFORM.md              # multi-tenant platform design (approved, not built)
-  CONSOLE.md               # web console design (approved, not built)
-  EVALS.md                 # evaluation workflow, suites and metrics (approved, not built)
+  PLATFORM.md              # first design of the multi-tenant platform (now SKF Cloud)
+  CONSOLE.md               # first design of the web console (the live one is in SKF Cloud)
+  EVALS.md                 # suite-based evaluation design (its runner is not built; Evaluate in SKF Cloud is live)
   SHOWCASE.md              # skill showcase format and rules for the Site
   DD-WORKER-JOBS.md        # draft requirements for the Defect Drainer worker (generic jobs, BYOK)
   platform-architecture.svg # platform diagram

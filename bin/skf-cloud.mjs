@@ -5774,9 +5774,43 @@ function servedSkillTexts(records) {
   return served;
 }
 
+// The SKF Cloud MCP tools that start and end a session's part in an evaluation, whatever the connector is called. The
+// names, and eval_ref in the join's answer, are a contract with skill-forge-cloud (its docs/EVALUATE.md).
+const EVAL_TOOL = /^mcp__.+__(join_evaluation|finish_evaluation_side|save_evaluation_tests|submit_evaluation_verdict|leave_evaluation)$/;
+const EVAL_REF = /"eval_ref"\s*:\s*"(ej-[a-z0-9]{12})"/;
+
+/**
+ * The parts of evaluations a session took, oldest first: { ref, from, to }, from the join's answer to the call that
+ * ends it (null while it is open). A call that failed, or has no answer yet, starts and ends nothing.
+ */
+function evaluationParts(records, calls) {
+  const wanted = calls.map((call) => ({ ...call, tool: EVAL_TOOL.exec(call.name)?.[1] })).filter((call) => call.tool && !call.failed);
+  if (!wanted.length) return [];
+  const answers = new Map();
+  for (const record of records) {
+    if (record.type !== 'user' || !Array.isArray(record.message?.content)) continue;
+    for (const block of record.message.content) if (block?.type === 'tool_result') answers.set(block.tool_use_id, { at: timeOf(record), content: block.content });
+  }
+  const parts = [];
+  for (const call of wanted) {
+    const answer = answers.get(call.id);
+    if (!answer || answer.at === null) continue;
+    if (call.tool === 'join_evaluation') {
+      const texts = typeof answer.content === 'string' ? [answer.content] : Array.isArray(answer.content) ? answer.content.map((block) => block?.text) : [];
+      const ref = texts.map((value) => (typeof value === 'string' ? EVAL_REF.exec(value)?.[1] : null)).find(Boolean);
+      if (ref) parts.push({ ref, from: answer.at, to: null });
+    } else if (call.tool !== 'save_evaluation_tests' || call.input.more !== true) {
+      const part = parts.find((entry) => entry.ref === call.input.eval_ref && entry.to === null);
+      if (part) part.to = call.at;
+    }
+  }
+  return parts;
+}
+
 /**
  * The records to send from one session's transcript: lines from `from` on (the cursor), and its subagents'.
- * DD claims and stage marks are read from the whole transcript, so a turn inside a claim gets work_ref and stage.
+ * DD claims and stage marks are read from the whole transcript, so a turn inside a claim gets work_ref and stage, and
+ * so are evaluations: every record of a part the session took in one gets its eval_ref.
  */
 function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {}, fullNames = {}, now = Date.now(), end = null }) {
   const lines = readTranscriptLines(transcript);
@@ -5796,6 +5830,12 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
     const ref = `dd:${item}`;
     return { ...(/^[a-z]+:[A-Za-z0-9._-]{1,120}$/.test(ref) ? { work_ref: ref } : {}), stage: marks.at(-1)?.stage ?? 'diagnose' };
   };
+  const parts = evaluationParts(records.filter(Boolean), calls);
+  /** The evaluation part a time falls in: the latest one joined before it, unless it had ended. */
+  const evalAt = (at) => {
+    const part = parts.filter((entry) => entry.from < at).at(-1);
+    return part && (part.to === null || at <= part.to) ? { eval_ref: part.ref } : {};
+  };
   const fresh = (at) => at !== null && now - at <= CLOUD_MAX_AGE_MS && at <= now + 60000;
   const slugs = new Map();
   const repoAt = (cwd) => {
@@ -5810,7 +5850,7 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
       if (!fresh(turn.at) || !/^[A-Za-z0-9_-]{1,128}$/.test(turn.id)) continue;
       const { at, cwd, ...rest } = turn;
       const repo = repoAt(cwd);
-      out.turns.push({ ...rest, at: new Date(at).toISOString(), ...(repo ? { repo } : {}), ...workAt(at) });
+      out.turns.push({ ...rest, at: new Date(at).toISOString(), ...(repo ? { repo } : {}), ...workAt(at), ...evalAt(at) });
     }
   };
   // A load is sent with a version only when the text it served holds that version's installed body; with no served
@@ -5830,7 +5870,7 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
       const cwd = newRecords.find((record) => Array.isArray(record?.message?.content) && record.message.content.some((block) => block?.id === call.id))?.cwd;
       const origin = skillOrigin(name, versions, cwd, skillSources);
       if (origin.version !== undefined && !servesInstalled(name, served.get(call.id))) delete origin.version;
-      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: origin.source === 'declared' && fullNames[name] ? fullNames[name] : name, ...origin, sidechain });
+      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: origin.source === 'declared' && fullNames[name] ? fullNames[name] : name, ...origin, sidechain, ...evalAt(call.at) });
     }
   };
   const mainNew = records.slice(from).filter(Boolean);
@@ -5845,7 +5885,7 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
     const kind = ask ? 'ask' : record.type === 'system' && record.subtype === 'compact_boundary' ? 'compact' : null;
     // The compaction's trigger: compactMetadata.trigger in transcripts (compact_metadata in the SDK's stream).
     const trigger = kind === 'compact' ? (record.compactMetadata ?? record.compact_metadata)?.trigger : undefined;
-    if (kind) out.boundaries.push({ id: record.uuid, at: new Date(at).toISOString(), kind, ...(trigger === 'manual' || trigger === 'auto' ? { trigger } : {}) });
+    if (kind) out.boundaries.push({ id: record.uuid, at: new Date(at).toISOString(), kind, ...(trigger === 'manual' || trigger === 'auto' ? { trigger } : {}), ...evalAt(at) });
   }
   for (const file of sidechainFiles(transcript)) {
     let side;
@@ -5861,7 +5901,7 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
     addLoads(sideNew, true, servedSkillTexts(sideRecords.filter(Boolean)));
     cursorNext[file] = side.length;
   }
-  if (end !== null && fresh(end)) out.boundaries.push({ id: 'session-end', at: new Date(end).toISOString(), kind: 'end' });
+  if (end !== null && fresh(end)) out.boundaries.push({ id: 'session-end', at: new Date(end).toISOString(), kind: 'end', ...evalAt(end) });
   return { records: out, cursor: cursorNext };
 }
 

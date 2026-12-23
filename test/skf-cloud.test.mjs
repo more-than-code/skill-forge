@@ -1289,6 +1289,22 @@ test('doctor lists the installable registry skills nothing installs or declares 
   assert.doesNotMatch(found[0].fix, /Where it clearly applies, open a PR/);
 });
 
+test('a skill tagged retired is never suggested; when only retired ones remain, there is no finding', async () => {
+  const { mirror, suggestions } = await suggestSetup();
+  const registryFile = path.join(mirror.root, 'registry.json');
+  const registry = JSON.parse(await read(registryFile));
+  registry.skills.push({ type: 'skill', name: 'omega', version: '0.3.0', scope: 'custom', path: 'inventory/skills/omega', installable: true, tags: ['retired', 'api'] });
+  await fs.writeFile(registryFile, JSON.stringify(registry));
+  const found = await suggestions();
+  assert.equal(found.length, 1);
+  assert.doesNotMatch(JSON.stringify(found), /omega/, 'neither the evidence nor the fix names it');
+  assert.equal(found[0].evidence, '2 registry skill(s) are neither installed nor declared by a repo: beta 0.1.0, gamma 0.2.0 [frontend, workflow]');
+  // Retire every remaining candidate: nothing left to suggest.
+  for (const entry of registry.skills) if (['beta', 'gamma'].includes(entry.name)) entry.tags = [...(entry.tags || []), 'retired'];
+  await fs.writeFile(registryFile, JSON.stringify(registry));
+  assert.deepEqual(await suggestions(), []);
+});
+
 test('a skill a repo declares, keeps locally or commits is not suggested; no candidates, no finding', async () => {
   const { reposDir, suggestions } = await suggestSetup();
   await writeFiles(reposDir, {

@@ -52,10 +52,11 @@ import {
 } from '../lib/hosts.js';
 import { composeRuleSections, parseRuleSections } from '../lib/rule-sections.js';
 import {
-  IMPORT_SHORT_NAMES, OFFICIAL_NAMESPACE, catalogConfig, fetchCatalogSkill, fullNamesFor, pickCatalogRow, readCatalog, shortOf
+  IMPORT_SHORT_NAMES, OFFICIAL_NAMESPACE, catalogConfig, fetchCatalogSkill, fetchOfficialSkill, fullNamesFor, officialKeys, pickCatalogRow, readCatalog,
+  readOfficialCatalog, shortOf
 } from '../lib/catalog.js';
 import {
-  VERSION_INDEX_NAME, buildVersionIndex, changedWithoutBump, checkVersionIndex, historyState, lockReader, resolveOlderSkill, versionIndexPath
+  VERSION_INDEX_NAME, buildVersionIndex, changedWithoutBump, checkVersionIndex, compareVersions, historyState, lockReader, resolveOlderSkill, versionIndexPath
 } from '../lib/version-index.js';
 
 const execFileAsync = promisify(execFile);
@@ -1949,11 +1950,48 @@ async function homeProvidedSkills(projectRoot, resolution, noHome) {
   return { provided, conflicts };
 }
 
+/** SKF Cloud's signed rows of the official skills; [] when they are read from this checkout only, or (with a warning) unreadable. */
+async function officialCatalogRows() {
+  const keys = officialKeys();
+  if (keys.length === 0) return [];
+  try {
+    return await readOfficialCatalog(catalogConfig(), keys);
+  } catch (error) {
+    console.error(chalk.yellow(`  note: ${error.message}; official skills come from this checkout.`));
+    return [];
+  }
+}
+
+/**
+ * Of the declared skills (`wanted`: short name to declarations), the official ones SKF Cloud has a newer version in
+ * range for than this checkout, or that this checkout lacks, fetched into the cache and added to `found`.
+ */
+async function resolveOfficialSkills(registry, wanted, rows, isOfficial, found) {
+  for (const [short, declarations] of wanted) {
+    if (!rows.some((row) => row.name === short) || !declarations.every(({ declared }) => isOfficial(declared))) continue;
+    const { skill } = resolveSkill(registry, short);
+    const pick = pickCatalogRow(rows, short, declarations.map(({ range }) => range));
+    if (skill && !(pick.row && compareVersions(pick.row.version, skill.version) > 0)) continue;
+    if (pick.problem) throw new Error(`Skill "${declarations[0].declared}" ${pick.problem}.`);
+    const { row } = pick;
+    let sourceDir;
+    try {
+      sourceDir = await fetchOfficialSkill(catalogConfig(), row);
+    } catch (error) {
+      if (!skill) throw error;
+      console.error(chalk.yellow(`  note: ${row.full} ${row.version} was not read from SKF Cloud (${error.message}); it comes from this checkout.`));
+      continue;
+    }
+    found.set(short, { full: row.full, names: new Set(declarations.map(({ declared }) => declared)), shortMeansThis: true,
+      skill: { name: short, version: row.version, ...(row.commit ? { commit: row.commit } : {}), catalog: row.source ?? OFFICIAL_NAMESPACE, sourceDir } });
+  }
+}
+
 /**
  * Every name the profile and overlay declare, with its ranges, that the registry has no installable skill for, resolved
  * from the SKF Cloud catalog (spec #190) and fetched into the cache, keyed by short name: { skill, full, names (the
  * declared names that mean it), shortMeansThis }. Reads the catalog only when such a name exists; a name the catalog
- * lacks too is left for resolveDeclared's usual error. Two different skills with one short name are an error here: they
+ * lacks too is left for resolveDeclared's usual error. Official skills come from resolveOfficialSkills first. Two different skills with one short name are an error here: they
  * would share a folder.
  */
 async function resolveCatalogSkills(registry, manifest, overlay = null) {
@@ -1964,9 +2002,12 @@ async function resolveCatalogSkills(registry, manifest, overlay = null) {
   }
   for (const [name, range] of Object.entries(manifest.skills?.dependencies || {})) add(name, range, PROJECT_MANIFEST_NAME);
   for (const [name, range] of Object.entries(overlay?.skills?.dependencies || {})) add(name, range, PROJECT_OVERLAY_NAME);
-  const isOfficial = (name) => Boolean(resolveSkill(registry, name).skill?.installable);
+  const officialRows = wanted.size > 0 ? await officialCatalogRows() : [];
+  const isOfficial = (name) => Boolean(resolveSkill(registry, name).skill?.installable)
+    || (!resolveSkill(registry, name).skill && officialRows.some((row) => [row.name, row.full].includes(name)));
   const missing = [...wanted.values()].flat().map(({ declared }) => declared).filter((name) => !isOfficial(name));
   const found = new Map();
+  await resolveOfficialSkills(registry, wanted, officialRows, isOfficial, found);
   const config = catalogConfig();
   if (missing.length === 0 || !config) return found;
   let rows;
@@ -3587,9 +3628,16 @@ async function runProjectAdd(projectRoot, skillNames, { syncHint }) {
   manifest.skills.dependencies = manifest.skills.dependencies || {};
 
   let catalogRows;
+  let officialRows;
   for (const name of names) {
     const { skill: registrySkill } = resolveSkill(registry, name);
     let skill = registrySkill;
+    if (!skill) {
+      officialRows ??= await officialCatalogRows();
+      const pick = pickCatalogRow(officialRows, name);
+      if (pick?.problem) throw new Error(`Skill "${name}" ${pick.problem}.`);
+      if (pick) skill = { name: pick.row.name, version: pick.row.version, installable: true, tags: Array.isArray(pick.row.tags) ? pick.row.tags : [] };
+    }
     // A name the registry lacks may be a third-party skill in the SKF Cloud catalog (spec #190): its live version.
     if ((!skill || !skill.installable) && catalogConfig()) {
       catalogRows ??= await readCatalog(catalogConfig()).catch((error) => {

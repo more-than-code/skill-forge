@@ -4,6 +4,10 @@ A showcase presents one skill the way the landing page presents the product: wha
 a team, how it works, the workflow, and a real run. The Site shows it on the skill's page
 (`/skills/<name>`), above the install snippet and file list. A skill without one keeps the plain page.
 
+**The Site has its own copies.** Since 2026-12-23 it reads showcases from `showcase/<skill>/` in
+[skill-forge-site](https://github.com/more-than-code/skill-forge-site), in the format below, so write or change one there.
+The folders in this repository are no longer read by the Site and go when the skills move out.
+
 ## Where it lives
 
 ```
@@ -21,8 +25,8 @@ way must lose its showcase folder in the same PR, or `validate` fails.
 
 `node bin/cli.js validate` checks every folder: the name is an installable registry skill,
 `showcase.json` has exactly the fields below, every named image exists and is small enough, and the
-folder holds no other files. The Site copies showcases when its catalog snapshot is refreshed
-(`pnpm catalog`), so a showcase goes public with the next snapshot of `main`.
+folder holds no other files. In the Site's repository `pnpm catalog` checks them, and a showcase goes
+public with the Site's next release.
 
 ## showcase.json
 

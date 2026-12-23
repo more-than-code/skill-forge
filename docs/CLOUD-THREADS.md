@@ -101,6 +101,21 @@ no API for Project settings. What each line does:
   retry.
   `SKF_CATALOG_RAW` overrides the raw-file host (tests and mirrors); a local-path `SKF_BASE`
   reads `<base>/catalog/skills.json` and `<base>/github/<owner>/<repo>/`.
+- Official skills from SKF Cloud (skill-forge-cloud issue #163): the same catalog lists Skill Forge's own skills and serves
+  their text (`GET <catalog>/catalog/v1/skills/skill-forge/<name>/<version>`), each version signed with Ed25519 over its
+  name, version, status and file hashes. The installer holds the public keys (`OFFICIAL_KEYS`, a list, so a new key can
+  be added before the old one goes; `SKF_OFFICIAL_KEYS` adds one for a trial). **While that list is empty, official
+  skills come from the registry repository only, as before.** With a key, it takes the live version, or for ranges the
+  highest version inside every range, checks the signature and every hash, and fetches text only for a skill whose files
+  differ. The catalog is then read at every thread start, also when main has not moved, so a new version needs no release.
+  - The registry repository is the second source while it has the skill: when the catalog or a text cannot be read, when a
+    signature is missing or wrong or a hash differs, and when the registry has a newer version than the catalog. A
+    copy newer than the registry's stays instead of going back. A skill only SKF Cloud has keeps its installed copy.
+    Doctor reports an unreadable catalog, a text that failed and a wrong signature as `D-catalog-unreachable`.
+  - `SKF_REF` then fixes the installer, rules and subagents, not the skills: pin a skill by its version range.
+  - A retired official skill installs no stub. Doctor (`D-skill-retired`) and the `Retired:` line still name what replaces it.
+  - `state.json` `officialSkills` records what came from SKF Cloud. `SKF_OFFICIAL_SKILLS=repo` in the environment puts
+    official skills back on the registry repository.
 - Full names (`docs/PROJECT-SKILLS.md`, "Full names"): every list accepts `<namespace>/<short name>`
   beside the short name; the folder is the short name. Of two skills with one short name the first
   (`SKF_SKILLS`, then the Project's list, then repositories by name) is installed and the other is

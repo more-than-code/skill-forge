@@ -105,7 +105,7 @@ are deployment targets, not the source of truth: change the registry, then sync 
 
 Skill Forge is open source and works on its own. SKF Cloud is a separate, hosted service built on
 it, for seeing which skills your projects use, how their versions compare in real use, and which
-set-up does better on the same real task. See
+set-up does better on the same real task. Sign-in is by invitation for now. See
 [skillforgecloud.com](https://skillforgecloud.com). How this repository's harness sends usage to
 it, if you opt in, is in [docs/CLOUD-USAGE.md](docs/CLOUD-USAGE.md).
 

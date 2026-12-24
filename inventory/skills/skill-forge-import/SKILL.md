@@ -174,10 +174,8 @@ Skill Forge installs a skill in two ways. A **declared install** comes from a re
 Project. A **session install** puts a
 skill into this one cloud session or thread only and declares it nowhere. For a task outside the
 repo's own work, such as competitor research, do a session install of a skill from the **SKF
-catalog**. The SKF catalog is every skill in
-the registry (`registry.json`): Skill Forge's own skills and the third-party skills imported
-through steps 1 to 4. One of your organization's own skills in SKF Cloud, named in full
-(`<organization>/<skill>`), can be session-installed too ("An organization's own skill", below).
+catalog** in SKF Cloud: Skill Forge's own skills and the approved third-party skills. One of your organization's own skills in SKF Cloud, named in full
+(`<organization>/<skill>`), can be session-installed too.
 Nothing else gets a session install. Use it when the owner, or the note that started the
 thread, asks for a session install (or a skill for this thread or this task only; in that note
 `session install: <skill>`, or the older `this thread only: <skill>`); the steward's
@@ -190,68 +188,36 @@ asked for.
 did not install alone. In a local session `~/.claude/skills/` is shared by every session on the
 machine, so do not install: read the skill's `SKILL.md` and follow it.
 
-1. **Check the name.** It must be in the SKF catalog (`skf skill list --json`, or doctor's
-   `D-skill-suggest`), or in an open registry PR that has an approving review (its branch). A skill
-   outside the catalog, even from a `trustedSources` repository, is imported first (steps 1 to
-   4, the owner's call); offer that and stop. If `~/.claude/skills/<name>` already exists,
-   stop: it is installed or declared, so load it.
+1. **Check the name.** It must be in the SKF catalog, or be one of your organization's own skills
+   by its full name: `suggest_skills` or `list_skills` of the Skill Forge connector, or doctor's
+   `D-skill-suggest`. A skill outside both, even from a `trustedSources` repository, is imported
+   first (steps 1 to 4, the owner's call); offer that and stop. If `~/.claude/skills/<name>`
+   already exists, stop: it is installed or declared, so load it.
 
    **No exact match:** the name may be a near miss (`remote-to-cloud` for
-   `local-to-cloud-migration`). Search the catalog's names and descriptions for the name's words
-   and the task's words: `skf skill list --json` in a skill-forge checkout, or anywhere:
+   `local-to-cloud-migration`). Call `suggest_skills` with the task in plain words, and
+   `list_skills` with the name's words as `query`, and read the descriptions of the hits. When
+   exactly one clearly does the task, install it and name the swap in the report (step 4: "asked
+   for `<name>`, installed `<match>`: <why>"). When several fit, or none clearly does, list them
+   and ask the owner once; with none at all, offer the import as above. Without the connector,
+   ask the owner for the exact name.
+2. **Install**, one command for every skill, by the name the catalog gives it (an organization's
+   own skill always by its full name, `<organization>/<skill>`):
 
    ```bash
-   tmp=$(mktemp -d) && git clone -q --depth 1 --filter=blob:none --sparse \
-       https://github.com/more-than-code/skill-forge "$tmp" \
-     && git -C "$tmp" sparse-checkout set --no-cone '/inventory/skills/*/SKILL.md' \
-     && for f in "$tmp"/inventory/skills/*/SKILL.md; do
-          sed -n '2,/^---$/p' "$f" | tr '\n' ' ' | grep -qiE 'remote|cloud' \
-            && basename "$(dirname "$f")"; done
-   rm -rf "$tmp"
+   node ~/.claude/skill-forge/skf-cloud.mjs session-install <skill>
    ```
 
-   (replace `remote|cloud` with the words). Read the descriptions of the hits. When exactly one
-   clearly does the task, install it and name the swap in the report (step 4: "asked for
-   `<name>`, installed `<match>`: <why>"). When several fit, or none clearly does, list them and
-   ask the owner once; with none at all, offer the import as above.
-2. **Install** (for a skill whose PR has not merged, its branch in place of `main`; `--branch` takes a branch or tag, not a commit):
-
-   ```bash
-   name=<skill>; ref=main
-   dest="$HOME/.claude/skills/$name"; tmp=$(mktemp -d)
-   [[ "$name" =~ ^[a-z0-9][a-z0-9-]*$ ]] && git clone -q --depth 1 --filter=blob:none --sparse --branch "$ref" \
-       https://github.com/more-than-code/skill-forge "$tmp" \
-     && git -C "$tmp" sparse-checkout set "inventory/skills/$name" \
-     && test -f "$tmp/inventory/skills/$name/SKILL.md" && test ! -e "$dest" \
-     && cp -R "$tmp/inventory/skills/$name" "$dest" \
-     && node -e 'const fs = require("fs"); const [reg, name, ref, out] = process.argv.slice(1); let version;
-         try { version = JSON.parse(fs.readFileSync(reg, "utf8")).skills.find((s) => s.name === name).version; } catch {}
-         fs.writeFileSync(out, JSON.stringify({ ...(version ? { version } : {}), ref, at: new Date().toISOString() }) + "\n");' \
-         "$tmp/registry.json" "$name" "$(git -C "$tmp" rev-parse HEAD)" "$dest/.skf-session-install" \
-     && echo "installed $name @ $(git -C "$tmp" rev-parse --short HEAD)"
-   rm -rf "$tmp"
-   ```
-
-   The last step writes a marker, `~/.claude/skills/<name>/.skf-session-install` (the version
-   from the clone's `registry.json`, the commit and the time). The usage hook reads it to send
-   this skill's loads to SKF Cloud as a session install with its version; without it they count
-   as External. Removing the skill removes the marker.
-
-   **An organization's own skill** is private and not in that repository. Skip step 1's catalog search
-   and the block above; install it by its full name (from the Skill Forge connector's
-   `suggest_skills` or `list_org_skills`):
-
-   ```bash
-   node ~/.claude/skill-forge/skf-cloud.mjs session-install <organization>/<skill>
-   ```
-
-   It installs the live version with its marker, or writes nothing and says why in one line. Pass
-   that line on:
+   It installs the live version from SKF Cloud, checked against the catalog, or writes nothing
+   and says why in one line. No `git` is needed, and no token for a public skill. It also writes a marker,
+   `~/.claude/skills/<skill>/.skf-session-install`, which the usage hook reads to count the
+   skill's loads as a session install with its version. When it does not install, pass its line on:
    - **Organization skills are off for this environment's token:** the owner or an admin decides
      that, on the page the line names. Do not get around it by saving `get_skill`'s text to disk.
    - **Already in `~/.claude/skills`:** load it.
-   - **Usage text, exit 2, for a correct full name:** this thread's script is older than the
-     command. Read the skill with `get_skill` for now; a thread started later has the command.
+   - **Retired:** offer the replacement the line names.
+   - **Usage text, exit 2, for a correct name:** this thread's script is older than the command.
+     Read the skill with `get_skill` for now; a thread started later has the command.
 
    Never copy an organization skill's text into a repository, an issue, a pull request or a log.
 
@@ -260,7 +226,7 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
    of the work so it is ready when needed. If the Skill tool still answers "Unknown skill",
    read `~/.claude/skills/<name>/SKILL.md` and follow it; the work is the same, only the
    thread's skill-use record misses it.
-4. **Report it** in one line: the skill, its version or commit, "session install, not
+4. **Report it** in one line: the skill, its version, "session install, not
    declared", and the name asked for if step 1 took a near match. If it proves useful beyond this task, offer a declared install (step 6).
 5. **Remove it** only when the owner asks, or before the same thread moves on to work the skill
    should not steer: `rm -rf ~/.claude/skills/<name>` (the thread drops it after a moment, like

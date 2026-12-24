@@ -1181,6 +1181,11 @@
         "version": "0.1.8",
         "commit": "a61bde0742f483f3a8339b46afdbb23f73030557",
         "integrity": "sha256-R04DnTjIXUKlfvUDKItGY82KLCSozzRFYWKX9Yo5yDM="
+      },
+      {
+        "version": "0.1.9",
+        "commit": "ea2fab0cfd147f1f869c8627e52fca7f6c7d8c72",
+        "integrity": "sha256-58wtddVxyalbzKggRvg5SrDw/2/WAfQ9b3thWmFyWwk="
       }
     ],
     "skill-forge-project": [

@@ -122,7 +122,7 @@ repository to each Project that needs it.
 - **One session only:** `skf-cloud.mjs session-install <organization>/<skill>`, in a cloud session, installs the
   highest live version for that session (spec issue #248). It reads with the same token, so it is refused while the
   switch is off; it never replaces a skill that is there, and changes neither `state.json` nor any list. The steps
-  are in the `skill-forge-import` skill, section 9.
+  are in the `skill-forge-import` skill, section 9. The same command installs public skills ([CLOUD-THREADS.md](CLOUD-THREADS.md)).
 - **Every thread start** checks them, also when Skill Forge's `main` has not moved.
 - Short-name clashes, project removals and edited copies work as for any skill.
 

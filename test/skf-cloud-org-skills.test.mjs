@@ -541,7 +541,26 @@ test('a session install that cannot be done writes nothing and says why in one l
   }
 });
 
-test('a session install never replaces a skill, and a name that is not a full name asks nothing', async () => {
+test('a session install takes a public skill from its author by its full name, whatever the token may read', async () => {
+  const w = await world();
+  for (const [label, answer, env] of [['read', null, {}], ['switch off', 403, {}], ['server down', 500, {}], ['no token', null, { SKF_CLOUD_URL: undefined, SKF_CLOUD_TOKEN: undefined }]]) {
+    w.cloud.answer = answer;
+    const { code, out } = await sessionInstall(w, 'acme/video', env);
+    assert.deepEqual([code, out], [0, 'installed acme/video 0.2.0: session install, not declared\n'], label);
+    const dir = path.join(w.homeDir, '.claude/skills/video');
+    assert.equal(await fs.readFile(path.join(dir, 'SKILL.md'), 'utf8'), text('acme/video@0.2.0'));
+    const { at, ...marker } = JSON.parse(await fs.readFile(path.join(dir, '.skf-session-install'), 'utf8'));
+    assert.deepEqual(marker, { version: '0.2.0', name: 'acme/video' });
+    await fs.rm(dir, { recursive: true });
+  }
+  // Its short name never means it.
+  const { code, err } = await sessionInstall(w, 'video');
+  assert.equal(code, 1);
+  assert.match(err, /^video not installed: not in the SKF Cloud catalog\n$/);
+  assert.deepEqual(w.cloud.asked, []);
+});
+
+test('a session install never replaces a skill, and a name that is not one asks nothing', async () => {
   const w = await world();
   w.cloud.org.skills = [skill('tiny/house')];
   await writeFiles(w.homeDir, { '.claude/skills/house/SKILL.md': 'mine\n' });
@@ -549,7 +568,7 @@ test('a session install never replaces a skill, and a name that is not a full na
   assert.equal(taken.code, 1);
   assert.match(taken.err, /already in ~\/\.claude\/skills/);
   assert.deepEqual(await w.skills(), { house: 'mine' });
-  for (const bad of ['house', 'tiny/../house', 'tiny/a/b', '--help', '', [], ['tiny/house', 'tiny/posts']]) {
+  for (const bad of ['tiny/../house', 'tiny/a/b', '--help', '', [], ['tiny/house', 'tiny/posts']]) {
     const { code, err } = await sessionInstall(w, bad);
     assert.equal(code, 2, String(bad));
     assert.match(err, /^usage: /);

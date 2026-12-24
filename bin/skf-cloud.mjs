@@ -874,7 +874,7 @@ function catalogRawBase(base, owner, repo, env = process.env) {
 // each version, so its database alone cannot put a skill in a thread: a version with no signature by one of these keys
 // is not used. Raw Ed25519 public keys, 64 hex characters each; the same list as lib/catalog.js. While the list is
 // empty, official skills come from the registry repository only. SKF_OFFICIAL_KEYS adds keys (tests, a trial environment).
-const OFFICIAL_KEYS = [];
+const OFFICIAL_KEYS = ['07c6c4cd3000884cf2dfd517dd613b8f3cbccacde23aa8a3ef719cd18db0e3e7'];
 const OFFICIAL_SEEN_REPO = 'repo';
 const OFFICIAL_TEXT_TIMEOUT_MS = 10000;
 const OFFICIAL_REFRESH_TEXT_TIMEOUT_MS = 3000; // a refresh has 10 s for everything

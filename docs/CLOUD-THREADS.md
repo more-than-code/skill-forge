@@ -104,8 +104,8 @@ no API for Project settings. What each line does:
 - Official skills from SKF Cloud (skill-forge-cloud issue #163): the same catalog lists Skill Forge's own skills and serves
   their text (`GET <catalog>/catalog/v1/skills/skill-forge/<name>/<version>`), each version signed with Ed25519 over its
   name, version, status and file hashes. The installer holds the public keys (`OFFICIAL_KEYS`, a list, so a new key can
-  be added before the old one goes; `SKF_OFFICIAL_KEYS` adds one for a trial, in hex or in the base64 SKF Cloud logs; the log says when a value is not a key). **While that list is empty, official
-  skills come from the registry repository only, as before.** With a key, it takes the live version, or for ranges the
+  be added before the old one goes; `SKF_OFFICIAL_KEYS` adds one for a trial, in hex or in the base64 SKF Cloud logs; the
+  log says when a value is not a key). An empty list would mean the registry repository only. It takes the live version, or for ranges the
   highest version inside every range, checks the signature and every hash, and fetches text only for a skill whose files
   differ. The list is then read at every thread start, also when main has not moved, so a new version needs no release;
   when nothing it says about this environment's skills changed (`state.json` `officialSeen`), or it cannot be read, that

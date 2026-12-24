@@ -27,8 +27,18 @@ Outside this section, a plain "environment" on this page is Claude's; the other 
 
 **The token is what joins them.** You create an ingest token for the SKF Cloud environment and paste it into the Claude
 environment's variables ([below](#turning-it-on)). Nothing else links the two: SKF Cloud never reads or changes your Claude
-settings, and equal names mean nothing. Use a separate SKF Cloud environment for each Claude Project. Two that share a token
-report as one, and each install report replaces the other's.
+settings, and equal names mean nothing.
+
+One SKF Cloud environment can have many tokens; an ingest token belongs to one environment, or to one computer.
+
+**The same token in a second place** still works, because a token is like a password: whoever holds it can use it, so SKF
+Cloud cannot block this. But the second place then counts as the first:
+
+- All usage of both is counted under the token's own environment, and in its project.
+- Each install report replaces the other's, so the Console shows the skills of whichever place reported last.
+- The second place gets the skill and rule lists of the token's project, not of its own.
+
+So give each Claude Project its own SKF Cloud environment and its own token.
 
 **Its parts:**
 

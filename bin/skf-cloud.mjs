@@ -36,6 +36,10 @@
 //            edited. One at a time (refresh.lock). With SKF_REFRESH_FAILED=<reason> (the hook's
 //            bootstrap failed) it only records the failure, offline. Always exits 0;
 //            SKF_REFRESH=0 at setup leaves the hook out.
+//   session-install <organization>/<skill>
+//            Cloud sessions only: install one of the organization's own skills for this session alone, declared
+//            nowhere (docs/PROJECT-SKILLS.md, "Organization skills"). Never replaces a skill that is there. Exit 0
+//            installed, 1 with one line why not, 2 for a name that is not one.
 //   installed [--json]
 //            Read-only, from local files: the rules variant, every rule's state and what set it, the opt-in
 //            rules that are on (and the repos that switched them on) and those available, the subagents,
@@ -1037,6 +1041,7 @@ const ORG_TEXT_TIMEOUT_MS = 10000;
 const ORG_LIST_MAX_BYTES = 8 * 1024 * 1024;
 const ORG_TEXT_MAX_BYTES = 16 * 1024 * 1024;
 const ORG_SKILLS_OFF = 'this environment is not allowed to read them';
+const ORG_SKILLS_ALLOW = 'An owner or admin turns them on: Allow skills beside the token on the Console\'s Tokens page, or set_token_skills with the Skill Forge connector.';
 const ORG_NOT_FOUND = 'not found in this organization or the catalog';
 
 /** GET a JSON answer with the environment's token; { status, body }, or { error } with a reason for people. */
@@ -2084,7 +2089,7 @@ function leftOutLines(state, needs) {
     .filter((name) => state.skipped[name]?.reason !== 'project-excluded');
   const off = state.orgSkillsError === ORG_SKILLS_OFF ? orgMissing(state, declared) : [];
   const lines = off.length === 0 ? [] : [`not installed: ${off.join(', ')}: organization skills are off for this environment's token. `
-    + 'An owner or admin turns them on: Allow skills beside the token on the Console\'s Tokens page, or set_token_skills with the Skill Forge connector. '
+    + `${ORG_SKILLS_ALLOW} `
     + 'They install at the next thread start; install --top-up adds those on the Project\'s list or in a repo to this thread.'];
   for (const name of declared.filter((entry) => !off.includes(entry) && !isRecorded(state, entry))) {
     const clash = clashOf(state, name);
@@ -2259,6 +2264,67 @@ async function runTopUp(args) {
   }
   process.stdout.write(`${lines.join('\n')}\n`);
   if (failed.length > 0) process.exitCode = 1;
+}
+
+/**
+ * Installs one of the organization's own skills into this cloud session only (spec issue #248): the folder and its
+ * session-install marker, and nothing else. state.json is not touched, so no other session or thread start knows it.
+ */
+async function runSessionInstall(args) {
+  const [name] = args;
+  if (args.length !== 1 || !FULL_NAME.test(name)) {
+    process.stderr.write('usage: skf-cloud.mjs session-install <organization>/<skill>\n');
+    process.exitCode = 2;
+    return;
+  }
+  try {
+    const row = await sessionInstall(name);
+    process.stdout.write(`installed ${row.name} ${row.version}: session install, not declared\n`);
+  } catch (error) {
+    const reason = error.message === ORG_SKILLS_OFF ? `organization skills are off for this environment's token. ${ORG_SKILLS_ALLOW}` : error.code ?? error.message;
+    process.stderr.write(`${name} not installed: ${reason}\n`);
+    process.exitCode = 1;
+  }
+}
+
+/** The row installed; throws with the reason when nothing was written. */
+async function sessionInstall(name) {
+  if (!inThread()) throw new Error('a session install is for cloud sessions; here every session shares ~/.claude/skills');
+  const short = shortOf(name);
+  const dest = path.join(claudeDir(), 'skills', short);
+  assertNoSymlink(dest);
+  if (lstatOf(dest)) throw new Error(`a skill named ${short} is already in ~/.claude/skills`);
+  const config = cloudConfig();
+  if (!config.url) throw new Error(config.off ?? 'SKF_CLOUD_URL and SKF_CLOUD_TOKEN are not set');
+  const deadline = AbortSignal.timeout(INSTALL_DEADLINE_MS);
+  const read = await readOrgSkills(() => {}, deadline);
+  if (read === null) throw new Error('this SKF Cloud does not serve organization skills');
+  if (read.error) throw new Error(read.error);
+  // Declared under an old name of the organization, it is the same skill; the list has the current one.
+  const own = read.names.some((org) => name.startsWith(`${org}/`));
+  const versions = read.rows.filter((row) => own && row.name === `${read.names[0]}/${short}`).sort((a, b) => compareSemver(b.version, a.version));
+  const row = versions.find(({ status }) => status === 'live');
+  if (!row) throw new Error(versions.length > 0 ? 'this organization has no live version of it' : 'not one of this organization\'s own skills');
+  if (row.bad) throw new Error(`${row.version} has a file list this version of skf-cloud cannot use`);
+  const files = { ...await readOrgText(row, deadline), '.skf-session-install': `${JSON.stringify({ version: row.version, name: row.name, at: new Date().toISOString() })}\n` };
+  // Written whole beside the skills folder, then moved in: a session never sees half a skill.
+  const parent = path.join(claudeDir(), 'skill-forge');
+  assertNoSymlink(parent);
+  fs.mkdirSync(parent, { recursive: true });
+  const staged = fs.mkdtempSync(path.join(parent, 'session-install-'));
+  try {
+    for (const [rel, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(staged, rel)), { recursive: true });
+      fs.writeFileSync(path.join(staged, rel), content);
+    }
+    fs.chmodSync(staged, 0o755); // mkdtemp makes it 0700
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    if (lstatOf(dest)) throw new Error(`a skill named ${short} is already in ~/.claude/skills`);
+    fs.renameSync(staged, dest);
+  } finally {
+    fs.rmSync(staged, { recursive: true, force: true });
+  }
+  return row;
 }
 
 // --- refresh ---
@@ -6008,7 +6074,8 @@ function githubSlugOf(dir) {
 
 /**
  * A session install's marker, ~/.claude/skills/<name>/.skf-session-install (skill-forge-import section 9): null
- * when it is not a regular file, else its version when that is a well-formed one. Nothing else in it is read.
+ * when it is not a regular file, else its version when that is a well-formed one and, for an organization's own skill,
+ * its full name as `skill` when that names this folder. Nothing else in it is read.
  */
 function sessionInstallOf(name, root = claudeDir()) {
   const file = path.join(root, 'skills', name, '.skf-session-install');
@@ -6016,8 +6083,9 @@ function sessionInstallOf(name, root = claudeDir()) {
   if (!stat?.isFile()) return null;
   if (stat.size > 1024) return {};
   try {
-    const version = JSON.parse(fs.readFileSync(file, 'utf8'))?.version;
-    return SEMVER.test(String(version)) ? { version } : {};
+    const marker = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const full = typeof marker?.name === 'string' && FULL_NAME.test(marker.name) && shortOf(marker.name) === name;
+    return { ...(SEMVER.test(String(marker?.version)) ? { version: marker.version } : {}), ...(full ? { skill: marker.name } : {}) };
   } catch {
     return {};
   }
@@ -6025,7 +6093,8 @@ function sessionInstallOf(name, root = claudeDir()) {
 
 /**
  * A skill's installed SKILL.md, where it came from (origin: registry (ours), account, or other) and how it got
- * there (source: declared by a repo or the environment, a session install, or external to Skill Forge).
+ * there (source: declared by a repo or the environment, a session install, or external to Skill Forge). `skill` is
+ * its full name, for a session install of an organization's own skill only.
  */
 function skillOrigin(name, versions, cwd, skillSources = {}, root = claudeDir()) {
   const own = path.join(root, 'skills', name, 'SKILL.md');
@@ -7984,6 +8053,8 @@ try {
     await runTopUp(rest);
   } else if (command === 'install') {
     await runInstall();
+  } else if (command === 'session-install') {
+    await runSessionInstall(rest);
   } else if (command === 'ensure') {
     await runEnsure(rest);
   } else if (command === 'doctor') {
@@ -7999,7 +8070,7 @@ try {
   } else if (command === 'study') {
     await runStudy(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]] | setup [--status | --remove] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | session-install <organization>/<skill> | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]] | setup [--status | --remove] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
     process.exitCode = 2;
   }
 } catch (error) {

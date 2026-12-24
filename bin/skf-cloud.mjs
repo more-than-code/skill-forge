@@ -7764,13 +7764,14 @@ async function refreshRepository(repo, setup) {
   // A failed read keeps what was known.
   if (!project?.error) await updateSetup((current) => { current.repos[repo.dir] = { repo: repo.slug ?? '', project: project ? { id: project.id, name: project.name } : null, at: new Date().toISOString() }; });
 
-  // The folder skf sync links to is filled only where skf sync has not been: one declared skill there that setup did
-  // not install means it has, and then it manages them all.
+  // The folder skf sync links to is filled only where skf sync has not been: a declared or locked skill there that setup
+  // has no record of (skf sync takes what it manages out of the record) means it has, and then it manages them all.
   const skillsDir = path.join(root, 'skills');
   const neutral = path.join(repo.dir, '.agents', 'skills');
   servedLink = skfSyncLink(repo.dir);
   const foreign = servedLink ? listDir(neutral).filter((name) => !Object.keys(previous.files).some((file) => isUnder(file, path.join(skillsDir, name)))) : [];
-  const synced = servedLink && Object.keys(manifest.skills?.dependencies ?? {}).some((name) => foreign.includes(shortOf(name)));
+  const locked = Object.entries(readRepoJson(repo.dir, MANIFEST_LOCK_NAME)?.skills ?? {}).filter(([, entry]) => entry?.source !== 'local').map(([name]) => name);
+  const synced = servedLink && [...Object.keys(manifest.skills?.dependencies ?? {}), ...locked].some((name) => foreign.includes(shortOf(name)));
   if (isLink(root) || synced || (isLink(skillsDir) && !servedLink)) return { notice: lines.join('\n') || null, reload: false };
   if (isFile(skillsDir) && readText(skillsDir)?.trim() === SYNC_LINK) {
     return { notice: [...lines, 'skill-forge: no skills here: .claude/skills is a link that Git wrote as a file. On Windows, turn on Developer Mode, then clone again with: git clone -c core.symlinks=true <address>'].join('\n'), reload: false };

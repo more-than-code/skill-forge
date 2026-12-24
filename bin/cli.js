@@ -2768,6 +2768,23 @@ async function assertRealSkillDirInside(projectRoot, realDir) {
   }
 }
 
+/**
+ * Takes the skills sync now manages out of the record of `skf-cloud.mjs setup` (docs/LOCAL-SETUP.md), which filled the
+ * folder before the first sync: from then on it neither updates nor removes them.
+ */
+async function dropFromSetupRecord(projectRoot, names) {
+  const file = path.join(await fs.realpath(projectRoot), '.claude', 'skill-forge', 'state.json');
+  if (await fs.realpath(file).catch(() => null) !== file) return; // none, or reached through a link
+  const state = await fs.readJson(file).catch(() => null);
+  const ours = (dest) => names.has(/[\\/]\.claude[\\/]skills[\\/]([^\\/]+)[\\/]/.exec(dest)?.[1]);
+  if (!state?.files || !Object.keys(state.files).some(ours)) return;
+  const without = (record, drop) => record && Object.fromEntries(Object.entries(record).filter(([key]) => !drop(key)));
+  await fs.writeJson(file, {
+    ...state, files: without(state.files, ours), skillSources: without(state.skillSources, (name) => names.has(name)),
+    versions: without(state.versions, (key) => key.startsWith('skill:') && names.has(key.slice('skill:'.length)))
+  }, { spaces: 2 });
+}
+
 async function syncProject(projectRoot, options = {}) {
   // Persist a schemaVersion 1 manifest's migration, so the old shape is rewritten
   // once rather than re-derived on every read.
@@ -2821,6 +2838,7 @@ async function syncProject(projectRoot, options = {}) {
     }
   }
   for (const entry of overlayResolved) await vendor(entry, expectedOverlayLock, ' (overlay)');
+  await dropFromSetupRecord(projectRoot, new Set([...resolution.resolved, ...overlayResolved].map(({ name }) => name)));
 
   // Every tool directory is a link to that copy. Done after the copies exist so
   // a link never briefly resolves to nothing.

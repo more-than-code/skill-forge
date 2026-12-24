@@ -259,7 +259,7 @@ test('setup signs in through the browser, writes the hooks beside the person\'s 
     assert.equal((await fs.stat(path.join(pc.home, '.skill-forge'))).mode & 0o777, 0o700);
   } else {
     // By SID, so any display language: everyone, signed-in users, the Users group and guests have no entry.
-    const access = execFileSync('powershell', ['-NoProfile', '-Command', '(Get-Acl -LiteralPath $env:SKF_FILE).Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }'],
+    const access = execFileSync('powershell', ['-NoProfile', '-Command', '[System.IO.File]::GetAccessControl($env:SKF_FILE).GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }'],
       { encoding: 'utf8', env: { ...process.env, SKF_FILE: path.join(pc.home, '.skill-forge/config.json') } }).trim().split(/\r?\n/);
     assert.ok(access.length > 0 && access[0].startsWith('S-1-'), access.join());
     for (const sid of ['S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-32-546', 'S-1-5-7']) assert.ok(!access.includes(sid), `${sid} can open the sign-in: ${access}`);

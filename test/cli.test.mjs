@@ -2737,6 +2737,10 @@ test('--check proves the ignore rules with git: re-included copy, ignored repo s
   await fs.writeFile(path.join(fx.dir, '.gitignore'), base);
   await fs.mkdir(path.join(fx.dir, '.agents/skills/stray'));
   assert.match(await check(''), /\.agents\/skills\/stray is not declared/);
+  await fs.mkdir(path.join(fx.dir, '.claude/skill-forge'), { recursive: true });
+  await fs.writeFile(path.join(fx.dir, '.claude/skill-forge/state.json'), JSON.stringify({ skillSources: { stray: 'project' } }));
+  assert.equal(await check(''), '', 'what the computer setup installed for the project passes');
+  await fs.rm(path.join(fx.dir, '.claude/skill-forge'), { recursive: true });
   await fs.rm(path.join(fx.dir, '.agents/skills/stray'), { recursive: true });
 
   // A copy still tracked (switched by hand, without the command) is reported.

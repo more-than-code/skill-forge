@@ -523,7 +523,7 @@ test('offline or signed out, a session starts with what is there and one line sa
   assert.equal(await skillVersion(dir, 'alpha'), '0.2.0');
 });
 
-test('rules are left out where the repository or the person already carries them; skf sync repositories are left alone', async () => {
+test('rules are left out where the repository or the person already carries them; a folder skf sync filled is left alone', async () => {
   const block = '<!-- >>> skill-forge instructions full@0.9.0 >>> -->\nRules.\n<!-- <<< skill-forge instructions <<< -->\n';
   const reg = await registry(VERSIONS);
   const cloud = await fakeCloud({ 'acme/one': { id: 'p1', name: 'One', rules: ['ask-first'] }, 'acme/two': { id: 'p1', name: 'One' }, 'acme/sync': { id: 'p1', name: 'One' } });
@@ -551,6 +551,95 @@ test('rules are left out where the repository or the person already carries them
   assert.equal(await pc.hook('SessionStart', synced), null);
   assert.match(await read(path.join(synced, '.agents/skills/alpha/SKILL.md')), /0\.1\.0/);
   assert.equal(await exists(path.join(synced, '.claude/skill-forge')), false);
+  // A skill that comes only through `extends` is known by the lock.
+  const extended = await checkout('acme/sync', {}, { '.agents/skills/alpha/SKILL.md': skillText('alpha', '0.1.0'), '.claude/keep': '', 'skill-forge.lock.json': JSON.stringify({ skills: { alpha: { version: '0.1.0', source: 'registry' } } }) });
+  await fs.symlink('../.agents/skills', path.join(extended, '.claude/skills'));
+  assert.equal(await pc.hook('SessionStart', extended), null);
+  assert.equal(await exists(path.join(extended, '.claude/skill-forge')), false);
+});
+
+test('a skills folder that is skf sync\'s link is filled where skf sync has not been, and taken out again', { skip: WINDOWS && 'links need a privilege on Windows' }, async () => {
+  const reg = await registry(VERSIONS);
+  const cloud = await fakeCloud({ 'acme/fresh': { id: 'p1', name: 'One', skills: ['beta', 'gamma'], rules: ['ask-first'] }, 'acme/away': { id: 'p1', name: 'One' } });
+  const pc = await computer(reg, cloud);
+  await pc.setup();
+  const link = async (slug, target, files = {}) => {
+    const dir = await checkout(slug, { alpha: '^0.2.0' }, { '.claude/keep': '', ...files });
+    await fs.symlink(target, path.join(dir, '.claude/skills'));
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'link');
+    return dir;
+  };
+  // Nothing behind the link; then one skill of the repository's own behind it.
+  for (const files of [{}, { '.agents/skills/gamma/SKILL.md': 'our own gamma\n' }]) {
+    const own = Object.keys(files).length > 0;
+    const dir = await link('acme/fresh', '../.agents/skills', files);
+    const said = await pc.hook('SessionStart', dir);
+    assert.match(said.systemMessage, /^skill-forge: updated for this repository: .*alpha new -> 0\.2\.0/);
+    assert.equal(said.hookSpecificOutput.reloadSkills, true);
+    assert.equal(await skillVersion(dir, 'alpha'), '0.2.0');
+    assert.equal(await read(path.join(dir, '.agents/skills/beta/SKILL.md')), skillText('beta', '0.1.0'));
+    assert.equal(await read(path.join(dir, '.agents/skills/gamma/SKILL.md')), own ? 'our own gamma\n' : skillText('gamma', '0.1.0'));
+    assert.equal(await exists(path.join(dir, '.claude/rules/skill-forge.md')), true);
+    assert.equal(await fs.readlink(path.join(dir, '.claude/skills')), '../.agents/skills');
+    assert.equal(git(dir, 'status', '--porcelain'), '');
+    assert.equal(await pc.hook('SessionStart', dir), null, 'a second start has nothing to do');
+    await reg.release({ ...VERSIONS, alpha: '0.2.1' });
+    await pc.hook('SessionStart', dir);
+    assert.equal(await skillVersion(dir, 'alpha'), '0.2.1');
+    assert.equal(git(dir, 'status', '--porcelain'), '');
+    await reg.release(VERSIONS);
+  }
+  // A link to anywhere else is not skf sync's: nothing is written through it.
+  const elsewhere = await tempDir('skf-setup-elsewhere-');
+  const away = await link('acme/away', elsewhere);
+  assert.equal(await pc.hook('SessionStart', away), null);
+  assert.deepEqual(await filesUnder(elsewhere), []);
+  const both = Object.keys((await pc.config()).repos).filter((dir) => dir !== away);
+  assert.equal(both.length, 2);
+  assert.equal((await pc.setup(['--remove'])).code, 0);
+  for (const dir of both) {
+    assert.equal(await exists(path.join(dir, '.agents/skills/alpha')), false);
+    assert.equal(git(dir, 'status', '--porcelain'), '');
+  }
+  assert.deepEqual((await Promise.all(both.map((dir) => exists(path.join(dir, '.agents'))))).sort(), [false, true], 'an empty folder goes, the repository\'s own skill stays');
+});
+
+test('once skf sync has run in a folder setup filled, its skills are skf sync\'s: setup neither updates nor removes them', { skip: WINDOWS && 'links need a privilege on Windows' }, async () => {
+  const reg = await registry(VERSIONS);
+  const cloud = await fakeCloud({ 'acme/one': { id: 'p1', name: 'One', skills: ['beta'] } });
+  const pc = await computer(reg, cloud);
+  await pc.setup();
+  const dir = await checkout('acme/one', {}, {
+    'skill-forge.json': JSON.stringify({ schemaVersion: 2, extends: [], skills: { dependencies: { alpha: '^0.2.0' }, shims: ['claude-code'] }, generated: 'ignored' }),
+    '.gitignore': '# >>> skill-forge generated >>>\n/.agents/skills/*\n# <<< skill-forge generated <<<\n', '.claude/keep': ''
+  });
+  await fs.symlink('../.agents/skills', path.join(dir, '.claude/skills'));
+  await pc.hook('SessionStart', dir);
+  assert.equal(await skillVersion(dir, 'alpha'), '0.2.0');
+  const skf = (...args) => run(process.execPath, [CLI, ...args], { cwd: dir, env: { ...pc.env, SKILL_FORGE_ROOT: path.join(reg.base, reg.ref) } });
+  await skf('sync');
+  await skf('sync', '--check');
+  await reg.release({ ...VERSIONS, alpha: '0.2.1', beta: '0.1.1' });
+  assert.equal(await pc.hook('SessionStart', dir), null);
+  assert.equal(await skillVersion(dir, 'alpha'), '0.2.0');
+  assert.equal(await skillVersion(dir, 'beta'), '0.1.0', 'the project\'s skill stays as it was');
+  await skf('sync', '--check');
+  assert.equal((await pc.setup(['--remove'])).code, 0);
+  assert.equal(await skillVersion(dir, 'alpha'), '0.2.0');
+  assert.equal(await exists(path.join(dir, '.agents/skills/beta')), false, 'what setup alone installed goes');
+  await skf('sync', '--check');
+});
+
+test('a link that Git wrote as a file, as on Windows, is said in one line', async () => {
+  const reg = await registry(VERSIONS);
+  const cloud = await fakeCloud({ 'acme/one': { id: 'p1', name: 'One' } });
+  const pc = await computer(reg, cloud);
+  await pc.setup();
+  const dir = await checkout('acme/one', { alpha: '^0.2.0' }, { '.claude/skills': '../.agents/skills' });
+  const said = await pc.hook('SessionStart', dir);
+  assert.match(said.systemMessage, /^skill-forge: no skills here: \.claude\/skills is a link that Git wrote as a file\. .*core\.symlinks/);
+  assert.equal(git(dir, 'status', '--porcelain'), '');
 });
 
 test('a worktree is its repository; the home folder and a headless session are nothing', async () => {

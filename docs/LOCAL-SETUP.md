@@ -64,8 +64,13 @@ Cloud which project the repository belongs to, and updates that repository's own
   only reported, because it serves every repository on the computer.
 - The project's rules come along only when neither the repository nor your own Claude files already carry Skill Forge
   rules. New rules apply from the next session.
-- A repository in no project still gets the skills it declares, and nothing else. One that `skf sync` manages (its
-  `.claude/skills` is a link) is left alone.
+- A repository in no project still gets the skills it declares, and nothing else.
+- A repository whose `.claude/skills` is the link `skf sync` commits (to `.agents/skills`) gets its skills there, as
+  long as `skf sync` has not installed them in this copy. Where it has, it manages them and setup leaves the
+  repository alone; running `skf sync` later does the same: the skills it manages are its own from then on, and the
+  project's stay as they are until `setup --remove`. A skill of the repository's own is never touched. A link to
+  anywhere else is left alone too. On Windows, Git writes the link as a file unless links are on (Developer Mode and
+  `core.symlinks`): the session says so in one line and installs nothing.
 - Offline, or with the sign-in ended, the session starts with what is there and one line says so.
 
 **After each turn**, it sends what cloud threads send ([CLOUD-USAGE.md](CLOUD-USAGE.md)): token counts, models and skill
@@ -97,7 +102,7 @@ and record their use, not all of it:
 | `~/.claude/settings.json` | three hooks (`SessionStart`, `Stop`, `SessionEnd`), beside yours |
 | `~/.claude/skill-forge/` | the script, a copy of main's in `cache/`, logs without the sign-in |
 | `~/.skill-forge/config.json` | the sign-in and the repositories served |
-| `<repo>/.claude/skills`, `rules`, `skill-forge` | the installed copies and their record, hidden from git |
+| `<repo>/.claude/skills` (or `.agents/skills`, where that is a link to it), `rules`, `skill-forge` | the installed copies and their record, hidden from git |
 
 The sign-in can send usage and read the settings of projects you can open, and your organization's private skills once an
 owner or admin allows it. On Mac and Linux only you can read the file (mode 0600); on Windows it sits in your user folder,
@@ -110,14 +115,9 @@ and are named. If SKF Cloud can't be reached, it removes everything here and giv
 
 | Where | What ran | Result |
 |---|---|---|
-| A real MacBook, 2026-12-24, against the live SKF Cloud | Setup and sign-in; a new session installed 8 skills and 2 rules in a clone whose `skf sync` link was removed first, a second one changed nothing; usage from a terminal session arrived under the right project; private skills arrived once an owner allowed them | passed, with the two problems below |
+| A real MacBook, 2026-12-24, against the live SKF Cloud | Setup and sign-in; a new session installed 8 skills and 2 rules in a clone whose `skf sync` link was removed first, a second one changed nothing; usage from a terminal session arrived under the right project; private skills arrived once an owner allowed them | passed; the two problems it found (DD `1hsc`, `fhat`) are fixed since |
 | GitHub's Mac, Windows and Linux machines, against a stand-in server | The automatic tests of setup, updates, usage and removal | passed |
 | A real Windows computer | | not run yet |
-
-Found on the MacBook and not fixed yet:
-
-- Rules load twice where `skf agent install` wrote your `~/.claude/CLAUDE.md` (DD `1hsc`).
-- A fresh clone of a repository that uses `skf sync` gets no skills until you run `skf sync` there (DD `fhat`).
 
 `setup --remove` has not been run on a real computer yet.
 

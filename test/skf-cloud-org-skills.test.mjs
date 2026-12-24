@@ -466,6 +466,46 @@ test('a session install puts the live version and its marker in this session onl
   assert.deepEqual(await w.skills(), { house: 'tiny/house@0.2.0' });
 });
 
+test('a session install brings every file byte for byte, and its load is sent as a session install', async () => {
+  const w = await world();
+  const files = { 'SKILL.md': text('tiny/house@0.1.0'), 'scripts/run.sh': '#!/bin/sh\r\necho "$1"\n', 'scripts/lib/a.mjs': 'export const a = 1;', 'assets/logo.png': Buffer.from([0x89, 0x50, 0, 0xff, 0xfe, 10, 13]) };
+  w.cloud.org.skills = [{ name: 'tiny/house', version: '0.1.0', status: 'live', text: files }];
+  assert.equal((await sessionInstall(w, 'tiny/house')).code, 0);
+  const dir = path.join(w.homeDir, '.claude/skills/house');
+  for (const [rel, content] of Object.entries(files)) assert.deepEqual(await fs.readFile(path.join(dir, rel)), Buffer.from(content), rel);
+  const at = new Date().toISOString();
+  const transcript = path.join(w.homeDir, 'session.jsonl');
+  await fs.writeFile(transcript, `${JSON.stringify({ type: 'assistant', uuid: 'a1', sessionId: 's1', timestamp: at, cwd: w.homeDir, message: { id: 'm1', role: 'assistant', model: 'm',
+    usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'tool_use', id: 'toolu_1', name: 'Skill', input: { skill: 'house' } }] } })}\n`);
+  const sent = await w.skf(['usage', '--push', '--transcript', transcript, '--dry-run']);
+  const { skill: name, version, source, origin } = JSON.parse(sent).batches[0].skill_loads[0];
+  assert.deepEqual([name, version, source, origin], ['tiny/house', '0.1.0', 'session', 'registry']);
+});
+
+test('later thread starts neither remove nor change a session install, also once organization skills are off', async () => {
+  for (const declared of [false, true]) {
+    const w = await world();
+    w.cloud.org.skills = [skill('tiny/house')];
+    await w.install();
+    await sessionInstall(w, 'tiny/house');
+    const dir = path.join(w.homeDir, '.claude/skills/house');
+    const marker = await fs.readFile(path.join(dir, '.skf-session-install'), 'utf8');
+    // Someone also puts it on the Project's list, and a newer version goes live.
+    if (declared) w.cloud.project = ['tiny/house'];
+    w.cloud.org.skills = [skill('tiny/house', '0.1.0', 'superseded'), skill('tiny/house', '0.2.0')];
+    w.cloud.answer = 403;
+    for (const again of [w.refresh, w.refresh, () => w.skf(['install', '--top-up'])]) {
+      await again();
+      assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.0' }, String(declared));
+      assert.equal(await fs.readFile(path.join(dir, '.skf-session-install'), 'utf8'), marker);
+    }
+    if (declared) continue;
+    w.cloud.answer = null;
+    await w.refresh();
+    assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.0' });
+  }
+});
+
 test('a session install under an old name of the organization is recorded by the current one', async () => {
   const w = await world();
   w.cloud.org = { names: ['tiny', 'old'], skills: [skill('tiny/house')] };

@@ -43,6 +43,9 @@ Your browser opens on SKF Cloud. Sign in, check the computer's name, pick the or
 | Renew the sign-in (it lasts 180 days), or switch organization | `node "$HOME/.claude/skill-forge/skf-cloud.mjs" setup` |
 | Remove everything | `node "$HOME/.claude/skill-forge/skf-cloud.mjs" setup --remove` |
 
+Allow replaces the computer's earlier sign-in at once. If a renewal stops after that, the new sign-in is kept and the
+command says what is left to do: run it again.
+
 The browser has to be on the same computer, so a computer you reach only over SSH can't be set up yet. A
 computer belongs to one organization at a time.
 
@@ -102,7 +105,8 @@ does nothing. A hook written before this feature still runs there; it changes no
 Main's script serves every computer that is set up, at its next session start, so these stay backward compatible:
 
 - the hook command `node "$HOME/.claude/skill-forge/skf-cloud.mjs" setup --hook` (all three events, told apart by
-  `hook_event_name`), and `SKF_SETUP_MAIN=<commit>` with the hook's input on stdin, which the kept copy uses to run main's;
+  `hook_event_name`), and `setup --hook --main <commit>` with the hook's input on stdin, which the kept copy uses to run
+  main's. The commit is an argument, never a variable, so a repository's settings cannot choose it;
 - `async function runSetup(` and `async function runSetupHook(` in the script: the command and the kept copy refuse a script
   without them;
 - `~/.skill-forge/config.json` (`version` 1);

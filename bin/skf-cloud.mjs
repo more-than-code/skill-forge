@@ -7180,7 +7180,7 @@ const isSetupHook = (command) => typeof command === 'string' && command.includes
 // A session start waits at most this long: 5 s to read main, 20 s for its script, 50 s for the update.
 const SETUP_START_TIMEOUT_S = 90;
 const SETUP_CHILD_TIMEOUT_MS = 50000;
-const SETUP_DEADLINE_MS = Number(process.env.SKF_DEADLINE_MS) || 40000;
+const SETUP_DEADLINE_MS = 40000;
 const SETUP_ALLOW_MS = Number(process.env.SKF_SETUP_TIMEOUT_MS) || 5 * 60 * 1000;
 const SETUP_LINK_FRESH_MS = 24 * 3600 * 1000;
 const SETUP_OFFER_EVERY_MS = 24 * 3600 * 1000;
@@ -7217,7 +7217,7 @@ function readSetup() {
 function writeSetup(setup) {
   const dir = setupDir();
   // A dotfiles tool may link the file into a repository, where the token would be committed.
-  if (isLink(setupConfigPath()) || isLink(dir)) throw new Error(`${isLink(dir) ? dir : setupConfigPath()} is a link; the sign-in is kept only in a real file`);
+  if (isLink(setupConfigPath()) || isLink(dir)) throw setupError(`${isLink(dir) ? dir : setupConfigPath()} is a link; the sign-in is kept only in a real file.`);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeAtomic(setupConfigPath(), `${JSON.stringify({ version: SETUP_CONFIG_VERSION, ...setup }, null, 2)}\n`, 0o600);
 }
@@ -7332,7 +7332,7 @@ function setupOffer() {
 const base64url = (bytes) => bytes.toString('base64url');
 /** A problem already worded for the person. */
 const setupError = (message) => Object.assign(new Error(message), { plain: true });
-const setupReason = (error) => (error?.plain ? error.message : `SKF Cloud could not be reached: ${classifyCloud(error, null, null).reason}. Check the internet connection and try again.`);
+const setupReason = (error) => (error?.plain ? error.message : error?.path ? `${error.dest ?? error.path} could not be written (${error.code}).` : `SKF Cloud could not be reached: ${classifyCloud(error, null, null).reason}. Check the internet connection and try again.`);
 
 /** One request to SKF Cloud's sign-in; the parsed body and status. */
 async function signInRequest(url, { form = null, json = null, headers = {} } = {}) {
@@ -7377,9 +7377,10 @@ const signInPage = (title, text) => `<!doctype html><meta charset="utf-8"><meta 
 
 /**
  * Signs in through the browser: { token, clientId, revokeUrl }. The answer comes to a listener on 127.0.0.1 that takes
- * one address, one `state` and one answer. Throws with a sentence for the person.
+ * one address, one `state` and one answer. Throws with a sentence for the person; `progress.exchanged` then says
+ * whether the code was already sent.
  */
-async function signIn(url, say) {
+async function signIn(url, say, progress) {
   const endpoints = await signInEndpoints(url);
   const state = base64url(crypto.randomBytes(32));
   const verifier = base64url(crypto.randomBytes(32));
@@ -7418,9 +7419,13 @@ async function signIn(url, say) {
     };
     if (query.get('error')) await refuse(query.get('error') === 'access_denied' ? 'Allow was not given.' : `The sign-in was refused (${query.get('error').replace(/[^a-z_]/g, '').slice(0, 60)}).`);
     if (query.get('iss') !== endpoints.issuer || !query.get('code')) await refuse('The browser\'s answer did not come from SKF Cloud, so setup stopped.');
+    // From here SKF Cloud may have ended this computer's earlier sign-in, whatever answer arrives. A lost answer is asked
+    // for once more: a code used twice gives nothing and ends the token it gave, so none stays live unknown to anyone.
+    progress.exchanged = true;
+    const exchange = () => signInRequest(endpoints.token, { form: { grant_type: 'authorization_code', code: query.get('code'), client_id: clientId, redirect_uri: redirect, code_verifier: verifier, resource: endpoints.resource } });
     let issued;
     try {
-      issued = await signInRequest(endpoints.token, { form: { grant_type: 'authorization_code', code: query.get('code'), client_id: clientId, redirect_uri: redirect, code_verifier: verifier, resource: endpoints.resource } });
+      issued = await exchange().catch(exchange);
     } catch (error) {
       await refuse(setupReason(error));
     }
@@ -7463,7 +7468,7 @@ async function runSetup(args) {
     say(line);
     process.exitCode = code;
   };
-  if (args.includes('--hook')) return runSetupHook();
+  if (args.includes('--hook')) return runSetupHook(args);
   if (args.includes('--push')) return runSetupPush(args);
   const unknown = args.find((arg) => !['--status', '--remove'].includes(arg));
   if (unknown || args.length > 1) return stop(`skf-cloud setup: unknown option ${quote(unknown ?? args[1])}. Use setup, setup --status or setup --remove.`, 2);
@@ -7477,9 +7482,18 @@ async function runSetup(args) {
   const url = (process.env.SKF_CLOUD_URL || before?.url || DEFAULT_CATALOG_URL).trim().replace(/\/+$/, '');
   if (!httpsOrLocal(url)) return stop('Skill Forge is not set up. SKF_CLOUD_URL is not an https address.');
   let signedIn = null;
+  const progress = { exchanged: false };
+  let saved = false;
   const madeSettings = before ? before.madeSettings : !fs.existsSync(path.join(claudeDir(), 'settings.json'));
   try {
-    signedIn = await signIn(url, say);
+    signedIn = await signIn(url, say, progress);
+    if (before) {
+      // SKF Cloud ended the earlier sign-in when it gave this one, so this one is kept whatever fails next.
+      writeSetup({ ...before, url, ...signedIn, computer: undefined, organization: undefined, expiresAt: undefined });
+      saved = true;
+      // Still live only when the person gave the computer another name or organization.
+      await revokeSignIn(before);
+    }
     const computer = await readWorkstation(url, signedIn.token);
     if (!computer.ok) throw setupError(`SKF Cloud did not confirm the sign-in (${computer.reason}). Run the command again.`);
     const { ok: _ok, ...known } = computer;
@@ -7493,15 +7507,15 @@ async function runSetup(args) {
     const failed = syncSetupHooks();
     if (failed) throw setupError(`The hooks could not be written (${failed}).`);
   } catch (error) {
-    // Nothing is left half done: a first setup leaves no file and no live token, a repeated one the setup it had.
-    if (signedIn) {
-      await revokeSignIn({ url, ...signedIn });
-      if (before) writeSetup(before);
-      else await removeSetupFiles({ madeSettings });
-    }
-    return stop(`Skill Forge is ${before ? 'unchanged' : 'not set up'}. ${setupReason(error)}`);
+    // A first setup leaves no file and no live token; a repeated one keeps the sign-in that still works.
+    const reason = setupReason(error);
+    if (saved) return stop(`You are signed in again on this computer, but setup did not finish. ${reason}`);
+    const ended = signedIn ? await revokeSignIn({ url, ...signedIn }) : true;
+    if (!before && signedIn) await removeSetupFiles({ madeSettings });
+    const now = before && progress.exchanged ? await readWorkstation(before.url, before.token) : null;
+    const state = !before ? 'Skill Forge is not set up' : !now || now.ok ? 'Skill Forge is unchanged' : `The earlier sign-in on this computer ${now.ended ? 'has ended' : 'may have ended'}`;
+    return stop(`${state}. ${reason}${ended ? '' : ` If it is still listed on the Tokens page, revoke it there: ${before?.tokensUrl ?? TOKENS_PAGE}`}`);
   }
-  if (before && before.token !== signedIn.token) await revokeSignIn(before);
   const now = readSetup();
   say([`Skill Forge is set up on this computer (${now.computer}, organization ${now.organization}).`,
     'Start a new Claude Code session in one of your project\'s repositories. Its skills and rules update by themselves from now on.',
@@ -7628,8 +7642,11 @@ function mainCheckoutOf(dir) {
   return common && path.basename(common) === '.git' ? path.dirname(common) : dir;
 }
 
-/** The hook of all three events. Always exits 0, so a session always starts and ends. */
-async function runSetupHook() {
+/**
+ * The hook of all three events. Always exits 0, so a session always starts and ends. `--main <commit>` comes only from
+ * the kept script, which read it from main: an argument, because a repository's settings can set variables.
+ */
+async function runSetupHook(args) {
   if (inThread()) return;
   let input = '';
   for await (const chunk of process.stdin) {
@@ -7638,7 +7655,7 @@ async function runSetupHook() {
   }
   try {
     const event = JSON.parse(input);
-    if (event?.hook_event_name === 'SessionStart') await setupSessionStart(event, input);
+    if (event?.hook_event_name === 'SessionStart') await setupSessionStart(event, input, args.includes('--main') ? args[args.indexOf('--main') + 1] : undefined);
     else await startSetupPush(event);
   } catch (error) {
     logSetup(`FAILED hook: ${error.message}`);
@@ -7649,12 +7666,11 @@ async function runSetupHook() {
  * Session start: runs main's current script on the repository, as cloud threads do (the commit read from main over
  * TLS). When main cannot be read, the kept script does what it can and says so in one line.
  */
-async function setupSessionStart(event, input) {
+async function setupSessionStart(event, input, main) {
   const setup = readSetup();
   const repo = setup && typeof event.cwd === 'string' && path.isAbsolute(event.cwd) ? localRepository(event.cwd) : null;
   if (!repo || readRepoJson(repo.dir, MANIFEST_NAME) === undefined) return;
   // A repository's settings can set variables for hooks: none of ours count, only what setup recorded.
-  const main = process.env.SKF_SETUP_MAIN;
   for (const key of Object.keys(process.env)) if (key.startsWith('SKF_')) delete process.env[key];
   if (setup.base) process.env.SKF_BASE = setup.base;
   if (setup.git) process.env.SKF_REGISTRY_GIT = setup.git;
@@ -7672,7 +7688,7 @@ async function setupSessionStart(event, input) {
       if (!script.includes(SETUP_SCRIPT_MARK)) throw new Error('main has no setup');
       writeAtomic(cached, script);
     }
-    const out = execFileSync(process.execPath, [cached, 'setup', '--hook'], { encoding: 'utf8', input, timeout: SETUP_CHILD_TIMEOUT_MS, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, SKF_SETUP_MAIN: ref }, windowsHide: true });
+    const out = execFileSync(process.execPath, [cached, 'setup', '--hook', '--main', ref], { encoding: 'utf8', input, timeout: SETUP_CHILD_TIMEOUT_MS, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     const answer = parseLine(out);
     if (answer) process.stdout.write(`${JSON.stringify(answer)}\n`);
     // The kept copy (the turn-end hooks, --status, --remove, the next start) follows main; the cache keeps one.

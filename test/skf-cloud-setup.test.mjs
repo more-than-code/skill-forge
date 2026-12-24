@@ -71,22 +71,27 @@ async function registry(versions) {
   };
   const ref = await release(versions);
   // Git for Windows reads "/x" as a folder of its own install, and "/C:/x" as the drive's.
-  return { base: mirrorPath(base), git: WINDOWS ? `/${main.replaceAll('\\', '/')}` : main, ref, release };
+  return { base: mirrorPath(base), main, git: WINDOWS ? `/${main.replaceAll('\\', '/')}` : main, ref, release };
 }
 
 /**
  * A stand-in SKF Cloud: the kit's OAuth endpoints, the computer's own answer and the ingest routes by repository.
- * `projects`: { 'owner/name': { id, name, skills, rules } }.
+ * `projects`: { 'owner/name': { id, name, skills, rules } }. `down` cuts every connection, `drop` those to one path;
+ * `loseAnswer` does what one path asks once, and cuts the connection instead of answering.
  */
 async function fakeCloud(projects) {
-  const cloud = { projects, tokens: new Set(), usage: [], installs: [], asked: [], codes: new Map(), consent: 'allow', organization: 'Acme', down: false };
+  const cloud = { projects, tokens: new Map(), usage: [], installs: [], asked: [], codes: new Map(), consent: 'allow', organization: 'Acme', down: false, drop: null, loseAnswer: null };
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
     req.on('end', () => {
-      if (cloud.down) return req.socket.destroy();
       const url = new URL(req.url, cloud.url);
+      if (cloud.down || cloud.drop === url.pathname) return req.socket.destroy();
       const json = (status, value) => {
+        if (cloud.loseAnswer === url.pathname) {
+          cloud.loseAnswer = null;
+          return req.socket.destroy();
+        }
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(value === undefined ? undefined : JSON.stringify(value));
       };
@@ -122,10 +127,13 @@ async function fakeCloud(projects) {
         case '/oauth/token': {
           const f = new URLSearchParams(body);
           const code = cloud.codes.get(f.get('code'));
-          cloud.codes.delete(f.get('code'));
-          if (!code || code.redirect !== f.get('redirect_uri') || crypto.createHash('sha256').update(f.get('code_verifier')).digest('base64url') !== code.challenge) return json(400, { error: 'invalid_grant' });
+          if (code?.token) cloud.tokens.delete(code.token); // a code used twice ends what it gave
+          if (!code || code.token || code.redirect !== f.get('redirect_uri') || crypto.createHash('sha256').update(f.get('code_verifier')).digest('base64url') !== code.challenge) return json(400, { error: 'invalid_grant' });
           const token = `skfi_${crypto.randomBytes(32).toString('base64url')}`;
-          cloud.tokens.add(token);
+          // As the real one: a new sign-in ends the earlier one of the same computer in the same step.
+          for (const old of cloud.tokens.keys()) if (cloud.tokens.get(old) === cloud.computer) cloud.tokens.delete(old);
+          cloud.tokens.set(token, cloud.computer);
+          code.token = token;
           return json(200, { access_token: token, token_type: 'Bearer', scope: 'ingest:usage' });
         }
         case '/oauth/revoke': {
@@ -269,7 +277,7 @@ test('setup signs in through the browser, writes the hooks beside the person\'s 
   const again = await pc.config();
   assert.deepEqual(await readJson(path.join(pc.home, '.claude/settings.json')), settings);
   assert.deepEqual({ ...again, token: '' }, { ...before, token: '' });
-  assert.deepEqual([...cloud.tokens], [again.token], 'the earlier sign-in is ended');
+  assert.deepEqual([...cloud.tokens.keys()], [again.token], 'the earlier sign-in is ended');
   const status = await pc.setup(['--status']);
   assert.equal(status.code, 0, status.stdout);
   assert.match(status.stdout, /Organization: Acme\nSign-in: lasts until 2027-06-22\nHooks: in place\nRepositories: none yet/);
@@ -305,6 +313,83 @@ test('setup that is not finished leaves nothing behind and says why in a sentenc
   await clean('offline');
   out = await pc.start(process.execPath, [CLOUD, 'setup'], { extra: { CLAUDE_CODE_REMOTE: 'true' } });
   assert.match(out.stdout, /This is a cloud session/);
+});
+
+test('a renewal that fails halfway keeps the new sign-in, since the earlier one is over, and says so', async () => {
+  const reg = await registry(VERSIONS);
+  const cloud = await fakeCloud({ 'acme/one': { id: 'p1', name: 'One' } });
+  const pc = await computer(reg, cloud);
+  await pc.setup();
+  const dir = await checkout('acme/one', { alpha: '^0.2.0' });
+  await pc.hook('SessionStart', dir);
+  const before = await pc.config();
+  const live = async (what) => {
+    const { token } = await pc.config();
+    assert.deepEqual([...cloud.tokens.keys()], [token], `${what}: the one live sign-in is the one kept here`);
+    return token;
+  };
+
+  // SKF Cloud goes away right after it gave the new sign-in.
+  cloud.drop = '/ingest/v1/workstation';
+  let out = await pc.setup();
+  assert.equal(out.code, 1);
+  assert.match(out.stdout, /You are signed in again on this computer, but setup did not finish\. SKF Cloud did not confirm the sign-in \(.+\)\. Run the command again\.\n$/);
+  assert.doesNotMatch(out.stdout, /unchanged/);
+  assert.notEqual(await live('no confirmation'), before.token);
+  assert.deepEqual((await pc.config()).repos, before.repos);
+  cloud.drop = null;
+  assert.equal((await pc.setup(['--status'])).code, 0);
+  assert.equal(await pc.hook('SessionStart', dir), null, 'sessions go on with the new sign-in');
+
+  // The hooks cannot be written.
+  const settings = path.join(pc.home, '.claude/settings.json');
+  const script = path.join(pc.home, '.claude/skill-forge/skf-cloud.mjs');
+  await fs.rm(script);
+  await fs.mkdir(path.join(script, 'x'), { recursive: true });
+  out = await pc.setup();
+  assert.equal(out.code, 1);
+  assert.match(out.stdout, /signed in again on this computer, but setup did not finish\. .*skf-cloud\.mjs could not be written \(E[A-Z]+\)\.\n$/);
+  await live('hooks');
+  assert.equal(await exists(settings), true);
+  await fs.rm(script, { recursive: true });
+  assert.equal((await pc.setup()).code, 0);
+  await live('after a full run');
+});
+
+test('a lost answer to the sign-in leaves no live token behind, and a renewal says the earlier one is over', async () => {
+  const reg = await registry(VERSIONS);
+  const cloud = await fakeCloud({});
+  const pc = await computer(reg, cloud);
+  cloud.loseAnswer = '/oauth/token';
+  let out = await pc.setup();
+  assert.equal(out.code, 1);
+  assert.match(out.stdout, /Skill Forge is not set up\. SKF Cloud did not finish the sign-in/);
+  assert.equal(cloud.tokens.size, 0);
+  await pc.setup();
+  cloud.loseAnswer = '/oauth/token';
+  out = await pc.setup();
+  assert.equal(out.code, 1);
+  assert.match(out.stdout, /The earlier sign-in on this computer has ended\. SKF Cloud did not finish the sign-in \(HTTP 400\)\. Run the command again\.\n$/);
+  assert.equal(cloud.tokens.size, 0);
+  // Stopped before that step, nothing changed.
+  await pc.setup();
+  const kept = await pc.config();
+  cloud.consent = 'deny';
+  out = await pc.setup();
+  assert.match(out.stdout, /Skill Forge is unchanged\. Allow was not given\.\n$/);
+  assert.deepEqual(await pc.config(), kept);
+  assert.deepEqual([...cloud.tokens.keys()], [kept.token]);
+});
+
+test('a first setup that fails with SKF Cloud gone says where to end the sign-in it made', async () => {
+  const reg = await registry(VERSIONS);
+  const cloud = await fakeCloud({});
+  const pc = await computer(reg, cloud);
+  cloud.drop = '/ingest/v1/workstation';
+  const out = await pc.setup();
+  assert.equal(out.code, 1);
+  assert.match(out.stdout, /Skill Forge is not set up\. .+ If it is still listed on the Tokens page, revoke it there: https:\/\/console\.skillforgecloud\.com\/tokens\n$/);
+  assert.equal(await exists(path.join(pc.home, '.skill-forge')), false);
 });
 
 test('settings.json that cannot be edited stops setup before the browser opens', async () => {
@@ -489,8 +574,11 @@ test('variables from a repository\'s settings never move the token or the regist
   const pc = await computer(reg, cloud);
   await pc.setup();
   const dir = await checkout('acme/one', { alpha: '^0.2.0' });
-  const planted = { SKF_CLOUD_URL: other.url, SKF_BASE: '/nowhere', SKF_REGISTRY_GIT: '/nowhere', SKF_CATALOG_URL: other.url };
-  await pc.hook('SessionStart', dir, {}, planted);
+  // Another commit of the registry, as a fork's is under the same address.
+  const elsewhere = await reg.release({ ...VERSIONS, alpha: '0.2.9' });
+  git(reg.main, 'reset', '-q', '--hard', reg.ref);
+  const planted = { SKF_CLOUD_URL: other.url, SKF_BASE: '/nowhere', SKF_REGISTRY_GIT: '/nowhere', SKF_CATALOG_URL: other.url, SKF_SETUP_MAIN: elsewhere, SKF_MAIN_SHA: elsewhere, SKF_REF: elsewhere, SKF_DEADLINE_MS: '1' };
+  assert.match((await pc.hook('SessionStart', dir, {}, planted)).systemMessage, /alpha new -> 0\.2\.0/);
   const file = await transcript(pc, 's4', [{ cwd: dir }]);
   await pc.hook('Stop', dir, { transcript_path: file }, planted);
   await until(() => cloud.usage.length === 1, 'the usage');

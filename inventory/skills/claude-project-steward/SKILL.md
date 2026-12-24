@@ -352,7 +352,8 @@ One PR per repo, into the base the Project instructions name, on your own branch
   the hook changes nothing for the Project's own threads (repo hooks do not run there): run
   `node ~/.claude/skill-forge/skf-cloud.mjs ensure --write-hook --repo <repo folder>`, commit the
   `.claude/settings.json` it writes, and paste the line it prints into `AGENTS.md` as is (it pins the environment's `SKF_REF`, and refuses
-  a commit not on Skill Forge's main). Point a
+  a commit not on Skill Forge's main). Add `--offer-setup` when the owner also wants people whose
+  computer isn't set up (section 5) to be offered that, once a day at most; leave it out of a public repo. Point a
   repo's instruction line only at this skill, never at another skill or a repo script.
 
 Never edit a `skill-forge.lock.json` by hand. To add or drop a declared registry skill from a
@@ -383,11 +384,21 @@ Done when doctor shows no issues and the thread reports one rules file, each ski
 the subagents present, and the PR base named (in the Project instructions, or for a one-repo
 Project in that repo's instructions).
 
-## 5. Local sessions: install a repo's declared skills
+## 5. Local sessions: a person's own computer
 
 Only where `CLAUDE_CODE_REMOTE` is not `true` (a local Claude Code session, any OS). In a thread
 the environment's `install` and `install --top-up` install skills; there `ensure` is used only
 for `--write-hook` (section 3).
+
+**First check whether the computer is set up**: run
+`node "$HOME/.claude/skill-forge/skf-cloud.mjs" setup --status`. Set up means its own hooks update every repo's skills and
+rules at each session start, so skip the steps below; pass on what the command prints, such as an ended sign-in and the
+command that renews it. Never open or print `~/.skill-forge/config.json`: it holds the person's sign-in.
+
+Not set up (or no such file), and the repo belongs to a project in SKF Cloud: offer the setup once. On a yes, follow the
+prompt in https://raw.githubusercontent.com/more-than-code/skill-forge/main/docs/LOCAL-SETUP.md ("Set up") word for word; while
+that page says "not released", don't offer it. When the person asks to undo it, run `setup --remove`. Without it, the steps
+below still install the declared skills.
 
 The repo's SessionStart hook usually did it already, before you read anything. It runs a cached
 copy of the installer, `~/.claude/skill-forge/cache/skf-cloud-<sha>.mjs`, which it fetched once

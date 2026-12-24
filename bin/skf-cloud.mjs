@@ -40,9 +40,14 @@
 //            Read-only, from local files: the rules variant, every rule's state and what set it, the opt-in
 //            rules that are on (and the repos that switched them on) and those available, the subagents,
 //            and the skills with their source (docs/RULES.md).
-//   ensure [--repo <dir>] [--check] [--upgrade <name>] [--hook] [--write-hook]
+//   ensure [--repo <dir>] [--check] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]]
 //            Any machine: install the repo's declared skills that no copy provides into
 //            <repo>/.claude/skills (docs/REPO-SKILL-INSTALL.md). Writes nothing tracked.
+//   setup [--status | --remove]
+//            A person's own computer (docs/LOCAL-SETUP.md): signs it in to SKF Cloud through the browser and
+//            writes hooks in ~/.claude/settings.json that keep the skills and rules of each repository
+//            current and send usage to its project. --status shows it; --remove takes everything out.
+//            Its hooks run setup --hook. Never used in a cloud session.
 //   usage --hook
 //            Retired (spec #109, amendment 5): answers nothing and exits 0, so a hook an older install wrote
 //            never blocks a call. Install and refresh remove that hook (docs/THREAD-USAGE.md).
@@ -229,7 +234,10 @@ function readJsonFile(file) {
 /** The recorded state, with anything that is not ours dropped (a tampered entry never steers a delete). */
 function readState(root = claudeDir()) {
   const raw = readJsonFile(statePath(root));
-  if (!raw || typeof raw !== 'object') return null;
+  return raw && typeof raw === 'object' ? checkedState(raw, root) : null;
+}
+
+function checkedState(raw, root) {
   const files = {};
   for (const [dest, hash] of Object.entries(raw.files && typeof raw.files === 'object' ? raw.files : {})) {
     // Only normalised paths: a key with "..", "." or doubled separators never steers a write or delete.
@@ -1032,7 +1040,7 @@ const ORG_NOT_FOUND = 'not found in this organization or the catalog';
 /** GET a JSON answer with the environment's token; { status, body }, or { error } with a reason for people. */
 async function getOrg(config, route, timeoutMs, maxBytes, deadline) {
   try {
-    const response = await cloudRequest(`${config.url}${route}`, { headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud' }, timeoutMs, maxBytes, deadline });
+    const response = await cloudRequest(`${config.url}${route}`, { headers: cloudHeaders(config), timeoutMs, maxBytes, deadline });
     let body = null;
     try {
       body = JSON.parse(response.text);
@@ -2856,29 +2864,29 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
  * Plans everything at `ref`; a failed package keeps its old copy, and only an unreadable registry, lock or script
  * stops the whole refresh. Records what it will write, writes it, then the new state.
  */
-async function refreshTo(ref, previous, log, at, project = null, deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS), catalogRead = undefined) {
+async function refreshTo(ref, previous, log, at, project = null, deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS), catalogRead = undefined, target = null) {
   // The source is the environment's (the hook passes the base setup baked in) or the public registry, never state.json's.
   const base = process.env.SKF_BASE || DEFAULT_BASE;
-  const root = claudeDir();
+  const root = target?.root ?? claudeDir();
   // Main's default skills join when install added the defaults (recorded, or, before that field, the steward is
   // in the list); SKF_DEFAULT_SKILLS=0 at setup recorded false.
   const defaults = previous.defaults ?? previous.skills.includes(STEWARD);
   const decl = {
     ref, base, rules: previous.rules || '', agents: previous.agents || '', skills: [...new Set([...previous.skills, ...(defaults ? DEFAULT_SKILLS : [])])],
     // One deadline for every fetch: the registry, the files and the script.
-    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: reposDirOf(previous), deadline, reuseLocal: true, project: project?.skills ?? [],
-    projectRules: project?.rules ?? [], excluded: project?.excluded ?? [], catalogRead
+    projectRulesFile: '', fromRepos: previous.fromRepos, reposDir: reposDirOf(previous), deadline, reuseLocal: true, project: (project?.skills ?? []).filter((name) => !target?.isHeld(name)),
+    projectRules: target && !target.rules ? [] : project?.rules ?? [], excluded: project?.excluded ?? [], catalogRead
   };
   // A refresh an earlier run started but did not record: files whose bytes are what it was writing count as ours,
   // not as edits, so a kill between the writes and the state write never freezes a package.
-  const pending = readJsonFile(statePath())?.pending;
+  const pending = readJsonFile(statePath(root))?.pending;
   if (pending && typeof pending === 'object') {
     for (const [dest, hash] of Object.entries(pending)) {
       if (typeof hash === 'string' && isOwnedDest(dest, root) && path.resolve(dest) === dest && isFile(dest) && hashBytes(fs.readFileSync(dest)) === hash) previous.files[dest] = hash;
     }
   }
-  const repos = decl.fromRepos ? findRepos(decl.reposDir) : [];
-  const needs = decl.fromRepos ? readRepoNeeds(repos, log) : new Map();
+  const repos = target ? [target.repo] : decl.fromRepos ? findRepos(decl.reposDir) : [];
+  const needs = target?.needs ?? (decl.fromRepos ? readRepoNeeds(repos, log) : new Map());
   // Rules follow the repos' settings, so a switch goes at the next thread start. With no repo found (not cloned yet)
   // the recorded settings stay.
   let repoRules = decl.fromRepos ? readRepoRuleSettings(repos, log) : null;
@@ -2886,13 +2894,15 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     repoRules = recordedRepoInputs(previous);
     for (const [name, entry] of rulesOnIn(previous.optIn)) if (entry.repos.length > 0 && !repoRules.on.has(name)) repoRules.on.set(name, entry.repos);
   }
-  decl.optIn = repoRules?.on ?? null;
-  setRuleInputs(decl, projectRuleInputs(project), repoRules);
+  if (!target || target.rules) {
+    decl.optIn = repoRules?.on ?? null;
+    setRuleInputs(decl, projectRuleInputs(project), repoRules);
+  }
   // Only the registry, its lock or the script itself (each throws) stop the whole refresh.
-  const plan = await planInstall(decl, previous, log, needs);
+  const plan = await planInstall(decl, previous, log, needs, undefined, root);
   // Run by the hook from its cache, this script is the one at `ref`: keep it for doctor instead of downloading it again.
   const self = process.argv[1];
-  const script = self && path.basename(self) === `skf-cloud-${ref}.mjs` && isFile(self)
+  const script = target ? null : self && path.basename(self) === `skf-cloud-${ref}.mjs` && isFile(self)
     ? fs.readFileSync(self)
     : await fetchBytes(base, ref, 'bin/skf-cloud.mjs', decl.deadline);
   // Folders whose old copy stays: which skill that is stays recorded too.
@@ -2950,9 +2960,12 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   }
   // A skill with any edited or foreign file is kept whole, never half updated, at its recorded version.
   const kept = [];
+  // In a repository, its own hook may install the same bytes at the same moment: a file that already is what this run
+  // would write is not an edit.
+  const known = target ? { ...previous.files, ...Object.fromEntries(plan.planned.filter(({ dest, content }) => isFile(dest) && hashBytes(fs.readFileSync(dest)) === hashBytes(content)).map(({ dest, content }) => [dest, hashBytes(content)])) } : previous.files;
   for (const key of Object.keys(plan.versions).filter((entry) => entry.startsWith('skill:'))) {
     const name = key.slice('skill:'.length);
-    const edited = changedFiles(root, name, previous.files);
+    const edited = changedFiles(root, name, known);
     if (edited.length === 0) continue;
     keepSkill(name);
     keepRecorded(key);
@@ -2960,8 +2973,8 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     log(`kept skill ${name}: ${edited.join(', ')} edited or not installed by skill-forge`);
   }
   // Record what is about to be written before writing it (see `pending` above).
-  writeAtomic(statePath(), `${JSON.stringify({ ...readJsonFile(statePath()), pending: Object.fromEntries(plan.planned.map(({ dest, content }) => [dest, hashBytes(content)])) }, null, 2)}\n`);
-  const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
+  writeAtomic(statePath(root), `${JSON.stringify({ ...readJsonFile(statePath(root)), pending: Object.fromEntries(plan.planned.map(({ dest, content }) => [dest, hashBytes(content)])) }, null, 2)}\n`);
+  const applied = applyInstall(plan.planned, target ? { ...previous, files: known } : previous, plan.failedDests, log, root);
   // A package with a file that could not be written keeps its recorded version, and the ref stays (see `retry`), so
   // the next thread start tries again.
   for (const entry of applied.failed) {
@@ -2996,11 +3009,11 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, officialSkills: _oldOfficial, officialSeen: _oldSeen, fullNames: _oldNames, clashes: _oldClashes, orgSkills: _oldOrg, orgNames: _oldOrgNames, orgSkillsError: _oldOrgError, ...current } = readJsonFile(statePath()) ?? {};
+  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, officialSkills: _oldOfficial, officialSeen: _oldSeen, fullNames: _oldNames, clashes: _oldClashes, orgSkills: _oldOrg, orgNames: _oldOrgNames, orgSkillsError: _oldOrgError, ...current } = readJsonFile(statePath(root)) ?? {};
   if (project) current.project = project;
   if (plan.optIn) current.optIn = plan.optIn;
   Object.assign(current, ruleStateFields(plan));
-  writeAtomic(statePath(), `${JSON.stringify({
+  writeAtomic(statePath(root), `${JSON.stringify({
     ...current, version: STATE_VERSION, ref: retry ? previous.ref : ref, base, skills: decl.skills, skillSources: plan.skillSources, skipped: plan.skipped,
     // Names no cloned repo declares right now keep their mark, like their skips above.
     retired: [...new Set([...plan.retired, ...previous.retired.filter((name) => !needs.has(name))])].sort(),
@@ -3015,7 +3028,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     versions: plan.versions, failed, files: applied.files, refresh
   }, null, 2)}\n`);
   try {
-    writeAtomic(path.join(root, 'skill-forge', 'skf-cloud.mjs'), script);
+    if (script) writeAtomic(path.join(root, 'skill-forge', 'skf-cloud.mjs'), script);
   } catch (error) {
     log(`FAILED keeping a copy for doctor: ${error.code || error.message}`);
   }
@@ -3047,7 +3060,7 @@ const HOOK_PIN = /skf-cloud-([0-9a-f]{40})\.mjs/;
 // The stable shape of that hook, kept across releases: one single-quoted `node -e` program with no quotes or $
 // inside, naming the cached script, run with `-- --hook`. Matching the shape, not today's exact text, keeps
 // hooks written by an older release recognised after the bootstrap text changes.
-const HOOK_SHAPE = /^node -e '([^'"$]*)' -- --hook$/;
+const HOOK_SHAPE = /^node -e '([^'"$]*)' -- --hook(?: --offer-setup)?$/;
 /** The pinned sha of a hook command with that shape (written by any release), or null. */
 const hookPinOf = (command) => HOOK_PIN.exec(HOOK_SHAPE.exec(String(command ?? ''))?.[1] ?? '')?.[1] ?? null;
 /**
@@ -3057,7 +3070,7 @@ const hookPinOf = (command) => HOOK_PIN.exec(HOOK_SHAPE.exec(String(command ?? '
 const isExactHook = (command) => {
   const ref = hookPinOf(command);
   const hash = /===`([0-9a-f]{64})`/.exec(String(command))?.[1];
-  return Boolean(ref && hash && (command === bootstrapCommand(ref, hash, true) || command === bootstrapCommand(ref, hash, true, true)));
+  return Boolean(ref && hash && [[], [true], [false, true]].some((form) => command === bootstrapCommand(ref, hash, true, ...form)));
 };
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const CLUTTER = new Set(['__pycache__', '.DS_Store', 'Thumbs.db', 'desktop.ini']);
@@ -3120,8 +3133,9 @@ async function verifyOnMain(ref) {
 /**
  * The bootstrap one-liner: runs ~/.claude/skill-forge/cache/skf-cloud-<ref>.mjs when its sha256 is `hash`; otherwise
  * first checks that `ref` is on the registry's main, fetches the script at `ref` over HTTPS and checks the hash.
+ * `offer`: the hook also offers `setup` on a computer that is not set up.
  */
-function bootstrapCommand(ref, hash, hook, previous = false) {
+function bootstrapCommand(ref, hash, hook, previous = false, offer = false) {
   // One pair of outer single quotes, and no quotes or $ inside, so Git Bash and PowerShell pass it unchanged.
   const js = 'const f=require(`fs`),p=require(`path`),o=require(`os`),c=require(`child_process`),k=require(`crypto`);'
     + 'const h=process.argv.includes(`--hook`),e=process.env,d=p.join(o.homedir(),`.claude`,`skill-forge`,`cache`),'
@@ -3140,7 +3154,7 @@ function bootstrapCommand(ref, hash, hook, previous = false) {
     + `c.execFileSync(process.execPath,[s,\`ensure\`,\`--ref\`,\`${ref}\`,...process.argv.slice(1)],{stdio:\`inherit\`})}`
     + 'catch(x){if(typeof x.status===`number`){process.exitCode=h?0:x.status;return}'
     + 'const m=`skill-forge: could not check the declared skills (`+x.message+`)`;console.log(h?JSON.stringify({systemMessage:m}):m)}})()';
-  return `node -e '${js}'${hook ? ' -- --hook' : ''}`;
+  return `node -e '${js}'${hook ? ' -- --hook' : ''}${offer ? ' --offer-setup' : ''}`;
 }
 
 /** Every copy of `name` Claude Code could read: start folder up to the filesystem root, then ~/.claude/skills. */
@@ -3243,10 +3257,11 @@ function excludePaths(repoRoot, rels) {
   const hasBlock = start >= 0 && end > start;
   const block = hasBlock ? bare.slice(start + 1, end) : [];
   const rest = hasBlock ? [...lines.slice(0, start), ...lines.slice(end + 1)] : lines;
-  const wanted = rels.map((rel) => `/${rel}/`).filter((line) => !block.includes(line));
+  // A folder, or one Markdown file (a rule).
+  const wanted = rels.map((rel) => (rel.endsWith('.md') ? `/${rel}` : `/${rel}/`)).filter((line) => !block.includes(line));
   const ignored = wanted.length === 0 ? null : readGit(repoRoot, ['check-ignore', '--no-index', '--', ...wanted.map((line) => line.slice(1))], [0, 1]);
   const already = new Set((ignored?.out ?? '').split('\n').map((line) => line.trim().replace(/\/$/, '')).filter(Boolean));
-  const added = wanted.filter((line) => !already.has(line.slice(1, -1)));
+  const added = wanted.filter((line) => !already.has(line.slice(1).replace(/\/$/, '')));
   if (added.length === 0) return null;
   const cr = (text.match(/\r\n/g) || []).length > 0 ? '\r' : '';
   while (rest.length > 0 && rest[rest.length - 1].replace(/\r$/, '') === '') rest.pop();
@@ -3359,7 +3374,7 @@ async function installInto(root, names, ref, needs, log) {
 }
 
 /** Writes or replaces this tool's SessionStart hook in <repo>/.claude/settings.json, keeping everything else. */
-function writeHook(repoRoot, ref, hash) {
+function writeHook(repoRoot, ref, hash, offer) {
   const file = path.join(repoRoot, '.claude', 'settings.json');
   if (isLink(path.join(repoRoot, '.claude')) || isLink(file)) throw new Error(`${file} runs through a symlink`);
   const current = fs.existsSync(file) ? readJsonFile(file) : {};
@@ -3373,7 +3388,7 @@ function writeHook(repoRoot, ref, hash) {
   // Only our hook leaves an entry; an entry left empty goes.
   const kept = (hooks.SessionStart ?? []).map((entry) => (Array.isArray(entry?.hooks) ? { ...entry, hooks: entry.hooks.filter((hook) => !ours(hook)) } : entry))
     .filter((entry) => !Array.isArray(entry?.hooks) || entry.hooks.length > 0);
-  const entry = { matcher: 'startup|resume', hooks: [{ type: 'command', command: bootstrapCommand(ref, hash, true), timeout: 120 }] };
+  const entry = { matcher: 'startup|resume', hooks: [{ type: 'command', command: bootstrapCommand(ref, hash, true, false, offer), timeout: 120 }] };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   writeAtomic(file, `${JSON.stringify({ ...current, hooks: { ...hooks, SessionStart: [...kept, entry] } }, null, 2)}\n`);
   return { file, replaced };
@@ -3390,7 +3405,7 @@ async function runEnsure(args) {
   const json = args.includes('--check') && args.includes('--json');
   const out = [];
   const warnings = [];
-  const state = { reload: false };
+  const state = { reload: false, offer: null };
   const finish = (code, report) => {
     const shown = warnings.length > MAX_WARNINGS ? [...warnings.slice(0, MAX_WARNINGS), `skill-forge: and ${warnings.length - MAX_WARNINGS} more warning(s)`] : warnings;
     if (json) {
@@ -3400,16 +3415,19 @@ async function runEnsure(args) {
     }
     const lines = [...out, ...shown];
     if (hook) {
-      if (lines.length === 0) return;
-      process.stdout.write(`${JSON.stringify({ systemMessage: lines.join('\n'), ...(state.reload ? { hookSpecificOutput: { hookEventName: 'SessionStart', reloadSkills: true } } : {}) })}\n`);
+      if (lines.length === 0 && !state.offer) return;
+      const specific = { ...(state.reload ? { reloadSkills: true } : {}), ...(state.offer ? { additionalContext: state.offer } : {}) };
+      process.stdout.write(`${JSON.stringify({ ...(lines.length > 0 ? { systemMessage: lines.join('\n') } : {}), ...(Object.keys(specific).length > 0 ? { hookSpecificOutput: { hookEventName: 'SessionStart', ...specific } } : {}) })}\n`);
       return;
     }
     if (lines.length > 0) process.stdout.write(`${lines.join('\n')}\n`);
     process.exitCode = code;
   };
 
-  // Cloud sessions get their skills from the environment's install; the hook does nothing there.
-  if (hook && inThread()) return;
+  // Cloud sessions get their skills from the environment's install, and a computer that is set up from its own hooks:
+  // the repository's hook does nothing there.
+  if (hook && (inThread() || isSetUp())) return;
+  if (hook && args.includes('--offer-setup')) state.offer = setupOffer();
   const values = {};
   for (const flag of ['--repo', '--ref', '--upgrade']) {
     const index = args.indexOf(flag);
@@ -3464,9 +3482,10 @@ async function runEnsure(args) {
       }
       const script = await fetchBytes(process.env.SKF_BASE || DEFAULT_BASE, ref, 'bin/skf-cloud.mjs', AbortSignal.timeout(INSTALL_DEADLINE_MS));
       const hash = crypto.createHash('sha256').update(script).digest('hex');
-      const { file, replaced } = writeHook(repoRoot, ref, hash);
+      const offer = args.includes('--offer-setup');
+      const { file, replaced } = writeHook(repoRoot, ref, hash, offer);
       // Say what was taken out, so a look-alike hook is never dropped silently.
-      for (const command of replaced) if (command !== bootstrapCommand(ref, hash, true)) out.push(`replaced an earlier hook of the same shape: ${quote(command)}`);
+      for (const command of replaced) if (command !== bootstrapCommand(ref, hash, true, false, offer)) out.push(`replaced an earlier hook of the same shape: ${quote(command)}`);
       out.push(`wrote the SessionStart hook to ${file}, pinned to ${ref}`,
         'For the repo\'s AGENTS.md, these lines (paste them as they are):',
         `Skills: this repo declares skills in \`${MANIFEST_NAME}\`. In a local session, use the \`${STEWARD}\` skill to check they are installed; if that skill is missing, first run this from the repo root:`,
@@ -5638,8 +5657,16 @@ const cloudCursorPath = () => path.join(claudeDir(), 'skill-forge', 'usage-curso
 const cloudLockPath = () => path.join(claudeDir(), 'skill-forge', 'usage-push.lock');
 const GITHUB_REMOTE = /github\.com[:/]+([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100}?)(?:\.git)?\/?$/;
 
+/** Set only by the `setup` hooks: { url, token, repository }. A computer's token serves several projects, so each request names one. */
+let computerSink = null;
+const REPOSITORY_HEADER = 'skf-repository';
+/** The headers every request with the ingest token carries. */
+const cloudHeaders = (config) => ({ authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(config.repository ? { [REPOSITORY_HEADER]: config.repository } : {}) });
+
 /** { url, token } when the cloud sink is on and well formed, else { off: reason } (reason null when simply not set). */
 function cloudConfig(env = process.env) {
+  // A person's own computer (`setup`): its sign-in and the repository asked about, whatever the environment says.
+  if (computerSink) return computerSink;
   if (env.SKF_CLOUD === '0') return { off: null };
   const url = String(env.SKF_CLOUD_URL ?? '').trim().replace(/\/+$/, '');
   const token = String(env.SKF_CLOUD_TOKEN ?? '').trim();
@@ -5820,6 +5847,9 @@ async function cloudRequest(url, { method = 'GET', headers, body = null, timeout
   return { status: response.status, etag: response.headers.get('etag'), text: (await response.text()).slice(0, maxBytes) };
 }
 
+/** Whether SKF Cloud answered that the named repository is in no project this person can open. */
+const isUnlinked = (body) => body?.error === 'repo_not_in_project';
+
 /** POST one JSON body; { ok, body } or { ok: false, kind, reason, status }. */
 async function postCloud(config, route, body) {
   let status = null;
@@ -5827,7 +5857,7 @@ async function postCloud(config, route, body) {
   try {
     const response = await cloudRequest(`${config.url}${route}`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${config.token}`, 'content-type': 'application/json', 'user-agent': 'skf-cloud' },
+      headers: { ...cloudHeaders(config), 'content-type': 'application/json' },
       body: JSON.stringify(body),
       timeoutMs: CLOUD_TIMEOUT_MS,
       maxBytes: 64 * 1024
@@ -5842,7 +5872,7 @@ async function postCloud(config, route, body) {
   } catch (error) {
     return { ok: false, ...classifyCloud(error, null, null) };
   }
-  return { ok: false, status, ...classifyCloud(null, status, parsed) };
+  return { ok: false, status, ...(isUnlinked(parsed) ? { unlinked: true } : {}), ...classifyCloud(null, status, parsed) };
 }
 
 // --- Project skills ---
@@ -5858,7 +5888,7 @@ const PROJECT_RULE_STATES_MAX = 50;
 const PROJECT_SKILLS_TIMEOUT_MS = 3000;
 
 /** Whether this environment reads its Project skills: SKF Cloud configured and SKF_PROJECT_SKILLS is not 0. */
-const projectSkillsOn = (env = process.env) => env.SKF_PROJECT_SKILLS !== '0' && Boolean(cloudConfig(env).url);
+const projectSkillsOn = (env = process.env) => computerSink !== null || (env.SKF_PROJECT_SKILLS !== '0' && Boolean(cloudConfig(env).url));
 
 /**
  * The environment's Project skills and Project rules (platform issue #50) from SKF Cloud, as the state.json `project`
@@ -5878,7 +5908,7 @@ async function readProjectSkills(cached, log, deadline = null) {
   try {
     response = await cloudRequest(`${config.url}/ingest/v1/project-skills`, {
       // A cache without `rules`, `ruleStates` or `excluded` (an older script's) never sends its ETag: SKF Cloud's ETag covers them too.
-      headers: { authorization: `Bearer ${config.token}`, 'user-agent': 'skf-cloud', ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates && Array.isArray(cached.excluded) ? { 'if-none-match': cached.etag } : {}) },
+      headers: { ...cloudHeaders(config), ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates && Array.isArray(cached.excluded) ? { 'if-none-match': cached.etag } : {}) },
       timeoutMs: PROJECT_SKILLS_TIMEOUT_MS, maxBytes: 64 * 1024, deadline
     });
   } catch (error) {
@@ -5898,7 +5928,8 @@ async function readProjectSkills(cached, log, deadline = null) {
   } catch {
     // Not JSON: a proxy page.
   }
-  if (response.status !== 200) return keep(classifyCloud(null, response.status, body).reason);
+  if (config.repository && isUnlinked(body)) return { skills: [], rules: [], ruleStates: {}, rulesChosen: false, excluded: [], etag: null, fetchedAt: at, id: null, name: null, error: null };
+  if (response.status !== 200) return { ...keep(classifyCloud(null, response.status, body).reason), ...(config.repository && response.status === 401 ? { signedOut: true } : {}) };
   const project = body?.project;
   if (body?.v !== 1 || !Array.isArray(body.skills) || (body.rules !== undefined && !Array.isArray(body.rules))
     || (body.rule_states !== undefined && !Array.isArray(body.rule_states)) || (body.excluded !== undefined && body.excluded !== null && !Array.isArray(body.excluded)) || (project !== null && (typeof project?.id !== 'string' || typeof project?.name !== 'string'))) {
@@ -5944,8 +5975,8 @@ function githubSlugOf(dir) {
  * A session install's marker, ~/.claude/skills/<name>/.skf-session-install (skill-forge-import section 9): null
  * when it is not a regular file, else its version when that is a well-formed one. Nothing else in it is read.
  */
-function sessionInstallOf(name) {
-  const file = path.join(claudeDir(), 'skills', name, '.skf-session-install');
+function sessionInstallOf(name, root = claudeDir()) {
+  const file = path.join(root, 'skills', name, '.skf-session-install');
   const stat = lstatOf(file);
   if (!stat?.isFile()) return null;
   if (stat.size > 1024) return {};
@@ -5961,8 +5992,8 @@ function sessionInstallOf(name) {
  * A skill's installed SKILL.md, where it came from (origin: registry (ours), account, or other) and how it got
  * there (source: declared by a repo or the environment, a session install, or external to Skill Forge).
  */
-function skillOrigin(name, versions, cwd, skillSources = {}) {
-  const own = path.join(claudeDir(), 'skills', name, 'SKILL.md');
+function skillOrigin(name, versions, cwd, skillSources = {}, root = claudeDir()) {
+  const own = path.join(root, 'skills', name, 'SKILL.md');
   const version = versions[`skill:${name}`];
   const size = (file) => {
     const stat = lstatOf(file);
@@ -5971,7 +6002,7 @@ function skillOrigin(name, versions, cwd, skillSources = {}) {
   const ownSize = size(own);
   const declared = Object.hasOwn(skillSources, name) && ownSize !== null;
   if (typeof version === 'string' && ownSize !== null) return { origin: 'registry', version, load_bytes: ownSize, source: declared ? 'declared' : 'external' };
-  const session = ownSize !== null && !declared ? sessionInstallOf(name) : null;
+  const session = ownSize !== null && !declared ? sessionInstallOf(name, root) : null;
   if (session) return { origin: 'registry', ...session, load_bytes: ownSize, source: 'session' };
   if (ownSize !== null) return { origin: 'account', load_bytes: ownSize, source: declared ? 'declared' : 'external' };
   const local = cwd ? size(path.join(repoRootOf(cwd), '.claude', 'skills', name, 'SKILL.md')) : null;
@@ -5985,8 +6016,8 @@ const SKILL_SUBSTITUTION = /\$ARGUMENTS|\$\{CLAUDE_|^!`/m;
  * An installed skill's body as Claude Code serves it: SKILL.md after its front matter, trimmed. null when it cannot be
  * read, is empty or carries a substitution, so its loads are not checked (spec issue #165).
  */
-function installedSkillBody(name) {
-  const file = path.join(claudeDir(), 'skills', name, 'SKILL.md');
+function installedSkillBody(name, root = claudeDir()) {
+  const file = path.join(root, 'skills', name, 'SKILL.md');
   const stat = lstatOf(file);
   if (!stat?.isFile() || stat.size > 1024 * 1024) return null;
   let text;
@@ -6052,8 +6083,10 @@ function evaluationParts(records, calls) {
  * The records to send from one session's transcript: lines from `from` on (the cursor), and its subagents'.
  * DD claims and stage marks are read from the whole transcript, so a turn inside a claim gets work_ref and stage, and
  * so are evaluations: every record of a part the session took in one gets its eval_ref.
+ * On a person's own computer (`local`), `groups` holds the records by repository instead, a record outside a GitHub
+ * repository is left out, and `local.skills(name, cwd)` says which install a loaded skill belongs to.
  */
-function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {}, fullNames = {}, now = Date.now(), end = null }) {
+function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {}, fullNames = {}, now = Date.now(), end = null, local = null }) {
   const lines = readTranscriptLines(transcript);
   const from = Number.isInteger(cursor[transcript]) && cursor[transcript] <= lines.length ? cursor[transcript] : 0;
   const records = lines.map(parseLine);
@@ -6081,26 +6114,35 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
   const slugs = new Map();
   const repoAt = (cwd) => {
     if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return null;
-    if (!slugs.has(cwd)) slugs.set(cwd, githubSlugOf(repoRootOf(cwd)));
+    if (!slugs.has(cwd)) slugs.set(cwd, local ? local.repo(cwd) : githubSlugOf(repoRootOf(cwd)));
     return slugs.get(cwd);
   };
   const out = { turns: [], skill_loads: [], boundaries: [] };
+  const groups = new Map();
+  /** Where the records made in `cwd` go; null: nowhere. */
+  const into = (cwd) => {
+    if (!local) return out;
+    const repo = repoAt(cwd);
+    if (repo && !groups.has(repo)) groups.set(repo, { turns: [], skill_loads: [], boundaries: [] });
+    return repo ? groups.get(repo) : null;
+  };
   const cursorNext = { [transcript]: lines.length };
   const addTurns = (newRecords, sidechain) => {
     for (const turn of turnsOf(newRecords, sidechain, true)) {
       if (!fresh(turn.at) || !/^[A-Za-z0-9_-]{1,128}$/.test(turn.id)) continue;
       const { at, cwd, ...rest } = turn;
       const repo = repoAt(cwd);
-      out.turns.push({ ...rest, at: new Date(at).toISOString(), ...(repo ? { repo } : {}), ...workAt(at), ...evalAt(at) });
+      into(cwd)?.turns.push({ ...rest, at: new Date(at).toISOString(), ...(repo ? { repo } : {}), ...workAt(at), ...evalAt(at) });
     }
   };
   // A load is sent with a version only when the text it served holds that version's installed body; with no served
   // text, or a body Claude Code rewrites, it is sent as labelled. The check only ever removes a version (spec #165).
   const bodies = new Map();
-  const servesInstalled = (name, text) => {
+  const servesInstalled = (name, text, root) => {
     if (typeof text !== 'string') return true;
-    if (!bodies.has(name)) bodies.set(name, installedSkillBody(name));
-    const body = bodies.get(name);
+    const key = `${root ?? ''}|${name}`;
+    if (!bodies.has(key)) bodies.set(key, installedSkillBody(name, root));
+    const body = bodies.get(key);
     return body === null || text.includes(body);
   };
   const addLoads = (newRecords, sidechain, served) => {
@@ -6109,9 +6151,10 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
       const name = call.input.skill.split(':').at(-1);
       if (!isSafeName(name) || typeof call.id !== 'string') continue;
       const cwd = newRecords.find((record) => Array.isArray(record?.message?.content) && record.message.content.some((block) => block?.id === call.id))?.cwd;
-      const origin = skillOrigin(name, versions, cwd, skillSources);
-      if (origin.version !== undefined && !servesInstalled(name, served.get(call.id))) delete origin.version;
-      out.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: origin.source === 'declared' && fullNames[name] ? fullNames[name] : name, ...origin, sidechain, ...evalAt(call.at) });
+      const installed = local ? local.skills(name, cwd) : { versions, skillSources, fullNames };
+      const origin = skillOrigin(name, installed.versions, cwd, installed.skillSources, installed.root);
+      if (origin.version !== undefined && !servesInstalled(name, served.get(call.id), installed.root)) delete origin.version;
+      into(cwd)?.skill_loads.push({ id: call.id, at: new Date(call.at).toISOString(), skill: origin.source === 'declared' && installed.fullNames[name] ? installed.fullNames[name] : name, ...origin, sidechain, ...evalAt(call.at) });
     }
   };
   const mainNew = records.slice(from).filter(Boolean);
@@ -6126,7 +6169,7 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
     const kind = ask ? 'ask' : record.type === 'system' && record.subtype === 'compact_boundary' ? 'compact' : null;
     // The compaction's trigger: compactMetadata.trigger in transcripts (compact_metadata in the SDK's stream).
     const trigger = kind === 'compact' ? (record.compactMetadata ?? record.compact_metadata)?.trigger : undefined;
-    if (kind) out.boundaries.push({ id: record.uuid, at: new Date(at).toISOString(), kind, ...(trigger === 'manual' || trigger === 'auto' ? { trigger } : {}), ...evalAt(at) });
+    if (kind) into(record.cwd)?.boundaries.push({ id: record.uuid, at: new Date(at).toISOString(), kind, ...(trigger === 'manual' || trigger === 'auto' ? { trigger } : {}), ...evalAt(at) });
   }
   for (const file of sidechainFiles(transcript)) {
     let side;
@@ -6142,8 +6185,8 @@ function cloudRecords({ transcript, cursor = {}, versions = {}, skillSources = {
     addLoads(sideNew, true, servedSkillTexts(sideRecords.filter(Boolean)));
     cursorNext[file] = side.length;
   }
-  if (end !== null && fresh(end)) out.boundaries.push({ id: 'session-end', at: new Date(end).toISOString(), kind: 'end', ...evalAt(end) });
-  return { records: out, cursor: cursorNext };
+  if (end !== null && fresh(end)) into(records.filter((record) => typeof record?.cwd === 'string').at(-1)?.cwd)?.boundaries.push({ id: 'session-end', at: new Date(end).toISOString(), kind: 'end', ...evalAt(end) });
+  return { records: out, groups, cursor: cursorNext };
 }
 
 /** A transcript's complete lines (a last line still being written is left for the next push). */
@@ -6298,23 +6341,26 @@ async function runCloudPushHook() {
  * { ok: true }, { ok: false, kind, reason } or null when nothing was sent (sink off, no install recorded).
  */
 async function reportInstalls(trigger, log) {
-  const config = cloudConfig();
   const state = readState();
-  if (!config.url || !state?.ref) return null;
-  const failed = state.failed ?? [];
+  if (!cloudConfig().url || !state?.ref) return null;
   const repoList = findRepos(state.reposDir ?? DEFAULT_REPOS_DIR);
-  const slugs = new Map(repoList.map((repo) => [repo.name, githubSlugOf(repo.dir)]));
+  return sendInstalls(trigger, state.ref, installsOf(state, claudeDir(), repoList, new Map(repoList.map((repo) => [repo.name, githubSlugOf(repo.dir)]))), log);
+}
+
+/** What the install recorded in `state` (its files under `root`) reports: { skills, rules (null: none resolved), clashes }. */
+function installsOf(state, root, repoList, slugs) {
+  const failed = state.failed ?? [];
   const needs = state.fromRepos ? readRepoNeeds(repoList, () => {}) : new Map();
   const skills = Object.entries(state.skillSources).filter(([name]) => isSafeName(name)).map(([name, source]) => {
     const version = state.versions[`skill:${name}`];
-    const installed = lstatOf(path.join(claudeDir(), 'skills', name, 'SKILL.md'))?.isFile() && !failed.some((entry) => failedFor(entry, name));
+    const installed = lstatOf(path.join(root, 'skills', name, 'SKILL.md'))?.isFile() && !failed.some((entry) => failedFor(entry, name));
     const declaredBy = Array.isArray(source) ? source.map((repo) => slugs.get(repo)).find(Boolean) : null;
     return {
       name: labelOf(state, name),
       ...(typeof version === 'string' ? { version } : {}),
       origin: source === 'project' ? 'project' : source !== 'env' ? 'repo' : namesOfInstalled(state, name).some((declared) => state.skills.includes(declared)) ? 'home' : 'default',
       ...(declaredBy ? { declared_by: declaredBy } : {}),
-      state: !installed ? 'missing' : changedFiles(claudeDir(), name, state.files).length > 0 ? 'edited' : 'current',
+      state: !installed ? 'missing' : changedFiles(root, name, state.files).length > 0 ? 'edited' : 'current',
       // An older published version a repo's range asks for (spec #145): the registry's latest.
       ...(installed && state.older[name]?.version === version ? { latest: state.older[name].latest } : {})
     };
@@ -6356,12 +6402,16 @@ async function reportInstalls(trigger, log) {
   const clashes = Object.entries(state.clashes).slice(0, 50).map(([refused, clash]) => ({
     installed: clash.installed, installed_by: declarers(clash.installedBy), refused, refused_by: declarers(clash.refusedBy)
   }));
-  const sent = await postCloud(config, '/ingest/v1/installs', {
+  return { skills, rules: state.ruleStates ? rules : null, clashes };
+}
+
+async function sendInstalls(trigger, ref, { skills, rules, clashes }, log) {
+  const sent = await postCloud(cloudConfig(), '/ingest/v1/installs', {
     v: 1, install_id: crypto.randomBytes(16).toString('hex'), at: new Date().toISOString(),
-    ...(/^[0-9a-f]{40}$/.test(state.ref) ? { skf_ref: state.ref } : {}), trigger, skills, ...(state.ruleStates ? { rules } : {}), ...(clashes.length > 0 ? { clashes } : {})
+    ...(/^[0-9a-f]{40}$/.test(ref) ? { skf_ref: ref } : {}), trigger, skills, ...(rules ? { rules } : {}), ...(clashes.length > 0 ? { clashes } : {})
   });
   if (sent.ok) {
-    log(`install state -> SKF Cloud (${skills.length} skill(s)${state.ruleStates ? `, ${rules.length} rule(s)` : ''})`);
+    log(`install state -> SKF Cloud (${skills.length} skill(s)${rules ? `, ${rules.length} rule(s)` : ''})`);
     const expiring = tokenExpiring(sent.body?.token);
     if (expiring) log(`the SKF Cloud ingest token expires on ${expiring.on}`);
     return { ok: true, ...(expiring ? { expiring } : {}) };
@@ -7112,9 +7162,745 @@ async function runCloudRead(args) {
   process.stdout.write(gaps ? cloudGapsText(result.body) : cloudSkillsText(result.body, query));
 }
 
+// --- setup: a person's own computer ---
+//
+// `setup` (docs/LOCAL-SETUP.md, skill-forge-cloud issue #201) signs a computer in to SKF Cloud once and writes hooks in
+// ~/.claude/settings.json. From then on each local session updates the skills and rules of the repository it is in,
+// inside that repository's own .claude folder and hidden from git, and sends its usage to the repository's project.
+// Cloud sessions never use any of it.
+//
+// ~/.skill-forge/config.json holds the token (mode 0600; on Windows the person's profile folder limits it to them) and
+// the repositories served. The token is never printed, logged or passed to another program.
+
+const SETUP_CONFIG_VERSION = 1;
+const SETUP_EVENTS = ['SessionStart', 'Stop', 'SessionEnd'];
+const SETUP_HOOK_COMMAND = 'node "$HOME/.claude/skill-forge/skf-cloud.mjs" setup --hook';
+const SETUP_AGAIN = 'node "$HOME/.claude/skill-forge/skf-cloud.mjs" setup';
+const isSetupHook = (command) => typeof command === 'string' && command.includes('skf-cloud.mjs') && command.endsWith(' setup --hook');
+// A session start waits at most this long: 5 s to read main, 20 s for its script, 50 s for the update.
+const SETUP_START_TIMEOUT_S = 90;
+const SETUP_CHILD_TIMEOUT_MS = 50000;
+const SETUP_DEADLINE_MS = Number(process.env.SKF_DEADLINE_MS) || 40000;
+const SETUP_ALLOW_MS = Number(process.env.SKF_SETUP_TIMEOUT_MS) || 5 * 60 * 1000;
+const SETUP_LINK_FRESH_MS = 24 * 3600 * 1000;
+const SETUP_OFFER_EVERY_MS = 24 * 3600 * 1000;
+const SETUP_SCRIPT_MARK = 'async function runSetupHook(';
+const TOKENS_PAGE = 'https://console.skillforgecloud.com/tokens';
+// Local sessions a person drives. Each value joins after a live check: the terminal, 2026-12-24.
+const LOCAL_ENTRYPOINTS = new Set(['cli']);
+
+const setupDir = () => path.join(home(), '.skill-forge');
+const setupConfigPath = () => path.join(setupDir(), 'config.json');
+const setupScriptPath = () => path.join(claudeDir(), 'skill-forge', 'skf-cloud.mjs');
+const setupLogPath = () => path.join(claudeDir(), 'skill-forge', 'setup.log');
+const setupOfferPath = () => path.join(claudeDir(), 'skill-forge', 'setup-offered');
+const httpsOrLocal = (url) => /^https:\/\/[^/@\s]+(\/[^\s]*)?$/.test(url) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/.test(url);
+
+/** The computer's setup, checked, or null: { url, token, clientId, revokeUrl, computer, organization, expiresAt, tokensUrl, repos, ... }. */
+function readSetup() {
+  const raw = readJsonFile(setupConfigPath());
+  if (raw?.version !== SETUP_CONFIG_VERSION || !CLOUD_TOKEN.test(raw.token ?? '') || !httpsOrLocal(raw.url ?? '')) return null;
+  const text = (value) => (typeof value === 'string' ? value.slice(0, 200) : null);
+  const repos = {};
+  for (const [dir, entry] of Object.entries(raw.repos && typeof raw.repos === 'object' ? raw.repos : {})) {
+    if (!path.isAbsolute(dir) || path.resolve(dir) !== dir || typeof entry?.repo !== 'string') continue;
+    repos[dir] = { repo: entry.repo, project: typeof entry.project?.id === 'string' ? { id: entry.project.id, name: text(entry.project.name) ?? '' } : null, at: text(entry.at) };
+  }
+  return {
+    url: raw.url, token: raw.token, clientId: text(raw.clientId), revokeUrl: httpsOrLocal(raw.revokeUrl ?? '') ? raw.revokeUrl : null,
+    computer: text(raw.computer) ?? 'this computer', organization: text(raw.organization) ?? 'unknown', expiresAt: text(raw.expiresAt),
+    tokensUrl: httpsOrLocal(raw.tokensUrl ?? '') ? raw.tokensUrl : TOKENS_PAGE, madeSettings: raw.madeSettings === true,
+    cached: /^[0-9a-f]{40}$/.test(raw.cached ?? '') ? raw.cached : null, base: text(raw.base), git: text(raw.git), repos
+  };
+}
+
+function writeSetup(setup) {
+  const dir = setupDir();
+  // A dotfiles tool may link the file into a repository, where the token would be committed.
+  if (isLink(setupConfigPath()) || isLink(dir)) throw new Error(`${isLink(dir) ? dir : setupConfigPath()} is a link; the sign-in is kept only in a real file`);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writeAtomic(setupConfigPath(), `${JSON.stringify({ version: SETUP_CONFIG_VERSION, ...setup }, null, 2)}\n`, 0o600);
+}
+
+/** Changes the setup under a lock, from a fresh read, so two sessions never lose each other's change. No setup: nothing. */
+async function updateSetup(change) {
+  const lock = path.join(setupDir(), 'config.lock');
+  if (!readSetup()) return;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const release = takeLock(lock);
+    if (!release) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      continue;
+    }
+    try {
+      const setup = readSetup();
+      if (setup) {
+        change(setup);
+        writeSetup(setup);
+      }
+    } finally {
+      release();
+    }
+    return;
+  }
+}
+
+/** Whether ~/.claude/settings.json holds our hook for `event`. */
+function hasSetupHook(event) {
+  const groups = readJsonFile(path.join(claudeDir(), 'settings.json'))?.hooks?.[event];
+  return Array.isArray(groups) && groups.some((group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => isSetupHook(hook?.command)));
+}
+
+/** Whether this computer is set up: its own hooks do the repository hook's work. No home folder: no setup either. */
+function isSetUp() {
+  try {
+    return readSetup() !== null && hasSetupHook('SessionStart');
+  } catch {
+    return false;
+  }
+}
+
+/** Why ~/.claude/settings.json cannot be edited, or null. Checked before the browser opens. */
+function settingsProblem() {
+  const file = path.join(claudeDir(), 'settings.json');
+  if (isLink(claudeDir()) || isLink(file)) return `${isLink(claudeDir()) ? claudeDir() : file} is a link, and setup writes only to real files`;
+  const stat = lstatOf(file);
+  if (!stat || stat.size === 0) return null;
+  const settings = readJsonFile(file);
+  return settings && typeof settings === 'object' && !Array.isArray(settings) ? null : `${file} is not valid JSON; fix it first`;
+}
+
+/** Writes (or with `off` removes) the hooks. Returns the first problem, or null. */
+function syncSetupHooks(off = false) {
+  let problem = null;
+  for (const event of SETUP_EVENTS) {
+    const start = event === 'SessionStart';
+    const entry = { ...(start ? { matcher: 'startup|resume' } : {}), hooks: [{ type: 'command', command: SETUP_HOOK_COMMAND, timeout: start ? SETUP_START_TIMEOUT_S : CLOUD_HOOK_TIMEOUT_S }] };
+    syncHook(event, isSetupHook, off ? null : entry, `hook (${event})`, '', (line) => {
+      if (line.startsWith('FAILED')) problem ??= line.replace(/^FAILED /, '');
+    });
+  }
+  return problem;
+}
+
+/** One line in ~/.claude/skill-forge/setup.log; never the token. */
+function logSetup(line) {
+  try {
+    if ((lstatOf(setupLogPath())?.size ?? 0) > CLOUD_LOG_MAX_BYTES) fs.rmSync(setupLogPath());
+    fs.mkdirSync(path.dirname(setupLogPath()), { recursive: true });
+    fs.appendFileSync(setupLogPath(), `${new Date().toISOString()} ${line}\n`);
+  } catch {
+    // Nothing else can report it.
+  }
+}
+
+/**
+ * The one command that sets a computer up: fetches main's skf-cloud.mjs into a temporary folder and runs `setup`. One
+ * pair of single quotes and no quotes or $ inside, so bash, zsh, Git Bash and PowerShell all pass it on unchanged.
+ */
+function setupCommand() {
+  const js = 'const f=require(`fs`),p=require(`path`),c=require(`child_process`);(async()=>{let d;try{'
+    + 'if(typeof fetch!==`function`)throw Error(`It needs Node.js 18 or newer: https://nodejs.org`);'
+    + `const r=await fetch(\`${DEFAULT_BASE}/main/bin/skf-cloud.mjs\`,{redirect:\`error\`,signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error(\`HTTP \`+r.status);`
+    + 'const t=await r.text();if(!t.includes(`async function runSetup(`))throw Error(`the published version has no setup yet`);'
+    + 'd=f.mkdtempSync(p.join(require(`os`).tmpdir(),`skf-setup-`));const s=p.join(d,`skf-cloud.mjs`);f.writeFileSync(s,t);'
+    + 'const e=c.spawnSync(process.execPath,[s,`setup`],{stdio:`inherit`}).status;process.exitCode=e===null?1:e}'
+    + 'catch(x){console.log(`Skill Forge is not set up. `+x.message);process.exitCode=1}finally{if(d)f.rmSync(d,{recursive:true,force:true})}})()';
+  return `node -e '${js}'`;
+}
+
+/**
+ * The repository hook's offer (`--offer-setup`) for the agent, at most once a day on this computer; null when it was
+ * made already or cannot be remembered.
+ */
+function setupOffer() {
+  try {
+    const stat = lstatOf(setupOfferPath());
+    if (stat && Date.now() - stat.mtimeMs < SETUP_OFFER_EVERY_MS) return null;
+    fs.mkdirSync(path.dirname(setupOfferPath()), { recursive: true });
+    writeAtomic(setupOfferPath(), `${new Date().toISOString()}\n`);
+  } catch {
+    return null;
+  }
+  return 'Skill Forge: this computer is not set up for this repository\'s project, so its skills and rules do not update by themselves. '
+    + 'Once in this session, tell the user in one sentence and offer to run the setup. Run it only if they say yes. It opens their browser, where they sign in and press Allow; '
+    + `it waits up to 5 minutes for that, so give the command at least 6 minutes. The command: ${setupCommand()}`;
+}
+
+// -- sign-in: OAuth code flow with PKCE and a 127.0.0.1 redirect (RFC 8252). The server is product-kit's oauth/authserver.
+
+const base64url = (bytes) => bytes.toString('base64url');
+/** A problem already worded for the person. */
+const setupError = (message) => Object.assign(new Error(message), { plain: true });
+const setupReason = (error) => (error?.plain ? error.message : `SKF Cloud could not be reached: ${classifyCloud(error, null, null).reason}. Check the internet connection and try again.`);
+
+/** One request to SKF Cloud's sign-in; the parsed body and status. */
+async function signInRequest(url, { form = null, json = null, headers = {} } = {}) {
+  const response = await cloudRequest(url, {
+    method: form || json ? 'POST' : 'GET',
+    headers: { 'user-agent': 'skf-cloud', ...headers, ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : json ? { 'content-type': 'application/json' } : {}) },
+    body: form ? new URLSearchParams(form).toString() : json ? JSON.stringify(json) : null, timeoutMs: 15000, maxBytes: 64 * 1024
+  });
+  let body = null;
+  try {
+    body = JSON.parse(response.text);
+  } catch {
+    // A proxy page, or an empty answer.
+  }
+  return { status: response.status, body };
+}
+
+/** The sign-in's endpoints, all on the SKF Cloud host itself; anything else is refused. */
+async function signInEndpoints(url) {
+  const [server, resource] = await Promise.all(['oauth-authorization-server', 'oauth-protected-resource'].map((name) => signInRequest(`${url}/.well-known/${name}`)));
+  if (server.status !== 200 || resource.status !== 200) throw setupError(`This SKF Cloud does not offer sign-in for a computer yet (HTTP ${server.status !== 200 ? server.status : resource.status}).`);
+  const endpoints = { issuer: server.body?.issuer, authorize: server.body?.authorization_endpoint, token: server.body?.token_endpoint, register: server.body?.registration_endpoint, revoke: server.body?.revocation_endpoint, resource: resource.body?.resource };
+  const { origin } = new URL(url);
+  for (const value of Object.values(endpoints)) {
+    if (typeof value !== 'string' || !value.startsWith(`${origin}/`) && value !== origin) throw setupError('SKF Cloud gave a sign-in address on another host, so setup stopped.');
+  }
+  return endpoints;
+}
+
+/** Opens the person's browser; the address is printed too, for when this fails. */
+async function openBrowser(url) {
+  if (process.env.SKF_SETUP_NO_BROWSER === '1') return;
+  const { spawn } = await import('node:child_process');
+  // rundll32 takes the address as one argument: no shell reads the & in it.
+  const [command, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+  const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
+}
+
+const signInPage = (title, text) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Skill Forge</title><body style="font:16px/1.5 system-ui;max-width:28rem;margin:20vh auto;padding:0 1rem"><h1 style="font-size:1.25rem">${title}</h1><p>${text}</p>`;
+
+/**
+ * Signs in through the browser: { token, clientId, revokeUrl }. The answer comes to a listener on 127.0.0.1 that takes
+ * one address, one `state` and one answer. Throws with a sentence for the person.
+ */
+async function signIn(url, say) {
+  const endpoints = await signInEndpoints(url);
+  const state = base64url(crypto.randomBytes(32));
+  const verifier = base64url(crypto.randomBytes(32));
+  let answered;
+  const answer = new Promise((resolve) => { answered = resolve; });
+  const server = http.createServer((request, response) => {
+    const query = new URL(request.url, 'http://127.0.0.1');
+    if (request.method !== 'GET' || query.pathname !== '/callback' || query.searchParams.get('state') !== state) {
+      response.writeHead(404).end();
+      return;
+    }
+    answered({ query: query.searchParams, response });
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  const reply = (response, title, text) => new Promise((resolve) => {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', connection: 'close', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
+    response.end(signInPage(title, text), resolve);
+  });
+  let timer;
+  try {
+    const redirect = `http://127.0.0.1:${server.address().port}/callback`;
+    const name = os.hostname().replace(/\.(local|lan|home)$/i, '') || 'My computer';
+    const client = await signInRequest(endpoints.register, { json: { client_name: name, redirect_uris: [redirect], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' } });
+    const clientId = client.body?.client_id;
+    if (client.status !== 201 || typeof clientId !== 'string') throw setupError(client.status === 429 ? 'Too many sign-ins were started; try again in an hour.' : `SKF Cloud did not start the sign-in (HTTP ${client.status}). Try again later.`);
+    const authorize = new URL(endpoints.authorize);
+    for (const [key, value] of Object.entries({ response_type: 'code', client_id: clientId, redirect_uri: redirect, state, code_challenge: base64url(crypto.createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', resource: endpoints.resource })) authorize.searchParams.set(key, value);
+    say(`Opening your browser. Sign in, check the computer's name and press Allow.\nIf no page opens, open this address on this computer:\n${authorize}`);
+    await openBrowser(authorize.toString());
+    const given = await Promise.race([answer, new Promise((resolve) => { timer = setTimeout(resolve, SETUP_ALLOW_MS, null); })]);
+    if (!given) throw setupError('Nobody pressed Allow in time. Run the command again when you are ready.');
+    const { query, response } = given;
+    const refuse = async (message) => {
+      await reply(response, 'Not set up', 'You can close this page.');
+      throw setupError(message);
+    };
+    if (query.get('error')) await refuse(query.get('error') === 'access_denied' ? 'Allow was not given.' : `The sign-in was refused (${query.get('error').replace(/[^a-z_]/g, '').slice(0, 60)}).`);
+    if (query.get('iss') !== endpoints.issuer || !query.get('code')) await refuse('The browser\'s answer did not come from SKF Cloud, so setup stopped.');
+    let issued;
+    try {
+      issued = await signInRequest(endpoints.token, { form: { grant_type: 'authorization_code', code: query.get('code'), client_id: clientId, redirect_uri: redirect, code_verifier: verifier, resource: endpoints.resource } });
+    } catch (error) {
+      await refuse(setupReason(error));
+    }
+    if (issued.status !== 200 || !CLOUD_TOKEN.test(issued.body?.access_token ?? '')) await refuse(`SKF Cloud did not finish the sign-in (HTTP ${issued.status}). Run the command again.`);
+    await reply(response, 'Allowed', 'You can close this page and go back to where you started the setup.');
+    return { token: issued.body.access_token, clientId, revokeUrl: endpoints.revoke };
+  } finally {
+    clearTimeout(timer);
+    server.close();
+    server.closeAllConnections?.();
+  }
+}
+
+/** What SKF Cloud says of a sign-in: { ok: true, computer, organization, expiresAt, tokensUrl }, or { ok: false, ended, reason }. */
+async function readWorkstation(url, token) {
+  try {
+    const { status, body } = await signInRequest(`${url}/ingest/v1/workstation`, { headers: { authorization: `Bearer ${token}` } });
+    if (status === 200 && body?.v === 1 && typeof body.computer?.name === 'string' && typeof body.organization?.name === 'string') {
+      return { ok: true, computer: body.computer.name.slice(0, 100), organization: body.organization.name.slice(0, 100), expiresAt: Number.isNaN(Date.parse(body.expires_at)) ? null : new Date(body.expires_at).toISOString(), tokensUrl: httpsOrLocal(body.tokens_url ?? '') ? body.tokens_url : TOKENS_PAGE };
+    }
+    return { ok: false, ended: status === 401, reason: classifyCloud(null, status, body).reason };
+  } catch (error) {
+    return { ok: false, ended: false, reason: classifyCloud(error, null, null).reason };
+  }
+}
+
+/** Ends a sign-in in SKF Cloud. True only once SKF Cloud refuses the token: the revocation answer itself says nothing. */
+async function revokeSignIn({ url, token, clientId, revokeUrl }) {
+  try {
+    if (revokeUrl) await signInRequest(revokeUrl, { form: { token, ...(clientId ? { client_id: clientId } : {}) } });
+  } catch {
+    // Checked below.
+  }
+  return (await readWorkstation(url, token)).ended === true;
+}
+
+async function runSetup(args) {
+  const say = (line) => process.stdout.write(`${line}\n`);
+  const stop = (line, code = 1) => {
+    say(line);
+    process.exitCode = code;
+  };
+  if (args.includes('--hook')) return runSetupHook();
+  if (args.includes('--push')) return runSetupPush(args);
+  const unknown = args.find((arg) => !['--status', '--remove'].includes(arg));
+  if (unknown || args.length > 1) return stop(`skf-cloud setup: unknown option ${quote(unknown ?? args[1])}. Use setup, setup --status or setup --remove.`, 2);
+  if (inThread()) return stop('This is a cloud session, which gets Skill Forge from its environment. Run setup on your own computer.');
+  if (args.includes('--status')) return setupStatus(say);
+  if (args.includes('--remove')) return setupRemove(say);
+
+  const before = readSetup();
+  const problem = settingsProblem();
+  if (problem) return stop(`Skill Forge is ${before ? 'unchanged' : 'not set up'}. ${problem}.`);
+  const url = (process.env.SKF_CLOUD_URL || before?.url || DEFAULT_CATALOG_URL).trim().replace(/\/+$/, '');
+  if (!httpsOrLocal(url)) return stop('Skill Forge is not set up. SKF_CLOUD_URL is not an https address.');
+  let signedIn = null;
+  const madeSettings = before ? before.madeSettings : !fs.existsSync(path.join(claudeDir(), 'settings.json'));
+  try {
+    signedIn = await signIn(url, say);
+    const computer = await readWorkstation(url, signedIn.token);
+    if (!computer.ok) throw setupError(`SKF Cloud did not confirm the sign-in (${computer.reason}). Run the command again.`);
+    const { ok: _ok, ...known } = computer;
+    const script = fs.readFileSync(process.argv[1]);
+    writeSetup({
+      url, ...signedIn, ...known, madeSettings, cached: before?.cached ?? null, repos: before?.repos ?? {},
+      // Where the registry is read, when it is not the public one (tests, a mirror): the hooks read no such variable.
+      base: process.env.SKF_BASE || undefined, git: process.env.SKF_REGISTRY_GIT || undefined
+    });
+    writeAtomic(setupScriptPath(), script);
+    const failed = syncSetupHooks();
+    if (failed) throw setupError(`The hooks could not be written (${failed}).`);
+  } catch (error) {
+    // Nothing is left half done: a first setup leaves no file and no live token, a repeated one the setup it had.
+    if (signedIn) {
+      await revokeSignIn({ url, ...signedIn });
+      if (before) writeSetup(before);
+      else await removeSetupFiles({ madeSettings });
+    }
+    return stop(`Skill Forge is ${before ? 'unchanged' : 'not set up'}. ${setupReason(error)}`);
+  }
+  if (before && before.token !== signedIn.token) await revokeSignIn(before);
+  const now = readSetup();
+  say([`Skill Forge is set up on this computer (${now.computer}, organization ${now.organization}).`,
+    'Start a new Claude Code session in one of your project\'s repositories. Its skills and rules update by themselves from now on.',
+    ...(now.expiresAt ? [`The sign-in lasts until ${now.expiresAt.slice(0, 10)}. Running this command again renews it.`] : []),
+    `See what is set up: ${SETUP_AGAIN} --status`, `Remove everything: ${SETUP_AGAIN} --remove`].join('\n'));
+}
+
+async function setupStatus(say) {
+  const setup = readSetup();
+  if (!setup) {
+    say('Skill Forge is not set up on this computer.');
+    process.exitCode = 1;
+    return;
+  }
+  const checked = await readWorkstation(setup.url, setup.token);
+  const missing = SETUP_EVENTS.filter((event) => !hasSetupHook(event));
+  const good = checked.ok && missing.length === 0;
+  const shown = checked.ok ? checked : setup;
+  const until = shown.expiresAt ? `lasts until ${shown.expiresAt.slice(0, 10)}` : 'works';
+  say([`Skill Forge ${good ? 'is set up' : 'needs attention'} on this computer.`,
+    `Computer: ${shown.computer}`, `Organization: ${shown.organization}`,
+    `Sign-in: ${checked.ok ? until : checked.ended ? `ended. Sign in again: ${SETUP_AGAIN}` : `could not be checked (${checked.reason})`}`,
+    `Hooks: ${missing.length === 0 ? 'in place' : `missing (${missing.join(', ')}). Put them back: ${SETUP_AGAIN}`}`,
+    ...(Object.keys(setup.repos).length === 0 ? ['Repositories: none yet. A repository appears here after its first session.'] : ['Repositories:',
+      ...Object.entries(setup.repos).sort().map(([dir, entry]) => {
+        const count = Object.keys(readState(path.join(dir, '.claude'))?.versions ?? {}).filter((key) => key.startsWith('skill:')).length;
+        return `- ${dir}: ${entry.project ? `project ${entry.project.name}` : 'in no project, so it sends nothing'}${count > 0 ? `, ${count} skill(s)` : ''}`;
+      })])].join('\n'));
+  if (!good) process.exitCode = 1;
+}
+
+function dropEmptyFolders(dirs) {
+  for (const dir of dirs) {
+    try {
+      fs.rmdirSync(dir);
+    } catch {
+      // Not there, or it holds something that is not setup's.
+    }
+  }
+}
+
+/** Removes the hooks, the script, the sign-in and what goes with them. Returns what could not be removed. */
+async function removeSetupFiles({ madeSettings }) {
+  const left = [];
+  const problem = syncSetupHooks(true);
+  if (problem) left.push(`the hooks: ${problem}`);
+  const settings = path.join(claudeDir(), 'settings.json');
+  if (madeSettings && !isLink(settings) && JSON.stringify(readJsonFile(settings)) === '{}') fs.rmSync(settings);
+  const dir = path.join(claudeDir(), 'skill-forge');
+  const files = [setupConfigPath(), setupScriptPath(), setupLogPath(), setupOfferPath(), path.join(dir, 'cache'), cloudCursorPath(), usageLogPath()];
+  for (const file of files) {
+    try {
+      fs.rmSync(file, { recursive: true, force: true });
+    } catch (error) {
+      left.push(`${file} (${error.code || error.message})`);
+    }
+  }
+  dropEmptyFolders([dir, setupDir()]);
+  return left;
+}
+
+/** Takes the installed skills and rules out of one repository. Returns the edited copies kept, as paths. */
+function removeFromRepository(dir) {
+  const root = path.join(dir, '.claude');
+  const state = readState(root);
+  if (!state || unsafeRoot(root)) return [];
+  const kept = Object.entries(state.files).filter(([file, hash]) => isFile(file) && hashBytes(fs.readFileSync(file)) !== hash).map(([file]) => file);
+  applyInstall([], state, new Set(), () => {}, root);
+  fs.rmSync(path.join(root, 'skill-forge'), { recursive: true, force: true });
+  dropEmptyFolders([path.join(root, 'skills'), path.join(root, 'rules'), root]);
+  // Kept copies stay hidden from git; with none, our lines go.
+  if (kept.length === 0) dropExcludeBlock(dir);
+  return kept;
+}
+
+/** Takes the managed block out of the repository's info/exclude. */
+function dropExcludeBlock(repoRoot) {
+  const located = readGit(repoRoot, ['rev-parse', '--git-path', 'info/exclude']);
+  const file = located ? path.resolve(repoRoot, located.out.trim()) : null;
+  if (!file || !isFile(file)) return;
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  const bare = lines.map((line) => line.replace(/\r$/, ''));
+  const start = bare.indexOf(EXCLUDE_BLOCK_START);
+  const end = bare.indexOf(EXCLUDE_BLOCK_END);
+  if (start < 0 || end < start) return;
+  // The blank line excludePaths put before the block goes with it.
+  writeAtomic(file, [...lines.slice(0, start > 0 && bare[start - 1] === '' ? start - 1 : start), ...lines.slice(end + 1)].join('\n'));
+}
+
+async function setupRemove(say) {
+  const setup = readSetup();
+  if (!setup && !SETUP_EVENTS.some(hasSetupHook)) return say('Skill Forge is not set up on this computer, so there is nothing to remove.');
+  const revoked = setup ? await revokeSignIn(setup) : true;
+  const kept = [];
+  const left = [];
+  for (const dir of Object.keys(setup?.repos ?? {})) {
+    try {
+      kept.push(...removeFromRepository(dir));
+    } catch (error) {
+      left.push(`${dir} (${error.code || error.message})`);
+    }
+  }
+  left.push(...await removeSetupFiles({ madeSettings: setup?.madeSettings === true }));
+  say([left.length === 0 ? 'Skill Forge is removed from this computer.' : `Skill Forge is removed from this computer, except: ${left.join('; ')}`,
+    ...(kept.length > 0 ? ['Kept, because someone edited them:', ...kept.map((file) => `- ${file}`)] : []),
+    ...(revoked ? [] : [`The sign-in could not be ended in SKF Cloud from here. End it on the Tokens page: ${setup.tokensUrl}`])].join('\n'));
+  if (left.length > 0 || !revoked) process.exitCode = 1;
+}
+
+// -- the hooks
+
+/** The repository a folder is in, or null: { dir, name, slug (GitHub owner/name, or null) }. */
+function localRepository(cwd) {
+  const dir = repoRootOf(realPath(cwd));
+  // The home folder's own .claude is the person's, never a repository's.
+  if (!fs.existsSync(path.join(dir, '.git')) || samePath(realPath(dir), realPath(home()))) return null;
+  return { dir, name: path.basename(dir), slug: githubSlugOf(mainCheckoutOf(dir)) };
+}
+
+/** A git worktree's main checkout, whose .git/config names the remote; `dir` itself when it is one. */
+function mainCheckoutOf(dir) {
+  const pointer = isFile(path.join(dir, '.git')) ? /^gitdir:[ \t]*(.+?)\r?$/m.exec(readText(path.join(dir, '.git')) ?? '')?.[1] : null;
+  const common = pointer ? path.resolve(dir, pointer, (readText(path.join(path.resolve(dir, pointer), 'commondir')) ?? '../..').trim()) : null;
+  return common && path.basename(common) === '.git' ? path.dirname(common) : dir;
+}
+
+/** The hook of all three events. Always exits 0, so a session always starts and ends. */
+async function runSetupHook() {
+  if (inThread()) return;
+  let input = '';
+  for await (const chunk of process.stdin) {
+    input += chunk;
+    if (input.length > 1024 * 1024) return;
+  }
+  try {
+    const event = JSON.parse(input);
+    if (event?.hook_event_name === 'SessionStart') await setupSessionStart(event, input);
+    else await startSetupPush(event);
+  } catch (error) {
+    logSetup(`FAILED hook: ${error.message}`);
+  }
+}
+
+/**
+ * Session start: runs main's current script on the repository, as cloud threads do (the commit read from main over
+ * TLS). When main cannot be read, the kept script does what it can and says so in one line.
+ */
+async function setupSessionStart(event, input) {
+  const setup = readSetup();
+  const repo = setup && typeof event.cwd === 'string' && path.isAbsolute(event.cwd) ? localRepository(event.cwd) : null;
+  if (!repo || readRepoJson(repo.dir, MANIFEST_NAME) === undefined) return;
+  // A repository's settings can set variables for hooks: none of ours count, only what setup recorded.
+  const main = process.env.SKF_SETUP_MAIN;
+  for (const key of Object.keys(process.env)) if (key.startsWith('SKF_')) delete process.env[key];
+  if (setup.base) process.env.SKF_BASE = setup.base;
+  if (setup.git) process.env.SKF_REGISTRY_GIT = setup.git;
+  if (/^[0-9a-f]{40}$/.test(main ?? '')) {
+    process.env.SKF_MAIN_SHA = main;
+    printSetupStart(await refreshRepository(repo, setup));
+    return;
+  }
+  let why;
+  try {
+    const ref = resolveMain();
+    const cached = path.join(claudeDir(), 'skill-forge', 'cache', `skf-cloud-${ref}.mjs`);
+    if (!isFile(cached)) {
+      const script = await fetchBytes(process.env.SKF_BASE || DEFAULT_BASE, ref, 'bin/skf-cloud.mjs', null);
+      if (!script.includes(SETUP_SCRIPT_MARK)) throw new Error('main has no setup');
+      writeAtomic(cached, script);
+    }
+    const out = execFileSync(process.execPath, [cached, 'setup', '--hook'], { encoding: 'utf8', input, timeout: SETUP_CHILD_TIMEOUT_MS, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, SKF_SETUP_MAIN: ref }, windowsHide: true });
+    const answer = parseLine(out);
+    if (answer) process.stdout.write(`${JSON.stringify(answer)}\n`);
+    // The kept copy (the turn-end hooks, --status, --remove, the next start) follows main; the cache keeps one.
+    const script = fs.readFileSync(cached);
+    if (readText(setupScriptPath(), SCRIPT_READ_CAP) !== script.toString('utf8')) writeAtomic(setupScriptPath(), script);
+    if (setup.cached !== ref) {
+      await updateSetup((current) => { current.cached = ref; });
+      if (setup.cached) fs.rmSync(path.join(path.dirname(cached), `skf-cloud-${setup.cached}.mjs`), { force: true });
+    }
+    return;
+  } catch (error) {
+    why = error.signal || error.code === 'ETIMEDOUT' ? 'the update took too long' : typeof error.status === 'number' ? 'the update failed' : classifyCloud(error, null, null).reason;
+    logSetup(`FAILED session start in ${repo.name}: ${error.message.split('\n')[0]}`);
+  }
+  printSetupStart({ notice: `skill-forge: skills not checked for updates (${why}); this session uses what is here`, reload: false });
+}
+
+function printSetupStart({ notice, reload }) {
+  if (!notice && !reload) return;
+  process.stdout.write(`${JSON.stringify({ ...(notice ? { systemMessage: notice } : {}), ...(reload ? { hookSpecificOutput: { hookEventName: 'SessionStart', reloadSkills: true } } : {}) })}\n`);
+}
+
+/** Whether Skill Forge rules already load here from the repository's or the person's own files, so they never load twice. */
+function carriesRules(dir, recorded) {
+  const ruleFiles = (folder) => {
+    try {
+      return fs.readdirSync(folder).filter((name) => /^skill-forge(-.+)?\.md$/.test(name)).map((name) => path.join(folder, name));
+    } catch {
+      return [];
+    }
+  };
+  return ruleFiles(path.join(userClaudeDir(), 'rules')).length > 0
+    || ruleFiles(path.join(dir, '.claude', 'rules')).some((file) => recorded[file] === undefined)
+    || [readText(path.join(userClaudeDir(), 'CLAUDE.md')), loadedRepoText(dir).text, readText(path.join(dir, 'CLAUDE.local.md'))].some((text) => BLOCK_BEGIN.test(text ?? ''));
+}
+
+/** Installs or updates one repository's skills and rules at main's commit. Returns { notice, reload } for the session. */
+async function refreshRepository(repo, setup) {
+  const lines = [];
+  const log = (line) => logSetup(`${repo.name}: ${line}`);
+  const manifest = readRepoJson(repo.dir, MANIFEST_NAME);
+  if (manifest === null) return { notice: `skill-forge: ${MANIFEST_NAME} is not a regular file of valid JSON, so skills were not checked`, reload: false };
+  const root = path.join(repo.dir, '.claude');
+  const deadline = AbortSignal.timeout(SETUP_DEADLINE_MS);
+
+  // The project the repository belongs to, from SKF Cloud. In none, nothing more is asked or sent for it.
+  const previous = readState(root) ?? checkedState({}, root);
+  let project = null;
+  if (repo.slug) {
+    computerSink = { url: setup.url, token: setup.token, repository: repo.slug };
+    project = await readProjectSkills(previous.project, log, deadline);
+    if (project.signedOut) lines.push(`skill-forge: the sign-in on this computer has ended, so nothing is sent and project settings are as last read. Sign in again: ${SETUP_AGAIN}`);
+    delete project.signedOut;
+    if (!project.id && !project.error) project = null;
+  }
+  if (!project?.id || project.error) computerSink = null;
+  // A failed read keeps what was known.
+  if (!project?.error) await updateSetup((current) => { current.repos[repo.dir] = { repo: repo.slug ?? '', project: project ? { id: project.id, name: project.name } : null, at: new Date().toISOString() }; });
+
+  // skf sync links these folders and manages them itself.
+  if (isLink(root) || isLink(path.join(root, 'skills'))) return { notice: lines.join('\n') || null, reload: false };
+  const unsafe = unsafeRoot(root) ?? (isLink(path.join(root, 'rules')) ? `${path.join(root, 'rules')} is a symlink` : null);
+  if (unsafe) return { notice: [...lines, `skill-forge: skills not checked: ${unsafe}`].join('\n'), reload: false };
+  const release = takeLock(path.join(root, 'skill-forge', 'refresh.lock'));
+  if (!release) return { notice: lines.join('\n') || null, reload: false };
+  let reload = false;
+  try {
+    const needs = readRepoNeeds([{ name: repo.name, dir: repo.dir }], (line) => lines.push(`skill-forge: ${line}`));
+    // Personal copies win over a repository's, and tracked ones are the repository's: neither is replaced here.
+    for (const entry of discover(needs, repo.dir, repo.dir, false)) if (entry.status === 'older' && entry.wins.level === 'user') lines.push(`skill-forge: ${describe(entry)}`);
+    const tracked = readGit(repo.dir, ['ls-files', '--', '.claude/skills', '.claude/rules'])?.out.split('\n').filter(Boolean) ?? [];
+    const held = new Set(tracked.filter((rel) => rel.startsWith('.claude/skills/')).map((rel) => rel.split('/')[2]));
+    const isHeld = (name) => held.has(shortOf(name)) || isFile(path.join(userClaudeDir(), 'skills', shortOf(name), 'SKILL.md'));
+    const declared = new Map([...needs].filter(([name]) => !isHeld(name)));
+    const steward = isHeld(STEWARD) || [...needs.keys()].some((name) => shortOf(name) === STEWARD) ? [] : DEFAULT_SKILLS;
+    const rules = Boolean(project?.id) && !tracked.some((rel) => /^\.claude\/rules\/skill-forge[^/]*\.md$/.test(rel)) && !carriesRules(repo.dir, previous.files);
+    Object.assign(previous, { rules: rules ? 'cloud' : null, agents: null, fromRepos: true, defaults: false, skills: steward });
+
+    const ref = resolveMain();
+    const catalogRead = officialKeys().length > 0 ? await readCatalog(process.env.SKF_BASE || DEFAULT_BASE, log, deadline) : undefined;
+    const target = { root, repo: { name: repo.name, dir: repo.dir }, needs: declared, rules, isHeld };
+    const official = Array.isArray(catalogRead) ? officialListHash(catalogRead, previous) : previous.officialSeen;
+    const settings = readRepoRuleSettings([target.repo], () => {});
+    const key = hashBytes(JSON.stringify([ref, [...declared], steward, rules, project?.skills, project?.excluded, project?.ruleStates, project?.rulesChosen, [...settings.on.keys()], [...settings.off.keys()], settings.chosen, [...held].sort()]));
+    const raw = readJsonFile(statePath(root)) ?? {};
+    const settled = raw.setupKey === key && official === previous.officialSeen && Object.keys(previous.catalog).length === 0 && !needsOrgRead(previous, project)
+      && Object.keys(previous.files).every((file) => fs.existsSync(file));
+    if (!settled) {
+      writeAtomic(statePath(root), `${JSON.stringify({ ...raw, version: STATE_VERSION, fromRepos: true, rules: previous.rules ?? undefined, agents: undefined, setupKey: undefined }, null, 2)}\n`);
+      const result = await refreshTo(ref, previous, log, new Date().toISOString(), project, deadline, catalogRead, target);
+      const state = readState(root);
+      const failed = [...result.notUpdated, ...result.notWritten];
+      if (failed.length === 0 && !state.catalogError) writeAtomic(statePath(root), `${JSON.stringify({ ...readJsonFile(statePath(root)), setupKey: key }, null, 2)}\n`);
+      const note = excludePaths(repo.dir, ['.claude/skill-forge', ...Object.keys(state.skillSources).filter((name) => isSafeName(name) && Object.keys(state.files).some((file) => isUnder(file, path.join(root, 'skills', name)))).map((name) => `.claude/skills/${name}`),
+        ...Object.keys(state.files).filter((file) => isUnder(file, path.join(root, 'rules'))).map((file) => `.claude/rules/${path.basename(file)}`)]);
+      if (note) lines.push(`skill-forge: ${note}`);
+      dropEmptyFolders([path.join(root, 'skills'), path.join(root, 'rules')]);
+      reload = result.changed.length > 0;
+      const oldKept = Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [];
+      const kept = result.kept.filter((label) => !oldKept.includes(label));
+      const skipped = Object.entries(state.skipped).filter(([name, entry]) => entry.reason !== 'project-excluded' && previous.skipped[name]?.detail !== entry.detail);
+      if (reload) lines.push(`skill-forge: updated for this repository: ${result.changed.join(', ')}${result.changed.some((label) => /^rules?:/.test(label)) ? '. Rules apply from the next session' : ''}`);
+      if (kept.length > 0) lines.push(`skill-forge: kept as edited, not updated: ${kept.join(', ')}`);
+      if (skipped.length > 0) lines.push(`skill-forge: not installed: ${skipped.map(([name, entry]) => `${name} (${entry.detail || entry.reason})`).join(', ')}`);
+      if (failed.length > 0) lines.push(`skill-forge: not updated, tried again at the next start: ${failed.slice(0, 3).join('; ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}`);
+    }
+  } catch (error) {
+    log(`FAILED refresh: ${error.message}`);
+    lines.push(`skill-forge: skills not updated (${error.name === 'TimeoutError' ? 'timed out' : error.message.slice(0, 200)}); this session uses what is here`);
+  } finally {
+    release();
+  }
+  if (computerSink) {
+    const sent = await reportComputer(project, repo, log).catch((error) => ({ ok: false, reason: error.message }));
+    if (sent?.expiring) lines.push(`skill-forge: the sign-in on this computer ends on ${sent.expiring.on}. Renew it: ${SETUP_AGAIN}`);
+  }
+  return { notice: lines.join('\n') || null, reload };
+}
+
+/**
+ * The computer's install report for one project. A report replaces the one before it, so it holds every repository of
+ * the project served here; for a skill or rule in several, this repository's entry.
+ */
+async function reportComputer(project, repo, log) {
+  const others = Object.entries(readSetup()?.repos ?? {}).filter(([dir, entry]) => entry.project?.id === project.id && dir !== repo.dir && fs.existsSync(dir))
+    .map(([dir, entry]) => ({ dir, name: path.basename(dir), slug: entry.repo }));
+  const reports = [repo, ...others].map((entry) => {
+    const root = path.join(entry.dir, '.claude');
+    const state = readState(root);
+    return state?.ref ? { ref: state.ref, ...installsOf(state, root, [entry], new Map([[entry.name, entry.slug]])) } : null;
+  }).filter(Boolean);
+  if (reports.length === 0) return null;
+  const union = (lists, key) => [...new Map(lists.flat().reverse().map((item) => [item[key], item])).values()].reverse();
+  const rules = reports.map((report) => report.rules).filter(Boolean);
+  return sendInstalls('refresh', reports[0].ref, {
+    skills: union(reports.map((report) => report.skills), 'name'), rules: rules.length > 0 ? union(rules, 'name').slice(0, 100) : null,
+    clashes: union(reports.map((report) => report.clashes), 'refused').slice(0, 50)
+  }, log);
+}
+
+/** The turn-end and session-end hooks: start a detached push of this session and return at once. */
+async function startSetupPush(event) {
+  if (!LOCAL_ENTRYPOINTS.has(process.env.CLAUDE_CODE_ENTRYPOINT ?? '') || !readSetup()) return;
+  if (typeof event?.transcript_path !== 'string' || !path.isAbsolute(event.transcript_path)) return;
+  const { spawn } = await import('node:child_process');
+  spawn(process.execPath, [process.argv[1], 'setup', '--push', '--transcript', event.transcript_path, ...(event.hook_event_name === 'SessionEnd' ? ['--end', new Date().toISOString()] : [])],
+    { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+
+/**
+ * Sends a session's new records, each to the project of the repository it was made in; the records of any other
+ * repository are dropped here and never sent. The cursor moves only when every batch was accepted.
+ */
+async function runSetupPush(args) {
+  const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const setup = readSetup();
+  const file = path.resolve(option('--transcript') ?? '');
+  const session = path.basename(file, '.jsonl');
+  if (!setup || !/^[A-Za-z0-9-]{1,128}$/.test(session)) return;
+  const release = takeLock(cloudLockPath());
+  if (!release) return;
+  try {
+    const cursor = readCursor();
+    const endAt = Date.parse(option('--end') ?? '');
+    const dirs = new Map(); // owner/name -> a checkout of it
+    const place = (cwd) => {
+      const repo = localRepository(cwd);
+      if (repo?.slug && !dirs.has(repo.slug)) dirs.set(repo.slug, repo.dir);
+      return repo?.slug ?? null;
+    };
+    const installs = new Map();
+    const installAt = (root) => {
+      if (!installs.has(root)) installs.set(root, readState(root));
+      const state = installs.get(root);
+      return { root, versions: state?.versions ?? {}, skillSources: state?.skillSources ?? {}, fullNames: state?.fullNames ?? {} };
+    };
+    // Claude Code loads a personal copy before the repository's.
+    const skills = (name, cwd) => installAt(isFile(path.join(claudeDir(), 'skills', name, 'SKILL.md')) || !cwd ? claudeDir() : path.join(repoRootOf(realPath(cwd)), '.claude'));
+    const { groups, cursor: next } = cloudRecords({ transcript: file, cursor: cursor.files, end: Number.isFinite(endAt) ? endAt : null, local: { repo: place, skills } });
+    for (const [repository, records] of groups) {
+      const sink = { url: setup.url, token: setup.token, repository };
+      const linked = await isLinked(repository, dirs.get(repository), setup, sink);
+      if (linked === null) return; // could not be asked: the next push sends these records
+      if (!linked) continue;
+      const ref = readState(path.join(dirs.get(repository), '.claude'))?.ref;
+      const head = { v: 1, session, agent: 'claude-code', ...(/^[0-9a-f]{40}$/.test(ref ?? '') ? { harness: `skf@${ref}` } : {}) };
+      for (const body of cloudBatches(head, records)) {
+        const sent = await postCloud(sink, '/ingest/v1/usage', body);
+        if (sent.unlinked) {
+          await recordLink(dirs.get(repository), repository, null);
+          break;
+        }
+        if (!sent.ok) {
+          logCloud(sent.kind, sent.reason, sent.status);
+          return;
+        }
+        const rejected = Array.isArray(sent.body?.rejected) ? sent.body.rejected : [];
+        if (rejected.length > 0) logCloud('failed', `the server rejected ${rejected.length} record(s), first: ${String(rejected[0]?.reason ?? 'unknown').slice(0, 60)}`);
+      }
+    }
+    writeAtomic(cloudCursorPath(), `${JSON.stringify({ files: { ...cursor.files, ...next }, lastOk: new Date().toISOString() })}\n`);
+  } catch (error) {
+    logCloud('failed', error.message || String(error));
+  } finally {
+    release();
+  }
+}
+
+const recordLink = (dir, repo, project) => updateSetup((current) => { current.repos[dir] = { repo, project, at: new Date().toISOString() }; });
+
+/** Whether a repository is in a project this person can open: as recorded in the last day, else asked. null: not known. */
+async function isLinked(repository, dir, setup, sink) {
+  const known = Object.values(setup.repos).find((entry) => entry.repo === repository && Date.now() - Date.parse(entry.at) < SETUP_LINK_FRESH_MS);
+  if (known) return known.project !== null;
+  computerSink = sink;
+  const project = await readProjectSkills(null, () => {});
+  computerSink = null;
+  if (project.error) {
+    logCloud('failed', project.error);
+    return null;
+  }
+  await recordLink(dir, repository, project.id ? { id: project.id, name: project.name } : null);
+  return project.id !== null;
+}
+
 process.stdout.on('error', () => {});
 // For unit tests of the helpers below; set only while importing, never in a setup script.
-export { applyDdCall, awaitInstallReport, skillsContext, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath, tunnelRequest, cleanStudyReply, readStudyNote, resolveStudyLines, studyConfig };
+export { setupCommand, applyDdCall, awaitInstallReport, skillsContext, tokenExpiring, bootstrapCommand, ddResult, ddSucceeded, shellChange, workChange, workMissing, cloudBatches, cloudConfig, cloudRecords, hookPinOf, isUnder, proxyFor, samePath, tunnelRequest, cleanStudyReply, readStudyNote, resolveStudyLines, studyConfig };
 const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'] : process.argv.slice(2);
 try {
   if (command === '--imported') {
@@ -7131,6 +7917,8 @@ try {
     await runDoctor(rest);
   } else if (command === 'installed') {
     runInstalled(rest);
+  } else if (command === 'setup') {
+    await runSetup(rest);
   } else if (command === 'usage') {
     await runUsage(rest);
   } else if (command === 'work') {
@@ -7138,7 +7926,7 @@ try {
   } else if (command === 'study') {
     await runStudy(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]] | setup [--status | --remove] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
     process.exitCode = 2;
   }
 } catch (error) {

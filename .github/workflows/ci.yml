@@ -10,6 +10,8 @@
 # The job picks its tests from the changed paths with the product-kit path-gates action, which reads
 # .github/path-gates.json from the base (core rule `gates`, skill `ci-gates`, spec #195): a pull
 # request diffs its target branch; a push or a manual run runs every test. validate always runs.
+# The job local-setup runs the tests of `skf-cloud.mjs setup` (docs/LOCAL-SETUP.md) on Windows, through PowerShell and
+# through Git Bash, and on macOS: every time, because nothing else runs this repository's code there.
 # Only the step that turns the action's skip list into test files is this repository's own.
 name: ci
 
@@ -69,3 +71,31 @@ jobs:
           node-version: 24
       - name: test (Node 24)
         run: node --test $(cat "$RUNNER_TEMP/tests.txt")
+
+  local-setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, shell: powershell }
+          - { os: windows-latest, shell: bash }
+          - { os: macos-latest, shell: sh }
+    name: local-setup (${{ matrix.os }}, ${{ matrix.shell }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The shell the hooks run through, as Claude Code picks it on each system.
+      - run: node --test test/skf-cloud-setup.test.mjs
+        env:
+          SKF_TEST_SHELL: ${{ matrix.shell }}
+          SKF_TEST_BASH: C:\Program Files\Git\bin\bash.exe

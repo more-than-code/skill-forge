@@ -136,6 +136,7 @@ test/                      # node:test CLI suite (npm test)
 docs/
   CLI.md                   # skf CLI reference
   CLOUD-THREADS.md         # skf-cloud reference for Claude Project threads
+  LOCAL-SETUP.md           # skf-cloud setup: a person's own computer
   DESIGN.md                # architecture, roadmap, design decisions
   HARNESS.md               # how the harness works: each part by job (remediate, detect, recommend, enforce, record)
   MCP.md                   # first design of the MCP server (the live one is in SKF Cloud)

@@ -8,7 +8,8 @@ its own and what waits for the owner, and where it stops.
 
 It covers Claude Project threads and cloud sessions on a configured environment, as of main
 `ac1b824` (2026-12-07). On a workstation, `skf sync` and a repo's `ensure` hook do the install
-job instead ([REPO-SKILL-INSTALL.md](REPO-SKILL-INSTALL.md)).
+job instead ([REPO-SKILL-INSTALL.md](REPO-SKILL-INSTALL.md)), and `setup` does all of it for a
+person's own computer ([LOCAL-SETUP.md](LOCAL-SETUP.md)).
 
 ## The principle: one source of truth
 

@@ -537,6 +537,14 @@ test('rules are left out where the repository or the person already carries them
   const two = await checkout('acme/two', {});
   await pc.hook('SessionStart', two);
   assert.equal(await exists(path.join(two, '.claude/rules')), false);
+  // `skf agent install` writes the whole file with no marker: known by the heading core.md starts with.
+  const heading = (await read(path.join(REPO, 'inventory/agents/core.md'))).split(/\r?\n/)[0];
+  await writeFiles(pc.home, { '.claude/CLAUDE.md': 'My own notes, no rules.\n' });
+  await pc.hook('SessionStart', two);
+  assert.equal(await exists(path.join(two, '.claude/rules/skill-forge.md')), true);
+  await writeFiles(pc.home, { '.claude/CLAUDE.md': `${heading}\r\n\r\nRules.\r\n` });
+  await pc.hook('SessionStart', two);
+  assert.equal(await exists(path.join(two, '.claude/rules')), false, 'rules installed before are taken out again');
   if (WINDOWS) return; // links need a privilege there
   const synced = await checkout('acme/sync', { alpha: '^0.2.0' }, { '.agents/skills/alpha/SKILL.md': skillText('alpha', '0.1.0'), '.claude/keep': '' });
   await fs.symlink('../.agents/skills', path.join(synced, '.claude/skills'));

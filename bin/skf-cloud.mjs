@@ -114,6 +114,8 @@ const SCRIPT_READ_CAP = 4 * 1024 * 1024;
 const PROJECT_INSTRUCTIONS_LIMIT = 16000;
 const OWNED_KINDS = ['rules', 'agents', 'skills'];
 const BLOCK_BEGIN = /^<!-- >>> skill-forge instructions [A-Za-z0-9._-]+@\d+\.\d+\.\d+ >>> -->\r?$/m;
+// The first line of core.md, which `skf agent install` writes to ~/.claude/CLAUDE.md with no marker around it.
+const GLOBAL_RULES = /^# Agent Core Instructions \(Spec-Driven, Risk-Tiered, Skills-Compatible\)\r?$/m;
 const MANAGED_BLOCK = /<!-- >>> skill-forge instructions[^\n]*\n[\s\S]*?<!-- <<< skill-forge instructions <<< -->/g;
 // Phrases from the workstation (`full`) rules that contradict or repeat the cloud rules. A name
 // such as `grok-bot-box` (a host) or a product's `grok` agent adapter is a repository fact, not the
@@ -7722,7 +7724,7 @@ function carriesRules(dir, recorded) {
   };
   return ruleFiles(path.join(userClaudeDir(), 'rules')).length > 0
     || ruleFiles(path.join(dir, '.claude', 'rules')).some((file) => recorded[file] === undefined)
-    || [readText(path.join(userClaudeDir(), 'CLAUDE.md')), loadedRepoText(dir).text, readText(path.join(dir, 'CLAUDE.local.md'))].some((text) => BLOCK_BEGIN.test(text ?? ''));
+    || [readText(path.join(userClaudeDir(), 'CLAUDE.md')), loadedRepoText(dir).text, readText(path.join(dir, 'CLAUDE.local.md'))].some((text) => BLOCK_BEGIN.test(text ?? '') || GLOBAL_RULES.test(text ?? ''));
 }
 
 /** Installs or updates one repository's skills and rules at main's commit. Returns { notice, reload } for the session. */

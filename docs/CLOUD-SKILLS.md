@@ -15,7 +15,7 @@ It is about cloud threads. For Claude Code on your own computer, read [LOCAL-SET
 | [Environment build](#when-the-environment-is-built) | The setup script runs | Those in each repository's `skill-forge.json`, and the steward | Every thread | Declared |
 | [Thread start](#when-a-thread-starts) | Each new thread | The same, updated, and those on the project's own list | Every new thread | Declared |
 | [Top-up](#in-a-running-thread) | The agent runs it in a thread | Declared skills that are missing here | This thread; others get them at their own start or the next build | Declared |
-| [Session install](#in-a-running-thread) | Someone asks for it | One of Skill Forge's own public skills | This thread only | Session install |
+| [Session install](#in-a-running-thread) | Someone asks for it | One of Skill Forge's own public skills, or one of your organization's own | This thread only | Session install |
 | [`get_skill`](#in-a-running-thread) | The agent calls it | Any live skill it may read, your organization's own included | This conversation only; nothing is installed | Not counted |
 
 **Which one to use:**
@@ -92,7 +92,9 @@ missing.
 - **Refresh:** the same command with `--refresh` in place of `--top-up` does by hand what the hook does at a thread start.
 - **Session install:** the agent copies one skill into this thread (`skill-forge-import`, section 9). No list changes,
   so no other thread has it, and the thread's own later refresh leaves it alone. It works for Skill Forge's own public
-  skills today, not for your organization's own or for third-party ones; those can be read with `get_skill`.
+  skills, and for your organization's own by the full name:
+  `node ~/.claude/skill-forge/skf-cloud.mjs session-install <organization>/<skill>`, once **Allow skills** is pressed
+  for the environment. Third-party skills can be read with `get_skill`.
 - **`get_skill`:** a tool of the Skill Forge connector. It puts a skill's text into the conversation and nothing on
   disk, so it needs no token on the environment. It works with what the connected person may read. The agent has to
   read the skill again in a new conversation.

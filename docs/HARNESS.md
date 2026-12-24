@@ -4,7 +4,8 @@ Skills are what an agent reads. The **harness** is everything around them: the p
 rules and skills into a Claude cloud thread, keep them current, notice when something is wrong,
 suggest what is missing, hold the agent to the workflow and record what was used. This page
 explains each part by the job it does, what problem it solves, when it runs, what it changes on
-its own and what waits for the owner, and where it stops.
+its own and what waits for the owner, and where it stops. For the skills alone, every way one reaches a
+thread and how it is counted, read [CLOUD-SKILLS.md](CLOUD-SKILLS.md).
 
 It covers Claude Project threads and cloud sessions on a configured environment, as of main
 `ac1b824` (2026-12-07). On a workstation, `skf sync` and a repo's `ensure` hook do the install
@@ -74,17 +75,18 @@ flowchart LR
 - **Problem:** a fresh cloud environment has no rules, subagents or skills, and copying them by
   hand drifts.
 - **When:** each time the environment's snapshot is built: after the setup script is saved, and
-  about weekly. Threads do not run the setup script; they start from that snapshot.
+  when the platform's copy expires (roughly two days). Threads do not run the setup script; they start from that snapshot.
 - **On its own:** downloads `skf-cloud.mjs` at main's commit and installs the cloud rules variant
   (`~/.claude/rules/skill-forge.md`, the rules that are on), any Project rules file, the subagents, the steward (a
-  default skill), `SKF_SKILLS` extras, the Project skills SKF Cloud lists for the environment's
-  project ([PROJECT-SKILLS.md](PROJECT-SKILLS.md)) and every skill a cloned repo declares in
+  default skill), `SKF_SKILLS` extras and every skill a cloned repo declares in
   `skill-forge.json` (once each, at a version every declaring range accepts). Every file must match its SHA-256 in
   the registry lock. It records what it wrote in `~/.claude/skill-forge/state.json`, and writes the
   user-level hooks below into `~/.claude/settings.json`, keeping every other hook there.
 - **Needs the owner:** the setup script itself. The steward proposes it with `update_environment`
   and the owner approves the card.
-- **Limits:** it never adds a skill nobody declared. A skill out of range or not in the registry
+- **Limits:** the platform sets the environment's variables only after the setup script, so the build has no SKF
+  Cloud token: the Project skills arrive at the thread start instead ([CLOUD-SKILLS.md](CLOUD-SKILLS.md)). It never
+  adds a skill nobody declared. A skill out of range or not in the registry
   is skipped and recorded, not failed. Setup exits non-zero only when nothing could be installed,
   so a partial failure never stops threads from starting.
 

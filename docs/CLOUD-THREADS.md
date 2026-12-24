@@ -4,7 +4,8 @@ The reference for `bin/skf-cloud.mjs`: the setup-script block, every declaration
 `install`, `--top-up`, `ensure` and `doctor` commands. The [README](../README.md#use-it-in-claude-project-threads)
 has the short version.
 
-For what each part of this harness does, by job, and its limits, read [HARNESS.md](HARNESS.md) first.
+For what each part of this harness does, by job, and its limits, read [HARNESS.md](HARNESS.md) first. For how a skill
+reaches a thread, when it goes away and how it is counted, read [CLOUD-SKILLS.md](CLOUD-SKILLS.md).
 
 Claude Project threads, and cloud sessions on the same environment, have no `skf`, no
 umbrella and no `~/.claude` of yours. They get Skill Forge from the Project's cloud
@@ -30,7 +31,7 @@ no API for Project settings. What each line does:
 - `SKF_REF` follows `main` by default: the `ls-remote` line resolves it to a full commit sha
   at every environment build, and `skf-cloud.mjs` receives and records that sha. A change
   merged to `main` reaches every Project at its next environment rebuild (a setup-script save,
-  or about every 7 days), and, once that rebuild has the refresh hook (below), every new
+  or when the platform's copy expires, roughly two days), and, once that rebuild has the refresh hook (below), every new
   thread at its start. The `awk` keeps only the exact `refs/heads/main` line: `ls-remote`
   also matches branches named `<x>/refs/heads/main`. The fallback sha must be 658baf1 or
   newer, the first commit with the thread-start refresh: an older one (such as 29f16ea)
@@ -77,7 +78,8 @@ no API for Project settings. What each line does:
   says so. `SKF_SKILLS` is only for other environment extras, such as process skills no
   repository declares; leave it out when there are none.
 - Project skills (`docs/PROJECT-SKILLS.md`): with `SKF_CLOUD_URL` and `SKF_CLOUD_TOKEN` set,
-  install, each thread-start refresh and `--top-up` also read the skills SKF Cloud lists for the
+  install, each thread-start refresh and `--top-up` (in a Claude Project not the setup script, which runs before
+  the platform sets these variables) also read the skills SKF Cloud lists for the
   environment's project (opted in on the Console Project page or with the `update_project_skills`
   MCP tool) and install them from the registry, keeping the last list when SKF Cloud cannot be
   reached. `SKF_PROJECT_SKILLS=0` turns the read off.
@@ -177,7 +179,7 @@ no API for Project settings. What each line does:
 - `install --top-up [--repos-dir <dir>]` (default `SKF_REPOS_DIR`, then `/home/user`, like
   `doctor`) runs inside a thread when a repository declared a skill
   after the environment snapshot was built (it is rebuilt when the setup script changes or
-  about weekly): it adds the missing skills at the recorded `SKF_REF` and replaces or removes
+  when the platform's copy expires): it adds the missing skills at the recorded `SKF_REF` and replaces or removes
   nothing. A skill added this way is usable in the same thread after a moment. It checks the disk, not only `state.json`: a repo-declared skill whose folder
   was deleted counts as missing and is added again. A folder of that name that Skill Forge
   did not install is left as it is: the skill is not counted as added, the run exits 1 and

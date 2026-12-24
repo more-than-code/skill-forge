@@ -21,7 +21,9 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
 
 - **When:** `install` (setup), `install --refresh` (each thread start) and `install --top-up`,
   whenever `SKF_CLOUD_URL` and `SKF_CLOUD_TOKEN` are set (the same check as the usage push) and
-  `SKF_PROJECT_SKILLS` is not `0`. `ensure` (a repository's own declarations on any machine) and
+  `SKF_PROJECT_SKILLS` is not `0`. In a Claude Project the setup script runs before the platform sets the
+  environment's variables, so setup makes no read there and the list arrives at the thread start
+  ([CLOUD-SKILLS.md](CLOUD-SKILLS.md)). `ensure` (a repository's own declarations on any machine) and
   `skf sync` do not read the list (decision 4: no workstation support).
 - **The read:** `GET <SKF_CLOUD_URL>/ingest/v1/project-skills` with the ingest token, through
   `HTTPS_PROXY` / `NO_PROXY` like the usage push, with `If-None-Match` from the cached list, and a

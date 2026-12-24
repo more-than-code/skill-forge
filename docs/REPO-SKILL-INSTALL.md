@@ -6,6 +6,9 @@ differs from the text that was approved, it says so under "Changes during the bu
 the end. Tracked in Defect Drainer as
 `DEF-20261127-local-windows-friendly-install-of-a-repo-kf8u`.
 
+On a computer that is set up with `setup` ([LOCAL-SETUP.md](LOCAL-SETUP.md)), the hook this page describes stands down and
+older copies inside a repository update by themselves (Joe, 2026-12-24, replacing the 2026-11-27 "ask first" there).
+
 ## Goal
 
 `skill-forge.json` is tracked like `package.json`; the skills it declares are installed

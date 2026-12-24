@@ -182,7 +182,10 @@ no API for Project settings. What each line does:
   was deleted counts as missing and is added again. A folder of that name that Skill Forge
   did not install is left as it is: the skill is not counted as added, the run exits 1 and
   the failure is recorded until the folder is gone.
-- `ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook]`
+- `setup [--status | --remove]` sets up a person's own computer, once: sign-in through the browser, then hooks that
+  keep each repository's skills and rules current and send usage ([LOCAL-SETUP.md](LOCAL-SETUP.md)). It refuses to
+  run in a cloud session.
+- `ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]]`
   installs a repo's declared skills on **any machine** (a local Claude Code session on Windows,
   macOS or Linux, no `skf`, no symlinks), only when missing
   ([REPO-SKILL-INSTALL.md](REPO-SKILL-INSTALL.md)). It first finds every copy where

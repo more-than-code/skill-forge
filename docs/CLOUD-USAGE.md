@@ -1,5 +1,8 @@
 # Sending a thread's usage to SKF Cloud
 
+A person's own computer sends the same records once it is set up ([LOCAL-SETUP.md](LOCAL-SETUP.md)); this page is about
+cloud threads.
+
 Spec: [issue #83](https://github.com/more-than-code/skill-forge/issues/83), approved by Joe on 2026-12-01. The
 receiving side is SKF Cloud's usage store (skill-forge-cloud `docs/API-V1.md`, `docs/CLOUD-DESIGN.md`). Status:
 built, **off** until an environment sets both variables below.

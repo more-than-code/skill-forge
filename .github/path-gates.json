@@ -10,6 +10,7 @@
     "test/skf-cloud-project-skills.test.mjs",
     "test/skf-cloud-push.test.mjs",
     "test/skf-cloud-read.test.mjs",
+    "test/skf-cloud-setup.test.mjs",
     "test/skf-cloud-usage-retired.test.mjs",
     "test/skf-cloud-work.test.mjs"
   ],
@@ -27,6 +28,7 @@
     "test/skf-cloud-project-skills.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-project-skills.test.mjs",
     "test/skf-cloud-push.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-push.test.mjs",
     "test/skf-cloud-read.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-read.test.mjs",
+    "test/skf-cloud-setup.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-setup.test.mjs",
     "test/skf-cloud-usage-retired.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-usage-retired.test.mjs",
     "test/skf-cloud-work.test.mjs": "env -u SKF_CLOUD_URL -u SKF_CLOUD_TOKEN node --test test/skf-cloud-work.test.mjs"
   },
@@ -48,6 +50,7 @@
         "test/skf-cloud-project-skills.test.mjs",
         "test/skf-cloud-push.test.mjs",
         "test/skf-cloud-read.test.mjs",
+        "test/skf-cloud-setup.test.mjs",
         "test/skf-cloud-usage-retired.test.mjs",
         "test/skf-cloud-work.test.mjs"
       ]

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Arial, sans-serif" fill="#1e1d1b">
+  <title>Set up your computer once</title>
+  <desc>Three steps: run one command, press Allow in the browser, start a Claude Code session.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9d4400"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="675" fill="#f7f6f2"/>
+  <text x="60" y="112" font-size="60" font-weight="600">Set up your computer once</text>
+  <text x="60" y="164" font-size="30" fill="#635f59">Skill Forge for Claude Code on your own computer</text>
+
+  <g fill="#ffffff" stroke="#7d7a74" stroke-width="2">
+    <rect x="60" y="225" width="310" height="300" rx="14"/>
+    <rect x="445" y="225" width="310" height="300" rx="14"/>
+    <rect x="830" y="225" width="310" height="300" rx="14"/>
+  </g>
+  <g stroke="#9d4400" stroke-width="5">
+    <path d="M376 375 H437" fill="none" marker-end="url(#a)"/>
+    <path d="M761 375 H822" fill="none" marker-end="url(#a)"/>
+  </g>
+
+  <g font-size="26" fill="#635f59">
+    <text x="88" y="276">In your terminal</text>
+    <text x="473" y="276">In your browser</text>
+    <text x="858" y="276">In your project</text>
+  </g>
+  <g font-size="36" font-weight="600">
+    <text x="88" y="336">Run one</text>
+    <text x="88" y="380">command</text>
+    <text x="473" y="336">Sign in and</text>
+    <text x="473" y="380">press Allow</text>
+    <text x="858" y="336">Start Claude</text>
+    <text x="858" y="380">Code</text>
+  </g>
+  <g font-size="26">
+    <text x="88" y="444">Or ask Claude Code</text>
+    <text x="88" y="480">to run it for you</text>
+    <text x="473" y="444">No token to copy,</text>
+    <text x="473" y="480">no code to type</text>
+    <text x="858" y="444">Skills and rules now</text>
+    <text x="858" y="480">stay current</text>
+  </g>
+
+  <text x="60" y="600" font-size="28">Changed your mind? One more command removes it.</text>
+</svg>

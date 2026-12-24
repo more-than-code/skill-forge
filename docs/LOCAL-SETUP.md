@@ -4,14 +4,16 @@ One command, run once per computer (Mac, Windows or Linux), keeps the skills and
 projects' repositories current in local Claude Code sessions and sends their usage to SKF Cloud.
 Cloud threads don't need it: they get the same from their environment ([CLOUD-THREADS.md](CLOUD-THREADS.md)).
 
-Status: built, **not released**. The SKF Cloud side must be live, and a run on a real Mac and a real
-Windows computer must pass, before this guide is given to anyone. Spec and approval (Joe, 2026-12-24):
-skill-forge-cloud issue #201, DD `DEF-20261217-local-workstations-send-no-install-state-v8eg`.
+![Set up your computer once: run one command in your terminal, sign in and press Allow in your browser, then start Claude Code in your project. One more command removes it.](local-setup/set-up-once.svg)
+
+Status: live since 2026-12-24 and tested on a real Mac. **Not yet tried on a real Windows computer**, so this guide is
+not on the Site yet ([Tested so far](#tested-so-far)).
 
 ## Set up
 
 You need [Claude Code](https://code.claude.com/docs/en/setup), Git, and Node.js 18 or newer
-([nodejs.org](https://nodejs.org)). No administrator rights.
+([nodejs.org](https://nodejs.org)). No administrator rights. You also need to be able to sign in to SKF Cloud, which is by
+invitation for now.
 
 **Either paste this to Claude Code on your computer:**
 
@@ -51,6 +53,8 @@ computer belongs to one organization at a time.
 
 ## What it does
 
+![Each session checks for updates first: when a session starts, your project's skills and rules come from Skill Forge Cloud to your computer. After each turn, the skills used, models and token counts go back. Your prompts, the answers and file paths are never sent.](local-setup/each-session.svg)
+
 **At the start of a session** in a repository with a `skill-forge.json`, it reads Skill Forge's `main`, asks SKF
 Cloud which project the repository belongs to, and updates that repository's own `.claude/skills` and
 `.claude/rules`. They are listed in `.git/info/exclude`, so git shows no change.
@@ -77,6 +81,20 @@ gets nothing else.
 Today that is the terminal. VS Code and the desktop app update skills too, but send usage only once each has been checked
 live (`LOCAL_ENTRYPOINTS` in `skf-cloud.mjs`).
 
+### Compared with a cloud thread
+
+The parts around the skills are the harness ([HARNESS.md](HARNESS.md)). Your computer gets the parts that keep skills current
+and record their use, not all of it:
+
+| Part | Cloud thread | Your computer |
+|---|---|---|
+| Skills and rules updated at session start | yes, for the whole environment | yes, for the repository you open |
+| Usage sent after each turn | yes | yes, from the terminal |
+| Project steward skill | yes | yes |
+| Subagents | yes | no |
+| Work gate (changes need a claimed work item) | if the project turns it on | no |
+| Check of the setup | `doctor` | `setup --status` |
+
 ## What it writes
 
 | Where | What |
@@ -92,6 +110,24 @@ which Windows limits to your account. It is never printed, logged or put in a re
 
 `setup --remove` takes all of it out, in every repository it served, and ends the sign-in in SKF Cloud. Edited copies stay
 and are named. If SKF Cloud can't be reached, it removes everything here and gives the page where you end the sign-in.
+
+## Tested so far
+
+| Where | What ran | Result |
+|---|---|---|
+| A real MacBook, 2026-12-24, against the live SKF Cloud | Setup and sign-in; a new session installed 8 skills and 2 rules in a clone whose `skf sync` link was removed first, a second one changed nothing; usage from a terminal session arrived under the right project; private skills arrived once an owner allowed them | passed, with the two problems below |
+| GitHub's Mac, Windows and Linux machines, against a stand-in server | The automatic tests of setup, updates, usage and removal | passed |
+| A real Windows computer | | not run yet |
+
+Found on the MacBook and not fixed yet:
+
+- Rules load twice where `skf agent install` wrote your `~/.claude/CLAUDE.md` (DD `1hsc`).
+- A fresh clone of a repository that uses `skf sync` gets no skills until you run `skf sync` there (DD `fhat`).
+
+`setup --remove` has not been run on a real computer yet.
+
+Spec and approval (Joe, 2026-12-24): skill-forge-cloud issue #201, DD
+`DEF-20261217-local-workstations-send-no-install-state-v8eg`.
 
 ## For a repository's maintainer
 

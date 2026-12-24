@@ -64,7 +64,7 @@ Every start compares what is installed with **both** lists: each repository's `s
 | Missing skill is on | What happens |
 |---|---|
 | The project's list | It is installed at that start |
-| A repository's `skill-forge.json` | It is installed at that start when anything else changed since the last build or start. If nothing did, the hook stops early and only names the skill as missing; a top-up then adds it |
+| A repository's `skill-forge.json` | It is installed at that start when anything else changed since the last build or start, and always in a thread that has a third-party skill or one of your organization's own. Otherwise the hook stops early and only names the skill as missing; a top-up then adds it |
 
 Whatever is still missing after that is named to the agent with the reason, and the agent tells you in its first reply.
 
@@ -87,6 +87,8 @@ missing.
 
 - **Top-up:** `node ~/.claude/skill-forge/skf-cloud.mjs install --top-up` adds what a repository or the project's list
   declares and this thread lacks. It replaces and removes nothing.
+  Each declared skill it leaves out is named with the reason, except one the project removed. If your organization's skills
+  were off for this environment and are allowed now, it adds them too.
 - **Refresh:** the same command with `--refresh` in place of `--top-up` does by hand what the hook does at a thread start.
 - **Session install:** the agent copies one skill into this thread (`skill-forge-import`, section 9). No list changes,
   so no other thread has it, and the thread's own later refresh leaves it alone. It works for Skill Forge's own public
@@ -106,7 +108,7 @@ A newly installed skill can take up to about 90 seconds to appear in a running t
 | Add a skill to a repository's `skill-forge.json` | Once merged into the branch threads clone: usually at the next new thread, at the latest when the environment is next built. Top-up adds it now |
 | Take a skill out of a repository's `skill-forge.json` | When the environment is next built |
 | Publish a new version | At the next new thread, if the ranges accept it. `^0.2.0` accepts 0.2.5 but not 0.3.0 |
-| Press **Allow skills** for an environment | At the next new thread |
+| Press **Allow skills** for an environment | At the next new thread. In a running thread, a top-up adds those on the project's list or in a repository now |
 
 ## How the Console counts it
 

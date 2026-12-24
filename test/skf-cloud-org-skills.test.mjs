@@ -330,6 +330,38 @@ test('top-up adds one in a running thread and removes nothing', async () => {
   assert.match(await w.skf(['install', '--top-up']), /nothing to add/);
 });
 
+test('top-up names the skills left out while the switch is off and where to turn it on, and adds them once it is on', async () => {
+  const w = await world({ app: { 'tiny/posts': '^0.1.0' } }, ['tiny/house']);
+  w.cloud.org.skills = [skill('tiny/house'), skill('tiny/posts'), skill('tiny/video')];
+  w.cloud.answer = 403;
+  const env = { SKF_SKILLS: 'tiny/video' };
+  await w.install(env);
+  for (let time = 0; time < 2; time += 1) {
+    const said = await w.skf(['install', '--top-up'], env);
+    assert.doesNotMatch(said, /every declared skill/);
+    assert.match(said, /not installed: tiny\/posts, tiny\/house, tiny\/video: organization skills are off for this environment's token/);
+    assert.match(said, /Allow skills .*Tokens page.*set_token_skills/);
+    assert.ok(!said.includes(TOKEN));
+    assert.deepEqual(await w.skills(), {});
+  }
+  w.cloud.answer = null;
+  const said = await w.skf(['install', '--top-up'], env);
+  assert.match(said, /added: house, posts|added: tiny\/house, tiny\/posts/);
+  assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.0', posts: 'tiny/posts@0.1.0' });
+  assert.equal((await w.state()).orgSkillsError, undefined);
+});
+
+test('top-up with nothing to add says why a declared skill is not installed, and names no skill the project removed', async () => {
+  const w = await world({ app: { alpha: '^9.0.0', 'tiny/gone': '^0.1.0' } });
+  w.cloud.org.skills = [skill('tiny/gone', '0.1.0', 'retired')];
+  await w.install();
+  const said = await w.skf(['install', '--top-up']);
+  assert.match(said, /nothing to add/);
+  assert.doesNotMatch(said, /every declared skill|organization skills are off/);
+  assert.match(said, /not installed: alpha \([^)]+\)/);
+  assert.match(said, /not installed: tiny\/gone \(retired by this organization\)/);
+});
+
 test('without SKF Cloud a full name resolves as before', async () => {
   const w = await world({ app: { 'tiny/house': '^0.1.0', 'acme/video': '^0.2.0' } });
   await w.install({ SKF_CLOUD_URL: undefined, SKF_CLOUD_TOKEN: undefined });

@@ -187,9 +187,12 @@ no API for Project settings. What each line does:
   A declared skill it leaves out is named with the reason. While organization skills are off for the
   environment's token, it says so and where to turn them on, and each run asks again, so one switched on
   since then is added in the same thread.
-- `session-install <organization>/<skill>` puts one of the organization's own skills into the running cloud
-  session only, declared nowhere ([PROJECT-SKILLS.md](PROJECT-SKILLS.md#organization-skills)). Exit 0 installed, 1
-  with one line saying why not (nothing is written), 2 for a name that is not a full name.
+- `session-install <skill>` puts one skill into the running cloud session only, declared nowhere: an official or
+  third-party skill from SKF Cloud's catalog, by the name it is declared by, with no `git` and no token, or one of
+  the organization's own by its full name ([PROJECT-SKILLS.md](PROJECT-SKILLS.md#organization-skills)). An official
+  skill's text comes from SKF Cloud, checked against its signature; a third-party skill's files come from its
+  author's GitHub repository at the pinned commit; every file is checked against its hash. Exit 0 installed, 1 with
+  one line saying why not (nothing is written), 2 for a name that is not a skill's.
 - `setup [--status | --remove]` sets up a person's own computer, once: sign-in through the browser, then hooks that
   keep each repository's skills and rules current and send usage ([LOCAL-SETUP.md](LOCAL-SETUP.md)). It refuses to
   run in a cloud session.

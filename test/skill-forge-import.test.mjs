@@ -166,50 +166,10 @@ test('a conflict with a Skill Forge edit, a missing NOTICE entry and a frontmatt
   assert.match(notes, /frontmatter now has a `version` line/);
 });
 
-function section9Snippets() {
+// Section 9 has one command for every skill (spec issue #248, amendment 1): no block of its own clones or copies.
+test('section 9 installs every skill with the one session-install command', () => {
   const text = fs.readFileSync(path.join(ROOT, 'inventory', 'skills', 'skill-forge-import', 'SKILL.md'), 'utf8');
   const section = text.slice(text.indexOf('## 9.'));
-  return [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].replace(/^ {3}/gm, ''));
-}
-
-// Section 9 step 1's near-match search (DD 14d6): a misnamed skill finds the catalog skill whose name or
-// description carries the words, and only from the frontmatter, not the body.
-test('session install near-match search lists skills whose name or description carries the words', () => {
-  const snippet = section9Snippets().find((s) => s.includes('sparse-checkout set --no-cone'));
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skf-reg-'));
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'uploadpack.allowFilter', 'true');
-  write(repo, 'inventory/skills/local-to-cloud-migration/SKILL.md', '---\nname: local-to-cloud-migration\ndescription: Move work off a laptop.\n---\n\nBody.\n');
-  write(repo, 'inventory/skills/other/SKILL.md', '---\nname: other\ndescription: Something else.\n---\n\nThe body says cloud.\n');
-  commit(repo, 'skills');
-  const script = snippet.replace('https://github.com/more-than-code/skill-forge', `file://${repo}`);
-  assert.notEqual(script, snippet);
-  const out = execFileSync('bash', ['-c', script], { encoding: 'utf8' });
-  assert.deepEqual(out.trim().split('\n'), ['local-to-cloud-migration']);
-});
-
-// Section 9's install snippet, run against a local stand-in for the registry repo (spec issue #105): it copies the
-// skill and writes the session-install marker the usage hook reads.
-test('session install snippet copies the skill and writes the marker with the registry version', () => {
-  const snippet = section9Snippets().find((s) => s.includes('name=<skill>'));
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skf-reg-'));
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'uploadpack.allowFilter', 'true');
-  write(repo, 'registry.json', JSON.stringify({ skills: [{ name: 'other', version: '9.9.9' }, { name: 'probe', version: '0.4.2' }] }));
-  write(repo, 'inventory/skills/probe/SKILL.md', SKILL_V1);
-  const sha = commit(repo, 'probe');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'skf-home-'));
-  fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
-  const script = snippet.replace('name=<skill>', 'name=probe').replace('https://github.com/more-than-code/skill-forge', `file://${repo}`);
-  assert.notEqual(script, snippet);
-  const out = execFileSync('bash', ['-c', script], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
-  assert.match(out, /installed probe @/);
-  const dest = path.join(home, '.claude', 'skills', 'probe');
-  assert.equal(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8'), SKILL_V1);
-  const marker = JSON.parse(fs.readFileSync(path.join(dest, '.skf-session-install'), 'utf8'));
-  assert.deepEqual({ version: marker.version, ref: marker.ref }, { version: '0.4.2', ref: sha });
-  assert.ok(!Number.isNaN(Date.parse(marker.at)));
-  assert.ok(fs.statSync(path.join(dest, '.skf-session-install')).size <= 1024);
-  fs.rmSync(repo, { recursive: true, force: true });
-  fs.rmSync(home, { recursive: true, force: true });
+  const blocks = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].trim());
+  assert.deepEqual(blocks, ['node ~/.claude/skill-forge/skf-cloud.mjs session-install <skill>']);
 });

@@ -729,14 +729,14 @@
     },
     "inventory/skills/skill-forge-import": {
       "name": "skill-forge-import",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "type": "skill",
       "scope": "custom",
       "installable": true,
-      "integrity": "sha256-58wtddVxyalbzKggRvg5SrDw/2/WAfQ9b3thWmFyWwk=",
+      "integrity": "sha256-Sz3yYUkMSQ8HLF7UTsJDVZcxWfTptcSuNpTDBYXvLoU=",
       "files": {
         "scripts/upstream-check.mjs": "sha256-hr9pSsneqkfUyK39IYIJVBLEaLm/iEXSnzKYLyomJ8c=",
-        "SKILL.md": "sha256-+Fal7vTXgpLdJpfu8gMkA3GZ4ylQyJrCKF3olFrHoI0="
+        "SKILL.md": "sha256-a3nJoRuaV6nKofKENNLAyxRtZ7zByFJnvj2qz7zmFRY="
       }
     },
     "inventory/skills/skill-forge-project": {

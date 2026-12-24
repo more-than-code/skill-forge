@@ -192,8 +192,8 @@ flowchart LR
 - **Discovery** (its section 5): when no registry skill fits, searches the registry's trusted
   sources only, never the open web; the owner picks what to import (with source, commit, licence
   and NOTICE).
-- **Session install** (its section 9): puts one SKF catalog skill, or one of the organization's own
-  (`skf-cloud.mjs session-install`), into this thread alone, declared nowhere, for a one-off task.
+- **Session install** (its section 9): puts one SKF catalog skill, or one of the organization's own, into
+  this thread alone (`skf-cloud.mjs session-install`), declared nowhere, for a one-off task.
   Only when the owner or the spawn note asks for it; nothing from anywhere else. The refresh leaves it alone, and usage records it with `source: session`.
 
 ## Enforce

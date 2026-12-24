@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Arial, sans-serif" fill="#1e1d1b">
+  <title>What happens in each session</title>
+  <desc>When a session starts, the project's skills and rules come from Skill Forge Cloud to your computer. After each turn, usage counts go back. Prompts, answers and file paths are never sent.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9d4400"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="675" fill="#f7f6f2"/>
+  <text x="60" y="100" font-size="54" font-weight="600">Each session checks for updates first</text>
+
+  <rect x="60" y="140" width="450" height="405" rx="16" fill="#ecebe7"/>
+  <rect x="770" y="140" width="370" height="405" rx="16" fill="#f8e3d6"/>
+  <g font-size="28" font-weight="600">
+    <text x="86" y="184">Your computer</text>
+    <text x="796" y="184">Skill Forge Cloud</text>
+  </g>
+
+  <g fill="#ffffff" stroke="#7d7a74" stroke-width="2">
+    <rect x="86" y="206" width="398" height="96" rx="12"/>
+    <rect x="86" y="326" width="398" height="76" rx="12"/>
+    <rect x="86" y="426" width="398" height="96" rx="12"/>
+    <rect x="796" y="206" width="318" height="96" rx="12"/>
+    <rect x="796" y="426" width="318" height="96" rx="12"/>
+  </g>
+  <g stroke="#7d7a74" stroke-width="3">
+    <path d="M285 302 V326 M285 402 V426"/>
+  </g>
+  <g font-size="28" font-weight="600">
+    <text x="108" y="246">A session starts</text>
+    <text x="108" y="374">Claude Code works</text>
+    <text x="108" y="466">After each turn</text>
+    <text x="818" y="246">Your project</text>
+    <text x="818" y="466">Usage</text>
+  </g>
+  <g font-size="25">
+    <text x="108" y="282">Older copies are updated</text>
+    <text x="108" y="502">Usage counts are sent</text>
+    <text x="818" y="282">Its skills and rules</text>
+    <text x="818" y="502">Per skill and project</text>
+  </g>
+
+  <g fill="none" stroke="#9d4400" stroke-width="5">
+    <path d="M790 266 H494" marker-end="url(#a)"/>
+    <path d="M490 486 H786" marker-end="url(#a)"/>
+  </g>
+  <g font-size="25" fill="#9d4400" text-anchor="middle">
+    <text x="640" y="244">skills and rules</text>
+    <text x="640" y="430">skills used,</text>
+    <text x="640" y="462">models, tokens</text>
+  </g>
+
+  <text x="60" y="612" font-size="30"><tspan font-weight="600">Never sent:</tspan> your prompts, the answers, file paths</text>
+</svg>

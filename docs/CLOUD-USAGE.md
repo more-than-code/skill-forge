@@ -190,7 +190,8 @@ Off until the environment also sets a read token:
 |---|---|
 | `SKF_CLOUD_READ_TOKEN` | A read token (`usage:read`, `skfr_` and 43 characters) created in the Console for the same project. Paste it there yourself, never into an agent chat |
 
-Reads use `SKF_CLOUD_URL`. The ingest token is never used to read, so a leaked ingest token exposes nothing. Like the
+Reads use `SKF_CLOUD_URL`. The ingest token never reads usage. A leaked one can still add records, and read
+its project's skill and rule lists and, once allowed, your private skills: revoke it. Like the
 ingest token, the read token is read from the process environment only, never written, printed or logged. Reads write
 nothing: no cursor, state or `usage.log` line.
 

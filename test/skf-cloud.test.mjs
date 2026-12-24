@@ -166,7 +166,7 @@ test('an unreachable registry or a bad ref writes nothing and exits 1, naming th
   assert.match(await read(path.join(homeDir, 'skf-setup.log')), /SKF_REF must be a full 40-character/);
 
   // A refused connection is a network cause: the script is fine, a new session retries.
-  const offline = await installExit({ base: 'https://127.0.0.1:1' }, await tempDir('skf-cloud-home-'), DECL);
+  const offline = await installExit({ base: 'https://127.0.0.1:1' }, await tempDir('skf-cloud-home-'), { ...DECL, SKF_CATALOG: '0' });
   assert.equal(offline.code, 1);
   assert.match(offline.stdout.trim().split('\n').at(-1), /^skill-forge: nothing installed: network \(fetch failed\)\. The script is fine/);
 });
@@ -2002,7 +2002,7 @@ test('install writes the refresh hook into ~/.claude/settings.json, keeps other 
   const other = { type: 'command', command: 'echo mine' };
   await fs.writeFile(settingsFile, JSON.stringify({ model: 'x', hooks: { SessionStart: [{ matcher: 'startup', hooks: [other] }], Stop: [] } }));
   // An https base (unreachable here: install records the failure and still writes the hook).
-  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9' };
+  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_CATALOG: '0' };
   await install(mirror, homeDir, https);
   const written = await settings();
   assert.equal(written.model, 'x');
@@ -2137,7 +2137,7 @@ test('hostile SKF_BASE or SKF_REGISTRY_GIT values never reach settings.json or g
   const bad = ["https://x/'", 'https://x/"', 'https://x/$(touch x)', 'https://x/`id`', 'https://x/a b', 'https://x/;id', 'https://x/\nid', '--upload-pack=touch', `-c core.sshCommand=touch ${marker}`, 'http://plain.example', 'ext::sh -c touch'];
   for (const value of bad) {
     for (const name of ['SKF_BASE', 'SKF_REGISTRY_GIT']) {
-      const decl = { ...DECL, SKF_BASE: 'https://127.0.0.1:9', [name]: value };
+      const decl = { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_CATALOG: '0', [name]: value };
       assert.match(await install(mirror, homeDir, decl), /refresh hook not written/, `${name}=${JSON.stringify(value)}`);
       assert.equal(await exists(settingsFile), false, `${name}=${JSON.stringify(value)}`);
     }
@@ -2150,7 +2150,7 @@ test('hostile SKF_BASE or SKF_REGISTRY_GIT values never reach settings.json or g
 test('settings.json and ~/.claude through a symlink are left alone; our hook in a user group keeps the user hook', async () => {
   const mirror = await registryMirror();
   const homeDir = await tempDir('skf-cloud-home-');
-  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9' };
+  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_CATALOG: '0' };
   await install(mirror, homeDir, DECL);
   const settingsFile = path.join(homeDir, '.claude/settings.json');
   const elsewhere = path.join(homeDir, 'elsewhere.json');
@@ -2242,7 +2242,7 @@ test('settings.json edge cases: an unparsable file is left alone, an empty one i
   const mirror = await registryMirror();
   const homeDir = await tempDir('skf-cloud-home-');
   const settingsFile = path.join(homeDir, '.claude/settings.json');
-  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9' };
+  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_CATALOG: '0' };
   await install(mirror, homeDir, DECL); // records a state
   await fs.writeFile(settingsFile, '{not json');
   assert.match(await install(mirror, homeDir, https), /FAILED refresh hook/);
@@ -2277,7 +2277,7 @@ test('the git URL never carries credentials: SKF_REGISTRY_GIT with userinfo writ
   const mirror = await registryMirror();
   const homeDir = await tempDir('skf-cloud-home-');
   await install(mirror, homeDir, DECL);
-  const out = await install(mirror, homeDir, { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_REGISTRY_GIT: 'https://user:secret@example.invalid/r' });
+  const out = await install(mirror, homeDir, { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_CATALOG: '0', SKF_REGISTRY_GIT: 'https://user:secret@example.invalid/r' });
   assert.match(out, /refresh hook not written/);
   assert.equal(await exists(path.join(homeDir, '.claude/settings.json')), false);
   const { stdout } = await refreshRun(homeDir, { SKF_BASE: mirror.base, SKF_REGISTRY_GIT: 'https://user:secret@example.invalid/r' }, ['--hook']);
@@ -2304,9 +2304,9 @@ test('the refresh hook command, run as Claude Code runs it: downloads skf-cloud 
   const url = `https://127.0.0.1:${server.address().port}`;
   try {
     const homeDir = await tempDir('skf-cloud-home-');
-    const env = { ...process.env, HOME: homeDir, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', SKF_REPOS_DIR: path.join(homeDir, 'no-repos') };
+    const env = { ...process.env, HOME: homeDir, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', SKF_CATALOG: '0', SKF_REPOS_DIR: path.join(homeDir, 'no-repos') };
     for (const name of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy']) delete env[name];
-    await install(mirror, homeDir, { ...DECL, SKF_BASE: url, SKF_REGISTRY_GIT: main.git, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', HTTPS_PROXY: undefined, https_proxy: undefined });
+    await install(mirror, homeDir, { ...DECL, SKF_BASE: url, SKF_CATALOG: '0', SKF_REGISTRY_GIT: main.git, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', HTTPS_PROXY: undefined, https_proxy: undefined });
     assert.equal((await readStateFile(homeDir)).ref, REF);
     const command = JSON.parse(await read(path.join(homeDir, '.claude/settings.json'))).hooks.SessionStart[0].hooks[0].command;
     const hook = () => run('bash', ['-c', command], { env, cwd: homeDir });
@@ -2367,18 +2367,18 @@ test('a silent server: the refresh gives up within its deadline and the hook ref
   const url = `https://127.0.0.1:${server.address().port}`;
   try {
     const homeDir = await tempDir('skf-cloud-home-');
-    const env = { ...process.env, HOME: homeDir, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', SKF_REPOS_DIR: path.join(homeDir, 'no-repos') };
+    const env = { ...process.env, HOME: homeDir, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', SKF_CATALOG: '0', SKF_REPOS_DIR: path.join(homeDir, 'no-repos') };
     for (const name of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy']) delete env[name];
     await install(mirror, homeDir, DECL);
     const started = Date.now();
-    const { stdout } = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: { ...env, SKF_BASE: url, SKF_REGISTRY_GIT: main.git, SKF_DEADLINE_MS: '500' } });
+    const { stdout } = await run('node', [CLOUD, 'install', '--refresh', '--hook'], { env: { ...env, SKF_BASE: url, SKF_CATALOG: '0', SKF_REGISTRY_GIT: main.git, SKF_DEADLINE_MS: '500' } });
     assert.ok(Date.now() - started < 5000, 'gives up within the deadline');
     assert.match(JSON.parse(stdout).systemMessage, /could not refresh/);
     assert.equal((await readStateFile(homeDir)).ref, REF);
 
     // The hook: main's script lacks the refresh mode, so it is never run, and its output never reaches the thread.
     mode = 'serve';
-    await install(mirror, homeDir, { ...DECL, SKF_BASE: url, SKF_REGISTRY_GIT: main.git, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', HTTPS_PROXY: undefined, https_proxy: undefined });
+    await install(mirror, homeDir, { ...DECL, SKF_BASE: url, SKF_CATALOG: '0', SKF_REGISTRY_GIT: main.git, NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', HTTPS_PROXY: undefined, https_proxy: undefined });
     const command = JSON.parse(await read(path.join(homeDir, '.claude/settings.json'))).hooks.SessionStart[0].hooks[0].command;
     const hooked = await run('bash', ['-c', command], { env, cwd: homeDir });
     const refused = JSON.parse(hooked.stdout);
@@ -2495,7 +2495,7 @@ test('the hook with git off the PATH runs the snapshot copy offline: the agent g
   const homeDir = await tempDir('skf-cloud-home-');
   await install(mirror, homeDir, DECL);
   // An https base writes the hook (the install itself fails offline and keeps the recorded state).
-  await install(mirror, homeDir, { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_REGISTRY_GIT: path.join(homeDir, 'reg') });
+  await install(mirror, homeDir, { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_CATALOG: '0', SKF_REGISTRY_GIT: path.join(homeDir, 'reg') });
   const command = JSON.parse(await read(path.join(homeDir, '.claude/settings.json'))).hooks.SessionStart[0].hooks[0].command;
   const bin = await tempDir('skf-cloud-bin-');
   await fs.symlink(process.execPath, path.join(bin, 'node'));
@@ -2645,7 +2645,7 @@ test('setup over a settings file holding an older refresh hook replaces it with 
   const settingsFile = path.join(homeDir, '.claude/settings.json');
   const older = "node -e 'require(`child_process`).execFileSync(process.execPath,[s,`install`,`--refresh`,`--hook`])'";
   await fs.writeFile(settingsFile, JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: older, timeout: 30 }] }] } }));
-  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9' };
+  const https = { ...DECL, SKF_BASE: 'https://127.0.0.1:9', SKF_CATALOG: '0' };
   await install(mirror, homeDir, https);
   await install(mirror, homeDir, https);
   const groups = JSON.parse(await read(settingsFile)).hooks.SessionStart;
@@ -2690,7 +2690,7 @@ test('a file that fails with HTTP 503 keeps the recorded commit for a retry; one
   try {
     const homeDir = await tempDir('skf-cloud-home-');
     await install(mirror, homeDir, DECL);
-    const env = { NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', HTTPS_PROXY: '', https_proxy: '', SKF_BASE: url, SKF_REGISTRY_GIT: main.git };
+    const env = { NODE_EXTRA_CA_CERTS: cert, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1', HTTPS_PROXY: '', https_proxy: '', SKF_BASE: url, SKF_CATALOG: '0', SKF_REGISTRY_GIT: main.git };
     await refreshRun(homeDir, env);
     let state = await readStateFile(homeDir);
     assert.equal(state.ref, REF, '503: the next start retries');

@@ -264,7 +264,7 @@ test('skf sync vendors the highest published version that fits, records its comm
   const { root, commits } = await registryRepo();
   const project = await tempDir('skf-vi-project-');
   await writeFiles(project, { 'skill-forge.json': JSON.stringify({ schemaVersion: 2, skills: { dependencies: { alpha: '^0.1.0' } } }) });
-  const env = { ...process.env, ...GIT_ENV, SKILL_FORGE_ROOT: root };
+  const env = { ...process.env, ...GIT_ENV, SKILL_FORGE_ROOT: root, SKF_CATALOG: '0' };
   await run('node', [CLI, 'sync', '--no-home'], { cwd: project, env });
   assert.equal(await read(path.join(project, '.agents/skills/alpha/SKILL.md')), skillText('alpha', 'Alpha one.'));
   const lock = JSON.parse(await read(path.join(project, 'skill-forge.lock.json')));

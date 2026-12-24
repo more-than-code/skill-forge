@@ -92,7 +92,7 @@ function spawnRun(command, args, { cwd, env, input = '' }) {
 }
 
 function ensureEnv(fx, base, extraEnv) {
-  const env = { ...process.env, HOME: fx.homeDir, USERPROFILE: fx.homeDir, SKF_BASE: base, SKF_DEFAULT_SKILLS: '0', ...extraEnv };
+  const env = { ...process.env, HOME: fx.homeDir, USERPROFILE: fx.homeDir, SKF_BASE: base, SKF_DEFAULT_SKILLS: '0', ...(base?.startsWith('/') ? {} : { SKF_CATALOG: '0' }), ...extraEnv };
   for (const [key, value] of Object.entries(env)) if (value === undefined) delete env[key];
   return env;
 }
@@ -701,7 +701,7 @@ async function fakeGithub(tls, mirrorBase, compare, files = {}) {
   return { url: `https://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
-const tlsEnv = (tls, url) => ({ SKF_BASE: url, SKF_GITHUB_API: url, NODE_EXTRA_CA_CERTS: tls.certFile, HTTPS_PROXY: undefined, https_proxy: undefined, HTTP_PROXY: undefined, http_proxy: undefined, NO_PROXY: '127.0.0.1' });
+const tlsEnv = (tls, url) => ({ SKF_BASE: url, SKF_CATALOG: '0', SKF_GITHUB_API: url, NODE_EXTRA_CA_CERTS: tls.certFile, HTTPS_PROXY: undefined, https_proxy: undefined, HTTP_PROXY: undefined, http_proxy: undefined, NO_PROXY: '127.0.0.1' });
 
 test('the main-history check: ahead and identical pass; diverged, behind and an HTTP error refuse the lock commit and --write-hook', { skip: !hasOpenssl && 'openssl is not installed here' }, async () => {
   const tls = await testCert();

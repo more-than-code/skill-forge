@@ -323,7 +323,7 @@ wins a name both have; a retired row or a hash mismatch fails the sync. `skf
 project add` takes a catalog name too, at `^<live version>`.
 
 Skill Forge's own skills are in that catalog too, signed and with their text
-(skill-forge-cloud issue #163). Once the CLI holds a public key
+(skill-forge-cloud issue #163). With the public key it holds
 (`OFFICIAL_KEYS` in `lib/catalog.js`; [CLOUD-THREADS.md](CLOUD-THREADS.md)),
 `sync` takes an official skill from there when the catalog has a newer version
 in range than the checkout, or the checkout lacks the skill; its lock entry then

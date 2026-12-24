@@ -94,6 +94,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: git probe (temporary)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          d=$(mktemp -d); w=$(cygpath -m "$d"); git init -q -b main "$d/r"; git -C "$d/r" -c user.name=t -c user.email=t@e.x commit -q --allow-empty -m x
+          cat > "$d/p.mjs" <<'EOF'
+          import { spawnSync } from 'node:child_process';
+          const w = process.argv[2]; const bare = w.replace(/^[A-Za-z]:/, '');
+          for (const cwd of [process.cwd(), w]) for (const [url, extra] of [[`${w}/r`, []], [`${bare}/r`, []], [`${bare}/r`, ['-c', 'safe.directory=*']], [`/${w}/r`, []], [`file://${bare}/r`, []]])
+            { const r = spawnSync('git', [...extra, 'ls-remote', url, 'refs/heads/main'], { cwd, encoding: 'utf8' }); console.log(cwd, url, extra.length, r.status, r.stdout.trim(), r.stderr.trim()); }
+          EOF
+          node "$(cygpath -m "$d/p.mjs")" "$w"
       # The shell the hooks run through, as Claude Code picks it on each system.
       - run: node --test test/skf-cloud-setup.test.mjs
         env:

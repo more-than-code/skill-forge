@@ -560,6 +560,13 @@ test('a load is declared, a session install (marker) or external', async () => {
     { id: 'toolu_1', at: at(1), skill: 'my-account-skill', origin: 'account', load_bytes: 900, source: 'external', sidechain: false });
 });
 
+test('a session install of an organization skill is sent by the full name in its marker, when that names the folder', async () => {
+  const load = (folder, name) => loadOnly(folder, (file) => fs.writeFile(file, JSON.stringify({ version: '0.2.0', name, at: at(0) })));
+  assert.deepEqual(await load('house', 'tiny/house'),
+    { id: 'toolu_1', at: at(1), skill: 'tiny/house', origin: 'registry', version: '0.2.0', load_bytes: 900, source: 'session', sidechain: false });
+  for (const name of ['tiny/other', 'house', 'Tiny/house', '../house', 7, null]) assert.equal((await load('house', name)).skill, 'house', String(name));
+});
+
 test('a bad marker never breaks a push: no version, or external when it is not a regular file', async () => {
   const session = { origin: 'registry', load_bytes: 900, source: 'session' };
   const pick = (load) => ({ origin: load.origin, version: load.version, load_bytes: load.load_bytes, source: load.source });

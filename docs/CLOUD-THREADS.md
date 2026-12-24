@@ -187,6 +187,9 @@ no API for Project settings. What each line does:
   A declared skill it leaves out is named with the reason. While organization skills are off for the
   environment's token, it says so and where to turn them on, and each run asks again, so one switched on
   since then is added in the same thread.
+- `session-install <organization>/<skill>` puts one of the organization's own skills into the running cloud
+  session only, declared nowhere ([PROJECT-SKILLS.md](PROJECT-SKILLS.md#organization-skills)). Exit 0 installed, 1
+  with one line saying why not (nothing is written), 2 for a name that is not a full name.
 - `setup [--status | --remove]` sets up a person's own computer, once: sign-in through the browser, then hooks that
   keep each repository's skills and rules current and send usage ([LOCAL-SETUP.md](LOCAL-SETUP.md)). It refuses to
   run in a cloud session.

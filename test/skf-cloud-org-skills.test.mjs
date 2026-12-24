@@ -434,3 +434,130 @@ test('a version listed in a way this script does not know keeps the copy instead
     assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.2' });
   }
 });
+
+/** Runs session-install as a cloud session does: { code, out, err }. */
+async function sessionInstall(w, name, extra = {}) {
+  try {
+    return { code: 0, out: await w.skf(['session-install', ...[name].flat()], { CLAUDE_CODE_REMOTE: 'true', ...extra }), err: '' };
+  } catch (error) {
+    return { code: error.code, out: error.stdout, err: error.stderr };
+  }
+}
+
+test('a session install puts the live version and its marker in this session only', async () => {
+  const w = await world();
+  w.cloud.org.skills = [skill('tiny/house', '0.1.0', 'superseded'), skill('tiny/house', '0.2.0')];
+  await w.install();
+  const statePath = path.join(w.homeDir, '.claude/skill-forge/state.json');
+  const before = await fs.readFile(statePath, 'utf8');
+  const { code, out } = await sessionInstall(w, 'tiny/house');
+  assert.deepEqual([code, out], [0, 'installed tiny/house 0.2.0: session install, not declared\n']);
+  assert.deepEqual(w.cloud.all, [`GET ${LIST}`, `GET ${LIST}/house/0.2.0`]);
+  const dir = path.join(w.homeDir, '.claude/skills/house');
+  assert.deepEqual((await fs.readdir(dir)).sort(), ['.skf-session-install', 'SKILL.md', 'references']);
+  assert.equal(await fs.readFile(path.join(dir, 'references/a 100%.md'), 'utf8'), 'tiny/house 0.2.0\n');
+  const { at, ...marker } = JSON.parse(await fs.readFile(path.join(dir, '.skf-session-install'), 'utf8'));
+  assert.deepEqual(marker, { version: '0.2.0', name: 'tiny/house' });
+  assert.ok(Date.parse(at));
+  assert.equal(await fs.readFile(statePath, 'utf8'), before);
+  assert.deepEqual((await fs.readdir(path.dirname(statePath))).filter((name) => name.startsWith('session-install')), []);
+  // The next thread start leaves it alone.
+  await w.refresh();
+  assert.deepEqual(await w.skills(), { house: 'tiny/house@0.2.0' });
+});
+
+test('a session install brings every file byte for byte, and its load is sent as a session install', async () => {
+  const w = await world();
+  const files = { 'SKILL.md': text('tiny/house@0.1.0'), 'scripts/run.sh': '#!/bin/sh\r\necho "$1"\n', 'scripts/lib/a.mjs': 'export const a = 1;', 'assets/logo.png': Buffer.from([0x89, 0x50, 0, 0xff, 0xfe, 10, 13]) };
+  w.cloud.org.skills = [{ name: 'tiny/house', version: '0.1.0', status: 'live', text: files }];
+  assert.equal((await sessionInstall(w, 'tiny/house')).code, 0);
+  const dir = path.join(w.homeDir, '.claude/skills/house');
+  for (const [rel, content] of Object.entries(files)) assert.deepEqual(await fs.readFile(path.join(dir, rel)), Buffer.from(content), rel);
+  const at = new Date().toISOString();
+  const transcript = path.join(w.homeDir, 'session.jsonl');
+  await fs.writeFile(transcript, `${JSON.stringify({ type: 'assistant', uuid: 'a1', sessionId: 's1', timestamp: at, cwd: w.homeDir, message: { id: 'm1', role: 'assistant', model: 'm',
+    usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'tool_use', id: 'toolu_1', name: 'Skill', input: { skill: 'house' } }] } })}\n`);
+  const sent = await w.skf(['usage', '--push', '--transcript', transcript, '--dry-run']);
+  const { skill: name, version, source, origin } = JSON.parse(sent).batches[0].skill_loads[0];
+  assert.deepEqual([name, version, source, origin], ['tiny/house', '0.1.0', 'session', 'registry']);
+});
+
+test('later thread starts neither remove nor change a session install, also once organization skills are off', async () => {
+  for (const declared of [false, true]) {
+    const w = await world();
+    w.cloud.org.skills = [skill('tiny/house')];
+    await w.install();
+    await sessionInstall(w, 'tiny/house');
+    const dir = path.join(w.homeDir, '.claude/skills/house');
+    const marker = await fs.readFile(path.join(dir, '.skf-session-install'), 'utf8');
+    // Someone also puts it on the Project's list, and a newer version goes live.
+    if (declared) w.cloud.project = ['tiny/house'];
+    w.cloud.org.skills = [skill('tiny/house', '0.1.0', 'superseded'), skill('tiny/house', '0.2.0')];
+    w.cloud.answer = 403;
+    for (const again of [w.refresh, w.refresh, () => w.skf(['install', '--top-up'])]) {
+      await again();
+      assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.0' }, String(declared));
+      assert.equal(await fs.readFile(path.join(dir, '.skf-session-install'), 'utf8'), marker);
+    }
+    if (declared) continue;
+    w.cloud.answer = null;
+    await w.refresh();
+    assert.deepEqual(await w.skills(), { house: 'tiny/house@0.1.0' });
+  }
+});
+
+test('a session install under an old name of the organization is recorded by the current one', async () => {
+  const w = await world();
+  w.cloud.org = { names: ['tiny', 'old'], skills: [skill('tiny/house')] };
+  assert.match((await sessionInstall(w, 'old/house')).out, /^installed tiny\/house 0\.1\.0/);
+});
+
+test('a session install that cannot be done writes nothing and says why in one line', async () => {
+  const live = [skill('tiny/house')];
+  const cases = [
+    ['switch off', { answer: 403 }, {}, /organization skills are off for this environment's token.*Allow skills.*set_token_skills/],
+    ['server down', { answer: 500 }, {}, /HTTP 500/],
+    ['not served', { answer: 404 }, {}, /does not serve organization skills/],
+    ['switched off between the list and the text', { answer: (url) => (url === LIST ? null : 403) }, {}, /organization skills are off/],
+    ['unknown', { org: { names: ['tiny'], skills: [] } }, {}, /not one of this organization's own skills/],
+    ['another organization', { org: { names: ['other'], skills: [skill('other/house')] } }, {}, /not one of this organization's own skills/],
+    ['retired', { org: { names: ['tiny'], skills: [skill('tiny/house', '0.1.0', 'superseded'), skill('tiny/house', '0.2.0', 'retired')] } }, {}, /retired by this organization/],
+    ['no live version', { org: { names: ['tiny'], skills: [skill('tiny/house', '0.1.0', 'superseded')] } }, {}, /no live version/],
+    ['damaged', { damage: true }, {}, /hash mismatch/],
+    ['no SKF Cloud', {}, { SKF_CLOUD_URL: undefined, SKF_CLOUD_TOKEN: undefined }, /SKF_CLOUD_URL and SKF_CLOUD_TOKEN are not set/],
+    ['a person\'s computer', {}, { CLAUDE_CODE_REMOTE: undefined }, /for cloud sessions/]
+  ];
+  for (const [label, cloud, env, why] of cases) {
+    const w = await world();
+    w.cloud.org.skills = live;
+    Object.assign(w.cloud, cloud);
+    const { code, out, err } = await sessionInstall(w, 'tiny/house', env);
+    assert.deepEqual([code, out], [1, ''], label);
+    assert.match(err, why, label);
+    assert.equal(err.trim().split('\n').length, 1, label);
+    assert.ok(!err.includes(TOKEN) && !err.includes('description: d.'), label);
+    assert.deepEqual(await w.skills(), {}, label);
+    assert.deepEqual(await fs.readdir(path.join(w.homeDir, '.claude/skill-forge')).catch(() => []), [], label);
+  }
+});
+
+test('a session install never replaces a skill, and a name that is not a full name asks nothing', async () => {
+  const w = await world();
+  w.cloud.org.skills = [skill('tiny/house')];
+  await writeFiles(w.homeDir, { '.claude/skills/house/SKILL.md': 'mine\n' });
+  const taken = await sessionInstall(w, 'tiny/house');
+  assert.equal(taken.code, 1);
+  assert.match(taken.err, /already in ~\/\.claude\/skills/);
+  assert.deepEqual(await w.skills(), { house: 'mine' });
+  for (const bad of ['house', 'tiny/../house', 'tiny/a/b', '--help', '', [], ['tiny/house', 'tiny/posts']]) {
+    const { code, err } = await sessionInstall(w, bad);
+    assert.equal(code, 2, String(bad));
+    assert.match(err, /^usage: /);
+    assert.deepEqual(w.cloud.all, []);
+  }
+  const elsewhere = await tempDir('skf-org-link-');
+  await fs.rm(path.join(w.homeDir, '.claude/skills'), { recursive: true });
+  await fs.symlink(elsewhere, path.join(w.homeDir, '.claude/skills'));
+  assert.equal((await sessionInstall(w, 'tiny/house')).code, 1);
+  assert.deepEqual(await fs.readdir(elsewhere), []);
+});

@@ -7,7 +7,7 @@ description: >
   needs in the inventory and the registry's trusted sources (discovery, called by
   claude-project-steward), checks imported skills for upstream updates, and says when a plugin is
   safe to remove. Also does a session install: a skill from the SKF catalog (the registry's own
-  and imported skills) for one cloud session or thread only, not declared, for a one-off task.
+  and imported skills) or one of the organization's own for one cloud session or thread only, not declared, for a one-off task.
   Activate when the owner wants a plugin's skills, or any skill written by someone else, added to
   the registry or updated, asks whether a plugin can go, or wants a session install (a skill for
   this session or thread only, such as for competitor research). Not for writing your own skill
@@ -176,7 +176,9 @@ skill into this one cloud session or thread only and declares it nowhere. For a 
 repo's own work, such as competitor research, do a session install of a skill from the **SKF
 catalog**. The SKF catalog is every skill in
 the registry (`registry.json`): Skill Forge's own skills and the third-party skills imported
-through steps 1 to 4. Nothing outside it gets a session install. Use it when the owner, or the note that started the
+through steps 1 to 4. One of your organization's own skills in SKF Cloud, named in full
+(`<organization>/<skill>`), can be session-installed too ("An organization's own skill", below).
+Nothing else gets a session install. Use it when the owner, or the note that started the
 thread, asks for a session install (or a skill for this thread or this task only; in that note
 `session install: <skill>`, or the older `this thread only: <skill>`); the steward's
 task check (its section 6) also sends its "this task only" answers here. Asking is the prompt: never install a skill no one
@@ -234,6 +236,24 @@ machine, so do not install: read the skill's `SKILL.md` and follow it.
    from the clone's `registry.json`, the commit and the time). The usage hook reads it to send
    this skill's loads to SKF Cloud as a session install with its version; without it they count
    as External. Removing the skill removes the marker.
+
+   **An organization's own skill** is private and not in that repository. Skip step 1's catalog search
+   and the block above; install it by its full name (from the Skill Forge connector's
+   `suggest_skills` or `list_org_skills`):
+
+   ```bash
+   node ~/.claude/skill-forge/skf-cloud.mjs session-install <organization>/<skill>
+   ```
+
+   It installs the live version with its marker, or writes nothing and says why in one line. Pass
+   that line on:
+   - **Organization skills are off for this environment's token:** the owner or an admin decides
+     that, on the page the line names. Do not get around it by saving `get_skill`'s text to disk.
+   - **Already in `~/.claude/skills`:** load it.
+   - **Usage text, exit 2, for a correct full name:** this thread's script is older than the
+     command. Read the skill with `get_skill` for now; a thread started later has the command.
+
+   Never copy an organization skill's text into a repository, an issue, a pull request or a log.
 
 3. **Load it** with the Skill tool. The thread picks up a new skill folder by itself, but not at
    once: tested 2026-12-01, it took from a few seconds to about 90 seconds. Install at the start

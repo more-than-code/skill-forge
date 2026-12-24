@@ -119,6 +119,10 @@ repository to each Project that needs it.
 - **Install:** the highest live version, or the highest live or superseded one inside every declared range. Its text
   (`GET /skills/v1/org/<short>/<version>`, 10 s limit) is fetched only when its files differ from the copy on
   disk, and every file is checked against its hash before anything is written.
+- **One session only:** `skf-cloud.mjs session-install <organization>/<skill>`, in a cloud session, installs the
+  highest live version for that session (spec issue #248). It reads with the same token, so it is refused while the
+  switch is off; it never replaces a skill that is there, and changes neither `state.json` nor any list. The steps
+  are in the `skill-forge-import` skill, section 9.
 - **Every thread start** checks them, also when Skill Forge's `main` has not moved.
 - Short-name clashes, project removals and edited copies work as for any skill.
 

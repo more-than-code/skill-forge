@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Arial, sans-serif" fill="#1e1d1b">
+  <title>When skills reach a cloud thread</title>
+  <desc>Three moments. When the environment is built, it installs the skills your repositories list and the steward. When each new thread starts, those are updated, the project's own list is added and removed skills go. During the thread, only when asked, a session install or get_skill. The first two count as Declared in the Console, a session install as Session install, and get_skill is not counted.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9d4400"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="675" fill="#f7f6f2"/>
+  <text x="60" y="96" font-size="54" font-weight="600">When skills reach a cloud thread</text>
+
+  <g fill="#ffffff" stroke="#7d7a74" stroke-width="2">
+    <rect x="60" y="140" width="320" height="350" rx="14"/>
+    <rect x="440" y="140" width="320" height="350" rx="14"/>
+    <rect x="820" y="140" width="320" height="350" rx="14"/>
+  </g>
+  <g stroke="#9d4400" stroke-width="5" fill="none">
+    <path d="M386 315 H432" marker-end="url(#a)"/>
+    <path d="M766 315 H812" marker-end="url(#a)"/>
+  </g>
+
+  <g font-size="24" fill="#635f59">
+    <text x="84" y="182">Now and then</text>
+    <text x="464" y="182">Every new thread</text>
+    <text x="844" y="182">Only when asked</text>
+  </g>
+  <g font-size="32" font-weight="600">
+    <text x="84" y="226">Environment</text>
+    <text x="84" y="264">is built</text>
+    <text x="464" y="226">Thread starts</text>
+    <text x="844" y="226">During the</text>
+    <text x="844" y="264">thread</text>
+  </g>
+  <g font-size="25">
+    <text x="84" y="322">Installs the skills</text>
+    <text x="84" y="354">your repositories list,</text>
+    <text x="84" y="386">and the steward</text>
+
+    <text x="464" y="290">Updates those</text>
+    <text x="464" y="338">Adds the skills on</text>
+    <text x="464" y="370">the project's own list</text>
+    <text x="464" y="418">Takes away what the</text>
+    <text x="464" y="450">project removed</text>
+
+    <text x="844" y="322" font-weight="600">Session install</text>
+    <text x="844" y="354">for this thread only</text>
+    <text x="844" y="410" font-weight="600">get_skill</text>
+    <text x="844" y="442">read, not installed</text>
+  </g>
+
+  <text x="60" y="548" font-size="26" fill="#635f59">The Console counts their use as</text>
+  <rect x="60" y="568" width="700" height="62" rx="12" fill="#ecebe7"/>
+  <rect x="820" y="568" width="320" height="62" rx="12" fill="#f8e3d6"/>
+  <g font-size="26" font-weight="600" text-anchor="middle">
+    <text x="410" y="608">Declared</text>
+    <text x="980" y="594" font-size="22">Session install</text>
+    <text x="980" y="620" font-size="22" font-weight="400">get_skill: not counted</text>
+  </g>
+</svg>

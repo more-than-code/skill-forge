@@ -446,7 +446,7 @@ async function sessionInstall(w, name, extra = {}) {
 
 test('a session install puts the live version and its marker in this session only', async () => {
   const w = await world();
-  w.cloud.org.skills = [skill('tiny/house', '0.1.0', 'superseded'), skill('tiny/house', '0.2.0'), skill('tiny/house', '0.3.0', 'retired')];
+  w.cloud.org.skills = [skill('tiny/house', '0.1.0', 'superseded'), skill('tiny/house', '0.2.0')];
   await w.install();
   const statePath = path.join(w.homeDir, '.claude/skill-forge/state.json');
   const before = await fs.readFile(statePath, 'utf8');
@@ -481,7 +481,8 @@ test('a session install that cannot be done writes nothing and says why in one l
     ['switched off between the list and the text', { answer: (url) => (url === LIST ? null : 403) }, {}, /organization skills are off/],
     ['unknown', { org: { names: ['tiny'], skills: [] } }, {}, /not one of this organization's own skills/],
     ['another organization', { org: { names: ['other'], skills: [skill('other/house')] } }, {}, /not one of this organization's own skills/],
-    ['only retired', { org: { names: ['tiny'], skills: [skill('tiny/house', '0.1.0', 'retired')] } }, {}, /no live version/],
+    ['retired', { org: { names: ['tiny'], skills: [skill('tiny/house', '0.1.0', 'superseded'), skill('tiny/house', '0.2.0', 'retired')] } }, {}, /retired by this organization/],
+    ['no live version', { org: { names: ['tiny'], skills: [skill('tiny/house', '0.1.0', 'superseded')] } }, {}, /no live version/],
     ['damaged', { damage: true }, {}, /hash mismatch/],
     ['no SKF Cloud', {}, { SKF_CLOUD_URL: undefined, SKF_CLOUD_TOKEN: undefined }, /SKF_CLOUD_URL and SKF_CLOUD_TOKEN are not set/],
     ['a person\'s computer', {}, { CLAUDE_CODE_REMOTE: undefined }, /for cloud sessions/]

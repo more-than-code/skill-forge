@@ -2303,6 +2303,8 @@ async function sessionInstall(name) {
   // Declared under an old name of the organization, it is the same skill; the list has the current one.
   const own = read.names.some((org) => name.startsWith(`${org}/`));
   const versions = read.rows.filter((row) => own && row.name === `${read.names[0]}/${short}`).sort((a, b) => compareSemver(b.version, a.version));
+  // As for a declared one: a skill whose newest version is retired is retired.
+  if (versions[0]?.status === 'retired') throw new Error('retired by this organization');
   const row = versions.find(({ status }) => status === 'live');
   if (!row) throw new Error(versions.length > 0 ? 'this organization has no live version of it' : 'not one of this organization\'s own skills');
   if (row.bad) throw new Error(`${row.version} has a file list this version of skf-cloud cannot use`);

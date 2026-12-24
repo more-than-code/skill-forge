@@ -7,13 +7,70 @@ Spec: [issue #83](https://github.com/more-than-code/skill-forge/issues/83), appr
 receiving side is SKF Cloud's usage store (skill-forge-cloud `docs/API-V1.md`, `docs/CLOUD-DESIGN.md`). Status:
 built, **off** until an environment sets both variables below.
 
+## What an environment is
+
+**An SKF Cloud environment is where your agents work: in the cloud, as one Claude Project, or on your own computer.** It
+answers "which environment does this usage come from?". In SKF Cloud it is only a named entry for that place.
+
+Claude uses the same word for something else, the settings your cloud threads run with:
+
+| | Claude cloud environment | SKF Cloud environment |
+|---|---|---|
+| What it is | The settings your cloud threads run with | A named entry for where your agents work, such as that Claude Project or your computer |
+| Holds | Variables, secrets, allowed domains, the setup script | A label and kind, tokens, and what the place reported |
+| You see it in | The Claude app's environment settings | The Console: behind its token's row on the Tokens page, and in the project's environments |
+| Delete it | Your threads lose the setup they start from | Its tokens stop working and all its reported usage is deleted. Nothing changes on the Claude side |
+
+Outside this section, a plain "environment" on this page is Claude's; the other is written "SKF Cloud environment".
+
+![What an SKF Cloud environment is. The real place where your agents work, a Claude Project or your computer, uses a token to report to an environment in SKF Cloud. That is a named entry with a label and kind, tokens, and what was reported. It runs nothing and holds no variables or secrets. It is placed in one project, or none yet, and the project adds up the usage of its environments and holds the project's skill list.](cloud-usage/environment.svg)
+
+**The token is what joins them.** You create a token for the Claude Project, which makes the SKF Cloud environment too,
+and paste it into the Claude environment's variables ([below](#turning-it-on)). Nothing else links the two: SKF Cloud never
+reads or changes your Claude settings, and equal names mean nothing.
+
+The Console's Tokens page is one table, a row for each token, and has no separate list of environments. The environment
+stays behind the token and keeps its history: when you replace a token, the usage carries on, and a place whose last token
+is gone keeps its row. One SKF Cloud environment can have many tokens; an ingest token belongs to one environment, or to
+one computer.
+
+**The same token in a second place** still works, because a token is like a password: whoever holds it can use it, so SKF
+Cloud cannot block this. But the second place then counts as the first:
+
+- All usage of both is counted under the token's own environment, and in its project.
+- Each install report replaces the other's, so the Console shows the skills of whichever place reported last.
+- The second place gets the skill and rule lists of the token's project, not of its own.
+
+So create one token for each Claude Project.
+
+**Its parts:**
+
+| Part | What it does |
+|---|---|
+| Label | Your own note of where the token is used, and the name you see. It is unique in the organization and can be changed. It decides nothing |
+| Kind | `project` (a Claude Project), `workstation` (a computer; the Console shows "computer"), `cloud` or `ci`. Only Claude Projects and computers that were [set up](LOCAL-SETUP.md) send usage today |
+| Project | The real setting: one SKF Cloud project, or none yet ("Unplaced"). All its usage counts there, past usage too, so moving it moves its history |
+| Ingest token | Sends usage and install reports for this one environment, and reads its project's lists of skills and rules. There can be more than one, for example while you replace one that expires after 180 days |
+| **Allow skills** | A switch on the ingest token, for owners and admins: the place may also install your organization's private skills |
+| Read token | Optional. Reads usage back ([below](#reading-usage-back)) |
+| Reports | Usage (tokens, models, skill loads) and what is installed (skills and rules, with versions) |
+
+**It does not choose the skills.** The project's list and each repository's `skill-forge.json` do
+([CLOUD-SKILLS.md](CLOUD-SKILLS.md)). The token only decides whether private skills may come too.
+
+**A computer is a little different.** You don't add it by hand. It shows up as one environment in each project it works
+on, because the repository you work in decides the project. Its one token belongs to the computer and serves all of them, so
+to stop a computer, revoke its token: a deleted entry comes back when the computer next works on that project.
+
 ## Turning it on
 
-Sign in to the Console, create an ingest token for the environment, then in the cloud environment's settings:
+Sign in to the Console. On the Tokens page, press Create token, give it a label that says where you will use it, and pick the
+project its usage belongs to. That also makes its SKF Cloud environment. To replace a token later, use Replace on its row, so
+its usage carries on. Then, in the Claude cloud environment's settings, set:
 
 | Variable | Value |
 |---|---|
-| `SKF_CLOUD_URL` | The API's base URL, for example `https://api.skillforgecloud.com` (https; plain http only to `127.0.0.1`/`localhost`) |
+| `SKF_CLOUD_URL` | The address the Console shows beside the token, `https://ingest.skillforgecloud.com` on the hosted service (https; plain http only to `127.0.0.1`/`localhost`) |
 | `SKF_CLOUD_TOKEN` | The ingest token (`skfi_` and 43 characters). Paste it there yourself, never into an agent chat |
 | `SKF_CLOUD` | Optional: `0` turns it off without removing the token |
 
@@ -25,7 +82,8 @@ Where the environment sets `HTTPS_PROXY` (limited network access does), the push
 (`NODE_EXTRA_CA_CERTS`). No `NODE_USE_ENV_PROXY` setting is needed.
 
 The token is read from the process environment only. It is never written to a file, printed or logged; doctor says
-only whether it is present and well formed. It can only add records to its own environment, never read.
+only whether it is present and well formed. It adds records to its own SKF Cloud environment and reads that environment's
+project lists of skills and rules, and private skills once allowed. It never reads usage.
 
 ## What runs
 
@@ -130,15 +188,16 @@ Off until the environment also sets a read token:
 
 | Variable | Value |
 |---|---|
-| `SKF_CLOUD_READ_TOKEN` | A read token (`usage:read`, `skfr_` and 43 characters) created in the Console for the same environment. Paste it there yourself, never into an agent chat |
+| `SKF_CLOUD_READ_TOKEN` | A read token (`usage:read`, `skfr_` and 43 characters) created in the Console for the same project. Paste it there yourself, never into an agent chat |
 
-Reads use `SKF_CLOUD_URL`. The ingest token is never used to read, so a leaked ingest token exposes nothing. Like the
+Reads use `SKF_CLOUD_URL`. The ingest token never reads usage. A leaked one can still add records, and read
+its project's skill and rule lists and, once allowed, your private skills: revoke it. Like the
 ingest token, the read token is read from the process environment only, never written, printed or logged. Reads write
 nothing: no cursor, state or `usage.log` line.
 
 - `usage --cloud [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json]`
   prints the per-skill table from `GET /v1/skills`: a headline (sessions, tokens, USD), then per skill its loads,
-  sessions, environments and repos it is installed in, work tokens, estimated context tokens and USD. The last row,
+  sessions, SKF Cloud environments and repos it is installed in, work tokens, estimated context tokens and USD. The last row,
   `(no skill)`, is the turns outside every skill's window. Default: the last 7 days.
 - `usage --cloud --gaps [--from <date>] [--to <date>] [--agent <name>] [--json]` prints `GET /v1/skills/gaps`: skills installed but
   never loaded, installed but behind, and loaded but not installed. Default: the last 30 days. The steward's skill gap

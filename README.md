@@ -98,6 +98,7 @@ are deployment targets, not the source of truth: change the registry, then sync 
 | Use every `skf` command: profiles, `$HOME` skills, managed instructions per project, global installs of agents, subagents and hooks | [docs/CLI.md](docs/CLI.md) |
 | Set up or fix Claude Project threads: every variable, `install`, `--top-up`, `ensure`, `doctor` | [docs/CLOUD-THREADS.md](docs/CLOUD-THREADS.md) |
 | See how a skill reaches a cloud thread, when it goes away and how the Console counts it | [docs/CLOUD-SKILLS.md](docs/CLOUD-SKILLS.md) |
+| Tell an SKF Cloud environment from a Claude cloud environment, and see its parts | [docs/CLOUD-USAGE.md](docs/CLOUD-USAGE.md#what-an-environment-is) |
 | Understand the harness by the job each part does, and its limits | [docs/HARNESS.md](docs/HARNESS.md) |
 | See the architecture, roadmap and design decisions | [docs/DESIGN.md](docs/DESIGN.md) |
 | Write a skill's page on the Site | [docs/SHOWCASE.md](docs/SHOWCASE.md) |

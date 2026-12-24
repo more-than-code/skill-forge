@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans', Arial, sans-serif" fill="#1e1d1b">
+  <title>What an SKF Cloud environment is</title>
+  <desc>Three layers. At the top, the real place where your agents work: a Claude Project, whose Claude cloud environment holds variables, secrets, allowed domains and the setup script, or your computer. It uses a token to send reports to an environment in SKF Cloud, a named entry with a label and kind, tokens, and what was reported. That environment is placed in one project, which adds up the usage and holds the skill list.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9d4400"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="900" fill="#f7f6f2"/>
+  <text x="60" y="84" font-size="46" font-weight="600">What an SKF Cloud environment is</text>
+
+  <text x="60" y="136" font-size="26" fill="#635f59">The real place where your agents work</text>
+  <g fill="#ffffff" stroke="#7d7a74" stroke-width="2">
+    <rect x="60" y="154" width="620" height="150" rx="14"/>
+    <rect x="720" y="154" width="420" height="150" rx="14"/>
+    <rect x="60" y="762" width="1080" height="98" rx="14"/>
+  </g>
+  <g font-size="30" font-weight="600">
+    <text x="84" y="198">A Claude Project</text>
+    <text x="744" y="198">Your computer</text>
+  </g>
+  <g font-size="24">
+    <text x="84" y="238">Its Claude cloud environment holds variables,</text>
+    <text x="84" y="270">secrets, allowed domains and the setup script</text>
+    <text x="744" y="238">Set up once with one</text>
+    <text x="744" y="270">command and a sign-in</text>
+  </g>
+
+  <path d="M600 310 V372" stroke="#9d4400" stroke-width="5" fill="none" marker-end="url(#a)"/>
+  <text x="624" y="350" font-size="24">reports, using a token</text>
+
+  <rect x="60" y="384" width="1080" height="290" rx="14" fill="#f8e3d6" stroke="#9d4400" stroke-width="3"/>
+  <text x="84" y="430" font-size="32" font-weight="600">Environment in SKF Cloud</text>
+  <text x="84" y="466" font-size="24">A named entry for that place. It runs nothing and holds no variables or secrets.</text>
+  <g fill="#ffffff" stroke="#7d7a74" stroke-width="2">
+    <rect x="84" y="490" width="328" height="164" rx="12"/>
+    <rect x="436" y="490" width="328" height="164" rx="12"/>
+    <rect x="788" y="490" width="328" height="164" rx="12"/>
+  </g>
+  <g font-size="26" font-weight="600">
+    <text x="104" y="530">Label and kind</text>
+    <text x="456" y="530">Tokens</text>
+    <text x="808" y="530">What it reported</text>
+  </g>
+  <g font-size="22">
+    <text x="104" y="568">“project: My App”,</text>
+    <text x="104" y="598">kind project</text>
+    <text x="456" y="568">Ingest: sends reports.</text>
+    <text x="456" y="598">Allow skills: a switch on it</text>
+    <text x="456" y="628">Read: optional</text>
+    <text x="808" y="568">Usage: tokens, models,</text>
+    <text x="808" y="598">skill loads</text>
+    <text x="808" y="628">Installed skills and rules</text>
+  </g>
+
+  <path d="M600 680 V750" stroke="#9d4400" stroke-width="5" fill="none" marker-end="url(#a)"/>
+  <text x="624" y="724" font-size="24">is placed in one project, or none yet</text>
+
+  <text x="84" y="804" font-size="30" font-weight="600">Project in SKF Cloud</text>
+  <text x="84" y="840" font-size="24">Adds up the usage of its environments, and holds the project's skill list</text>
+</svg>

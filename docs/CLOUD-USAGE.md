@@ -18,18 +18,21 @@ Claude uses the same word for something else, the settings your cloud threads ru
 |---|---|---|
 | What it is | The settings your cloud threads run with | A named entry for where your agents work, such as that Claude Project or your computer |
 | Holds | Variables, secrets, allowed domains, the setup script | A label and kind, tokens, and what the place reported |
-| You see it in | The Claude app's environment settings | The Console: Tokens page and Project page |
+| You see it in | The Claude app's environment settings | The Console: behind its token's row on the Tokens page, and in the project's environments |
 | Delete it | Your threads lose the setup they start from | Its tokens stop working and all its reported usage is deleted. Nothing changes on the Claude side |
 
 Outside this section, a plain "environment" on this page is Claude's; the other is written "SKF Cloud environment".
 
 ![What an SKF Cloud environment is. The real place where your agents work, a Claude Project or your computer, uses a token to report to an environment in SKF Cloud. That is a named entry with a label and kind, tokens, and what was reported. It runs nothing and holds no variables or secrets. It is placed in one project, or none yet, and the project adds up the usage of its environments and holds the project's skill list.](cloud-usage/environment.svg)
 
-**The token is what joins them.** You create an ingest token for the SKF Cloud environment and paste it into the Claude
-environment's variables ([below](#turning-it-on)). Nothing else links the two: SKF Cloud never reads or changes your Claude
-settings, and equal names mean nothing.
+**The token is what joins them.** You create a token for the Claude Project, which makes the SKF Cloud environment too,
+and paste it into the Claude environment's variables ([below](#turning-it-on)). Nothing else links the two: SKF Cloud never
+reads or changes your Claude settings, and equal names mean nothing.
 
-One SKF Cloud environment can have many tokens; an ingest token belongs to one environment, or to one computer.
+The Console's Tokens page is one table, a row for each token, and has no separate list of environments. The environment
+stays behind the token and keeps its history: when you replace a token, the usage carries on, and a place whose last token
+is gone keeps its row. One SKF Cloud environment can have many tokens; an ingest token belongs to one environment, or to
+one computer.
 
 **The same token in a second place** still works, because a token is like a password: whoever holds it can use it, so SKF
 Cloud cannot block this. But the second place then counts as the first:
@@ -38,15 +41,15 @@ Cloud cannot block this. But the second place then counts as the first:
 - Each install report replaces the other's, so the Console shows the skills of whichever place reported last.
 - The second place gets the skill and rule lists of the token's project, not of its own.
 
-So give each Claude Project its own SKF Cloud environment and its own token.
+So create one token for each Claude Project.
 
 **Its parts:**
 
 | Part | What it does |
 |---|---|
-| Label | The name you see. It is unique in the organization and can be changed |
+| Label | Your own note of where the token is used, and the name you see. It is unique in the organization and can be changed. It decides nothing |
 | Kind | `project` (a Claude Project), `workstation` (a computer; the Console shows "computer"), `cloud` or `ci`. Only Claude Projects and computers that were [set up](LOCAL-SETUP.md) send usage today |
-| Project | One SKF Cloud project, or none yet ("Unplaced"). All its usage counts there, past usage too, so moving it moves its history |
+| Project | The real setting: one SKF Cloud project, or none yet ("Unplaced"). All its usage counts there, past usage too, so moving it moves its history |
 | Ingest token | Sends usage and install reports for this one environment, and reads its project's lists of skills and rules. There can be more than one, for example while you replace one that expires after 180 days |
 | **Allow skills** | A switch on the ingest token, for owners and admins: the place may also install your organization's private skills |
 | Read token | Optional. Reads usage back ([below](#reading-usage-back)) |
@@ -61,8 +64,9 @@ to stop a computer, revoke its token: a deleted entry comes back when the comput
 
 ## Turning it on
 
-Sign in to the Console. On the Tokens page, add an SKF Cloud environment for this Claude Project and create an ingest token
-for it. Then, in the Claude cloud environment's settings, set:
+Sign in to the Console. On the Tokens page, press Create token, give it a label that says where you will use it, and pick the
+project its usage belongs to. That also makes its SKF Cloud environment. To replace a token later, use Replace on its row, so
+its usage carries on. Then, in the Claude cloud environment's settings, set:
 
 | Variable | Value |
 |---|---|
@@ -184,7 +188,7 @@ Off until the environment also sets a read token:
 
 | Variable | Value |
 |---|---|
-| `SKF_CLOUD_READ_TOKEN` | A read token (`usage:read`, `skfr_` and 43 characters) created in the Console for the same SKF Cloud environment. Paste it there yourself, never into an agent chat |
+| `SKF_CLOUD_READ_TOKEN` | A read token (`usage:read`, `skfr_` and 43 characters) created in the Console for the same project. Paste it there yourself, never into an agent chat |
 
 Reads use `SKF_CLOUD_URL`. The ingest token is never used to read, so a leaked ingest token exposes nothing. Like the
 ingest token, the read token is read from the process environment only, never written, printed or logged. Reads write

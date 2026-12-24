@@ -6,6 +6,9 @@ and where to look when one is missing.
 
 It is about cloud threads. For Claude Code on your own computer, read [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
+"Environment" on this page is the Claude cloud environment your threads run in. The Console's environments are entries that
+stand for such a place: see [What an environment is](CLOUD-USAGE.md#what-an-environment-is).
+
 ![When skills reach a cloud thread. When the environment is built, it installs the skills your repositories list and the steward. When each new thread starts, those are updated, the skills on the project's own list are added, and what the project removed goes. During the thread, only when asked: a session install, for this thread only, or get_skill, which reads a skill without installing it. The Console counts the first two as Declared, a session install as Session install, and does not count get_skill.](cloud-skills/when-skills-arrive.svg)
 
 ## The ways, side by side

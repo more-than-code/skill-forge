@@ -9,11 +9,14 @@ built, **off** until an environment sets both variables below.
 
 ## What an environment is
 
-The word means two things here, and they are easy to mix up:
+**An SKF Cloud environment is where your agents work: in the cloud, as one Claude Project, or on your own computer.** It
+answers "which environment does this usage come from?". In SKF Cloud it is only a named entry for that place.
+
+Claude uses the same word for something else, the settings your cloud threads run with:
 
 | | Claude cloud environment | SKF Cloud environment |
 |---|---|---|
-| What it is | The machine setup your cloud threads run in | A named entry for one place your agents work, such as that Claude Project or your computer |
+| What it is | The settings your cloud threads run with | A named entry for where your agents work, such as that Claude Project or your computer |
 | Holds | Variables, secrets, allowed domains, the setup script | A label and kind, tokens, and what the place reported |
 | You see it in | The Claude app's environment settings | The Console: Tokens page and Project page |
 | Delete it | Your threads lose the setup they start from | Its tokens stop working and all its reported usage is deleted. Nothing changes on the Claude side |
@@ -32,7 +35,7 @@ report as one, and each install report replaces the other's.
 | Part | What it does |
 |---|---|
 | Label | The name you see. It is unique in the organization and can be changed |
-| Kind | `project` (a Claude Project), `workstation` (a computer), `cloud` or `ci`. Only Claude Projects and computers that were [set up](LOCAL-SETUP.md) send usage today |
+| Kind | `project` (a Claude Project), `workstation` (a computer; the Console shows "computer"), `cloud` or `ci`. Only Claude Projects and computers that were [set up](LOCAL-SETUP.md) send usage today |
 | Project | One SKF Cloud project, or none yet ("Unplaced"). All its usage counts there, past usage too, so moving it moves its history |
 | Ingest token | Sends usage and install reports for this one environment, and reads its project's lists of skills and rules. There can be more than one, for example while you replace one that expires after 180 days |
 | **Allow skills** | A switch on the ingest token, for owners and admins: the place may also install your organization's private skills |

@@ -2,7 +2,7 @@
 
 One command, run once per computer (Mac, Windows or Linux), keeps the skills and rules of your
 projects' repositories current in local Claude Code sessions and sends their usage to SKF Cloud.
-Cloud threads don't need it: they get the same from their environment ([CLOUD-THREADS.md](CLOUD-THREADS.md)).
+Cloud threads don't need it: they get the same from their environment ([CLOUD-SKILLS.md](CLOUD-SKILLS.md)).
 
 ![Set up your computer once: run one command in your terminal, sign in and press Allow in your browser, then start Claude Code in your project. One more command removes it.](local-setup/set-up-once.svg)
 

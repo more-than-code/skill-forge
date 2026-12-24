@@ -2076,6 +2076,25 @@ async function runInstall() {
 }
 
 /**
+ * The declared skills a top-up left out, one line per reason: the organization's own while its skills are off for this
+ * token, and each other skip or refusal with its detail. A skill the project removed is left out on purpose: no line.
+ */
+function leftOutLines(state, needs) {
+  const declared = [...new Set([...needs.keys(), ...(state.project?.skills ?? []), ...state.skills])]
+    .filter((name) => state.skipped[name]?.reason !== 'project-excluded');
+  const off = state.orgSkillsError === ORG_SKILLS_OFF ? orgMissing(state, declared) : [];
+  const lines = off.length === 0 ? [] : [`not installed: ${off.join(', ')}: organization skills are off for this environment's token. `
+    + 'An owner or admin turns them on: Allow skills beside the token on the Console\'s Tokens page, or set_token_skills with the Skill Forge connector. '
+    + 'They install at the next thread start; install --top-up adds those on the Project\'s list or in a repo to this thread.'];
+  for (const name of declared.filter((entry) => !off.includes(entry) && !isRecorded(state, entry))) {
+    const clash = clashOf(state, name);
+    const why = state.skipped[name]?.detail ?? (clash ? `${clash.installed} has its folder` : null);
+    if (why) lines.push(`not installed: ${name} (${why})`);
+  }
+  return lines;
+}
+
+/**
  * Adds the registry skills the repositories declare now but the setup did not install (a
  * manifest changed after the environment snapshot was built). Uses the recorded SKF_REF, so it
  * adds what a fresh setup would; everything already installed counts as the higher level, so
@@ -2109,11 +2128,13 @@ async function runTopUp(args) {
       const excluded = new Set(project?.excluded ?? []);
       const removed = (name, skip) => excluded.has(name) || excluded.has(skip?.name);
       const stillOut = (name) => state.skipped[name]?.reason !== 'project-excluded' || removed(name, state.skipped[name]);
+      // A skill left out because the organization's skills were off for this token is tried again: they may be on now.
+      const wasOff = (name) => state.orgSkillsError === ORG_SKILLS_OFF && isOrgProblem(state, name);
       const missing = [...needs].filter(([name, wants]) => !present(name) && !clashOf(state, name)
-        && !(Object.hasOwn(state.skipped, name) && stillOut(name) && stillSkipped(state.skipped[name], wants)));
+        && !(!wasOff(name) && Object.hasOwn(state.skipped, name) && stillOut(name) && stillSkipped(state.skipped[name], wants)));
       // Project skills listed now and not installed; one the registry lacked at this ref stays skipped.
       const projectMissing = (project?.skills ?? []).filter((name) => !present(name) && !clashOf(state, name) && !needs.has(name)
-        && !(state.skipped[name]?.repos.length === 0 && stillOut(name)));
+        && !(!wasOff(name) && state.skipped[name]?.repos.length === 0 && stillOut(name)));
       // Opt-in rules a repo or the Project's list switches on and not installed; one the registry lacked at this ref stays skipped.
       // A core rule is never a file of its own, and an opt-in rule the Project sets off stays off; top-up composes nothing.
       const projectInputs = projectRuleInputs(project);
@@ -2123,8 +2144,6 @@ async function runTopUp(args) {
           && state.ruleStates?.[name]?.kind !== 'core' && projectInputs?.states?.[name] !== 'off');
       if (!state.fromRepos && projectMissing.length === 0 && rulesMissing.length === 0) {
         log('nothing changed: this environment does not install repo-declared skills (SKF_FROM_REPOS=0, or a setup from before that feature)');
-      } else if (missing.length === 0 && projectMissing.length === 0 && rulesMissing.length === 0) {
-        log('nothing to add: every declared skill and opt-in rule is installed');
       }
       let next = { ...readJsonFile(statePath()) };
       if (missing.length > 0 || projectMissing.length > 0 || rulesMissing.length > 0) {
@@ -2190,7 +2209,7 @@ async function runTopUp(args) {
           orgSkills: undefined,
           orgNames: undefined,
           orgSkillsError: undefined,
-          ...orgFields({ ...state.versions, ...plan.versions }, merged.orgSkills, merged.orgNames, [...state.skills, ...listed, ...needs.keys()], plan.orgSkillsError ?? state.orgSkillsError),
+          ...orgFields({ ...state.versions, ...plan.versions }, merged.orgSkills, merged.orgNames, [...state.skills, ...listed, ...needs.keys()], plan.orgSkillsError ?? (plan.orgNames ? null : state.orgSkillsError)),
           fullNames: Object.keys(merged.fullNames).length > 0 ? merged.fullNames : undefined,
           clashes: { ...state.clashes, ...plan.clashes },
           versions: { ...state.versions, ...plan.versions },
@@ -2214,6 +2233,11 @@ async function runTopUp(args) {
         writeAtomic(statePath(), `${JSON.stringify(next, null, 2)}\n`);
         skillsAdded = addedSkills.length > 0;
       }
+      const leftOut = leftOutLines(readState() ?? state, needs);
+      if (state.fromRepos && missing.length === 0 && projectMissing.length === 0 && rulesMissing.length === 0) {
+        log(leftOut.length > 0 ? 'nothing to add' : 'nothing to add: every declared skill and opt-in rule is installed');
+      }
+      leftOut.forEach(log);
     } catch (error) {
       failed = [error.message];
       log(`FAILED top-up: ${error.name === 'TimeoutError' ? 'timed out' : error.message}`);
@@ -4821,6 +4845,13 @@ function checkCatalog(findings, state) {
 /** Whether a skipped full name is reported by checkOrgSkills: the organization's own, or one it may be. */
 const isOrgProblem = (state, name) => name.includes('/') && state.skipped[name]?.reason === 'not-in-registry' && (state.orgSkillsError === ORG_SKILLS_OFF || isOrgName(state, name));
 
+/** Of the declared full names, those not installed that are the organization's own, or may be (isOrgProblem). */
+function orgMissing(state, declared) {
+  const envFailed = (name) => state.failed.some((entry) => entry.startsWith(`skill ${name} (`));
+  return declared.filter((name) => name.includes('/') && (isOrgProblem(state, name)
+    || (state.skills.includes(name) && envFailed(name) && (state.orgSkillsError === ORG_SKILLS_OFF || isOrgName(state, name)))));
+}
+
 /**
  * The organization's own skills (skill-forge-cloud issue #130): the environment is not allowed to read them, they could
  * not be read, a declared one is unknown or retired, or one is declared under an old name of the organization.
@@ -4830,8 +4861,7 @@ function checkOrgSkills(findings, state, repos) {
   const needs = state.fromRepos ? readRepoNeeds(repos, () => {}) : new Map();
   const project = state.project?.skills ?? [];
   const declared = [...new Set([...state.skills, ...project, ...needs.keys()])].filter((name) => name.includes('/'));
-  const envFailed = (name) => state.failed.some((entry) => entry.startsWith(`skill ${name} (`));
-  const missing = declared.filter((name) => isOrgProblem(state, name) || (state.skills.includes(name) && envFailed(name) && (state.orgSkillsError === ORG_SKILLS_OFF || isOrgName(state, name))));
+  const missing = orgMissing(state, declared);
   /** Who declares the names, and how each changes them: [owner, declared by, how to put `to` in place of `name`]. */
   const where = (name, to) => {
     const swap = to ? `change ${name} to ${to}` : `correct ${name} or drop it`;

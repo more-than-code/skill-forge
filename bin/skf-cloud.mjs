@@ -1867,12 +1867,15 @@ const nameFields = (fullNames, clashes) => ({
   ...(Object.keys(fullNames).length > 0 ? { fullNames } : {}), ...(Object.keys(clashes).length > 0 ? { clashes } : {})
 });
 
+/** The one link setup writes through: the `.claude/skills` of the repository it serves, once skfSyncLink checked it. */
+let servedLink = null;
+
 /** Refuses a destination whose path below the target root runs through a symlink (we never write through links). */
 function assertNoSymlink(dest, root = claudeDir()) {
   let current = root;
   for (const part of path.relative(root, dest).split(path.sep)) {
     current = path.join(current, part);
-    if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${current} is a symlink`);
+    if (current !== servedLink && fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${current} is a symlink`);
   }
 }
 
@@ -3280,7 +3283,7 @@ function excludePaths(repoRoot, rels) {
  */
 function unsafeRoot(root) {
   for (const part of [root, path.join(root, 'skills'), path.join(root, 'skill-forge'), statePath(root)]) {
-    if (isLink(part)) return `${part} is a symlink`;
+    if (part !== servedLink && isLink(part)) return `${part} is a symlink`;
   }
   if (typeof process.getuid !== 'function') return null;
   let owner = root;
@@ -7583,11 +7586,12 @@ async function removeSetupFiles({ madeSettings }) {
 function removeFromRepository(dir) {
   const root = path.join(dir, '.claude');
   const state = readState(root);
+  servedLink = skfSyncLink(dir);
   if (!state || unsafeRoot(root)) return [];
   const kept = Object.entries(state.files).filter(([file, hash]) => isFile(file) && hashBytes(fs.readFileSync(file)) !== hash).map(([file]) => file);
   applyInstall([], state, new Set(), () => {}, root);
   fs.rmSync(path.join(root, 'skill-forge'), { recursive: true, force: true });
-  dropEmptyFolders([path.join(root, 'skills'), path.join(root, 'rules'), root]);
+  dropEmptyFolders([...(servedLink ? [path.join(dir, '.agents', 'skills'), path.join(dir, '.agents')] : [path.join(root, 'skills')]), path.join(root, 'rules'), root]);
   // Kept copies stay hidden from git; with none, our lines go.
   if (kept.length === 0) dropExcludeBlock(dir);
   return kept;
@@ -7727,6 +7731,16 @@ function carriesRules(dir, recorded) {
     || [readText(path.join(userClaudeDir(), 'CLAUDE.md')), loadedRepoText(dir).text, readText(path.join(dir, 'CLAUDE.local.md'))].some((text) => BLOCK_BEGIN.test(text ?? '') || GLOBAL_RULES.test(text ?? ''));
 }
 
+const SYNC_LINK = '../.agents/skills';
+
+/** `.claude/skills` when it is the link `skf sync` commits and it stays in the repository; null for any other. */
+function skfSyncLink(repoDir) {
+  const link = path.join(repoDir, '.claude', 'skills');
+  const agents = path.join(repoDir, '.agents');
+  if (isLink(path.join(repoDir, '.claude')) || !isLink(link) || fs.readlinkSync(link).replaceAll('\\', '/') !== SYNC_LINK) return null;
+  return [agents, path.join(agents, 'skills')].some((dir) => lstatOf(dir) && !lstatOf(dir).isDirectory()) ? null : link;
+}
+
 /** Installs or updates one repository's skills and rules at main's commit. Returns { notice, reload } for the session. */
 async function refreshRepository(repo, setup) {
   const lines = [];
@@ -7750,19 +7764,29 @@ async function refreshRepository(repo, setup) {
   // A failed read keeps what was known.
   if (!project?.error) await updateSetup((current) => { current.repos[repo.dir] = { repo: repo.slug ?? '', project: project ? { id: project.id, name: project.name } : null, at: new Date().toISOString() }; });
 
-  // skf sync links these folders and manages them itself.
-  if (isLink(root) || isLink(path.join(root, 'skills'))) return { notice: lines.join('\n') || null, reload: false };
+  // The folder skf sync links to is filled only where skf sync has not been: one declared skill there that setup did
+  // not install means it has, and then it manages them all.
+  const skillsDir = path.join(root, 'skills');
+  const neutral = path.join(repo.dir, '.agents', 'skills');
+  servedLink = skfSyncLink(repo.dir);
+  const foreign = servedLink ? listDir(neutral).filter((name) => !Object.keys(previous.files).some((file) => isUnder(file, path.join(skillsDir, name)))) : [];
+  const synced = servedLink && Object.keys(manifest.skills?.dependencies ?? {}).some((name) => foreign.includes(shortOf(name)));
+  if (isLink(root) || synced || (isLink(skillsDir) && !servedLink)) return { notice: lines.join('\n') || null, reload: false };
+  if (isFile(skillsDir) && readText(skillsDir)?.trim() === SYNC_LINK) {
+    return { notice: [...lines, 'skill-forge: no skills here: .claude/skills is a link that Git wrote as a file. On Windows, turn on Developer Mode, then clone again with: git clone -c core.symlinks=true <address>'].join('\n'), reload: false };
+  }
   const unsafe = unsafeRoot(root) ?? (isLink(path.join(root, 'rules')) ? `${path.join(root, 'rules')} is a symlink` : null);
   if (unsafe) return { notice: [...lines, `skill-forge: skills not checked: ${unsafe}`].join('\n'), reload: false };
   const release = takeLock(path.join(root, 'skill-forge', 'refresh.lock'));
   if (!release) return { notice: lines.join('\n') || null, reload: false };
   let reload = false;
   try {
+    if (servedLink) fs.mkdirSync(neutral, { recursive: true });
     const needs = readRepoNeeds([{ name: repo.name, dir: repo.dir }], (line) => lines.push(`skill-forge: ${line}`));
     // Personal copies win over a repository's, and tracked ones are the repository's: neither is replaced here.
     for (const entry of discover(needs, repo.dir, repo.dir, false)) if (entry.status === 'older' && entry.wins.level === 'user') lines.push(`skill-forge: ${describe(entry)}`);
     const tracked = readGit(repo.dir, ['ls-files', '--', '.claude/skills', '.claude/rules'])?.out.split('\n').filter(Boolean) ?? [];
-    const held = new Set(tracked.filter((rel) => rel.startsWith('.claude/skills/')).map((rel) => rel.split('/')[2]));
+    const held = new Set(tracked.filter((rel) => rel.startsWith('.claude/skills/')).map((rel) => rel.split('/')[2]).concat(foreign));
     const isHeld = (name) => held.has(shortOf(name)) || isFile(path.join(userClaudeDir(), 'skills', shortOf(name), 'SKILL.md'));
     const declared = new Map([...needs].filter(([name]) => !isHeld(name)));
     const steward = isHeld(STEWARD) || [...needs.keys()].some((name) => shortOf(name) === STEWARD) ? [] : DEFAULT_SKILLS;
@@ -7784,10 +7808,10 @@ async function refreshRepository(repo, setup) {
       const state = readState(root);
       const failed = [...result.notUpdated, ...result.notWritten];
       if (failed.length === 0 && !state.catalogError) writeAtomic(statePath(root), `${JSON.stringify({ ...readJsonFile(statePath(root)), setupKey: key }, null, 2)}\n`);
-      const note = excludePaths(repo.dir, ['.claude/skill-forge', ...Object.keys(state.skillSources).filter((name) => isSafeName(name) && Object.keys(state.files).some((file) => isUnder(file, path.join(root, 'skills', name)))).map((name) => `.claude/skills/${name}`),
+      const note = excludePaths(repo.dir, ['.claude/skill-forge', ...Object.keys(state.skillSources).filter((name) => isSafeName(name) && Object.keys(state.files).some((file) => isUnder(file, path.join(root, 'skills', name)))).map((name) => `${servedLink ? '.agents' : '.claude'}/skills/${name}`),
         ...Object.keys(state.files).filter((file) => isUnder(file, path.join(root, 'rules'))).map((file) => `.claude/rules/${path.basename(file)}`)]);
       if (note) lines.push(`skill-forge: ${note}`);
-      dropEmptyFolders([path.join(root, 'skills'), path.join(root, 'rules')]);
+      dropEmptyFolders([...(servedLink ? [neutral, path.dirname(neutral)] : [skillsDir]), path.join(root, 'rules')]);
       reload = result.changed.length > 0;
       const oldKept = Array.isArray(previous.refresh.kept) ? previous.refresh.kept : [];
       const kept = result.kept.filter((label) => !oldKept.includes(label));

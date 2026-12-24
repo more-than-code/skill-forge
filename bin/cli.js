@@ -2730,8 +2730,10 @@ async function computeProjectState(projectRoot, { noHome = process.env.SKF_NO_HO
           issues.push(`${link} is ignored by git, so threads and DD jobs cannot see this repo's own skills; remove that ignore line.`);
         }
       }
+      // What `skf-cloud.mjs setup` installed here for the project (docs/LOCAL-SETUP.md) is its own to keep.
+      const setupState = await fs.readJson(path.join(projectRoot, '.claude', 'skill-forge', 'state.json')).catch(() => null);
       const declared = new Set([
-        ...resolvedNames, ...overlayNames, ...staleNames, ...overlayStaleNames,
+        ...Object.keys(setupState?.skillSources ?? {}), ...resolvedNames, ...overlayNames, ...staleNames, ...overlayStaleNames,
         ...resolution.locals.map(({ relPath }) => path.basename(relPath))
       ]);
       const entries = await fs.readdir(path.join(projectRoot, realDir), { withFileTypes: true }).catch(() => []);

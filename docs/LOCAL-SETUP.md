@@ -60,8 +60,13 @@ Cloud which project the repository belongs to, and updates that repository's own
   only reported, because it serves every repository on the computer.
 - The project's rules come along only when neither the repository nor your own Claude files already carry Skill Forge
   rules. New rules apply from the next session.
-- A repository in no project still gets the skills it declares, and nothing else. One that `skf sync` manages (its
-  `.claude/skills` is a link) is left alone.
+- A repository in no project still gets the skills it declares, and nothing else.
+- A repository whose `.claude/skills` is the link `skf sync` commits (to `.agents/skills`) gets its skills there, as
+  long as `skf sync` has not installed them in this copy. Where it has, it manages them and setup leaves the
+  repository alone; running `skf sync` later takes the declared ones over, and `sync --check` accepts the project's. A
+  skill of the repository's own is never touched. A link to anywhere else is left alone too. On Windows, Git writes
+  the link as a file unless links are on (Developer Mode and `core.symlinks`): the session says so in one line and
+  installs nothing.
 - Offline, or with the sign-in ended, the session starts with what is there and one line says so.
 
 **After each turn**, it sends what cloud threads send ([CLOUD-USAGE.md](CLOUD-USAGE.md)): token counts, models and skill
@@ -79,7 +84,7 @@ live (`LOCAL_ENTRYPOINTS` in `skf-cloud.mjs`).
 | `~/.claude/settings.json` | three hooks (`SessionStart`, `Stop`, `SessionEnd`), beside yours |
 | `~/.claude/skill-forge/` | the script, a copy of main's in `cache/`, logs without the sign-in |
 | `~/.skill-forge/config.json` | the sign-in and the repositories served |
-| `<repo>/.claude/skills`, `rules`, `skill-forge` | the installed copies and their record, hidden from git |
+| `<repo>/.claude/skills` (or `.agents/skills`, where that is a link to it), `rules`, `skill-forge` | the installed copies and their record, hidden from git |
 
 The sign-in can send usage and read the settings of projects you can open, and your organization's private skills once an
 owner or admin allows it. On Mac and Linux only you can read the file (mode 0600); on Windows it sits in your user folder,

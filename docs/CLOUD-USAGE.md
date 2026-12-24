@@ -79,8 +79,9 @@ such line for the call, or a body Claude Code rewrites before serving (`$ARGUMEN
 hash or path is sent.
 
 **Session-install marker.** A session install (`skill-forge-import` section 9) writes
-`~/.claude/skills/<name>/.skf-session-install`, `{"version", "ref", "at"}`; for an organization's own skill
-`skf-cloud.mjs session-install` writes `{"version", "name", "at"}`, with its full name. The push reads it only as a regular file
+`~/.claude/skills/<name>/.skf-session-install` with `skf-cloud.mjs session-install`: `version` and `at`, `name` (the
+full name) for a skill declared by its full name, such as an organization's own, and `ref` (the registry commit it
+was published from) for an official one. Copies made with `git` before that command wrote `{"version", "ref", "at"}`. The push reads it only as a regular file
 of at most 1 KiB and takes only `version`, when it is a well-formed version, and `name`, when it is a full name that
 names this folder (the load is then sent under it, not the short name); a marker it cannot use sends the
 load as `session` with no version, and a marker that is not a regular file (a symlink, a folder) is ignored. A session

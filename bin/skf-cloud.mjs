@@ -36,9 +36,10 @@
 //            edited. One at a time (refresh.lock). With SKF_REFRESH_FAILED=<reason> (the hook's
 //            bootstrap failed) it only records the failure, offline. Always exits 0;
 //            SKF_REFRESH=0 at setup leaves the hook out.
-//   session-install <organization>/<skill>
-//            Cloud sessions only: install one of the organization's own skills for this session alone, declared
-//            nowhere (docs/PROJECT-SKILLS.md, "Organization skills"). Never replaces a skill that is there. Exit 0
+//   session-install <skill>
+//            Cloud sessions only: install one skill for this session alone, declared nowhere: a public one from
+//            SKF Cloud's catalog (no token needed), or by its full name one of the organization's own
+//            (docs/PROJECT-SKILLS.md, "Organization skills"). Never replaces a skill that is there. Exit 0
 //            installed, 1 with one line why not, 2 for a name that is not one.
 //   installed [--json]
 //            Read-only, from local files: the rules variant, every rule's state and what set it, the opt-in
@@ -2266,14 +2267,20 @@ async function runTopUp(args) {
   if (failed.length > 0) process.exitCode = 1;
 }
 
+/** Why a session install could not go on, in words for the person. */
+function sessionInstallReason(error) {
+  if (error.message === ORG_SKILLS_OFF) return `organization skills are off for this environment's token. ${ORG_SKILLS_ALLOW}`;
+  return error.name === 'TimeoutError' || error.name === 'AbortError' ? 'timed out' : error.code ?? error.message;
+}
+
 /**
- * Installs one of the organization's own skills into this cloud session only (spec issue #248): the folder and its
- * session-install marker, and nothing else. state.json is not touched, so no other session or thread start knows it.
+ * Installs one skill into this cloud session only (spec issue #248): the folder and its session-install marker, and
+ * nothing else. state.json is not touched, so no other session or thread start knows it.
  */
 async function runSessionInstall(args) {
   const [name] = args;
-  if (args.length !== 1 || !FULL_NAME.test(name)) {
-    process.stderr.write('usage: skf-cloud.mjs session-install <organization>/<skill>\n');
+  if (args.length !== 1 || !isDeclaredName(name)) {
+    process.stderr.write('usage: skf-cloud.mjs session-install <skill>, or <organization>/<skill>\n');
     process.exitCode = 2;
     return;
   }
@@ -2281,10 +2288,68 @@ async function runSessionInstall(args) {
     const row = await sessionInstall(name);
     process.stdout.write(`installed ${row.name} ${row.version}: session install, not declared\n`);
   } catch (error) {
-    const reason = error.message === ORG_SKILLS_OFF ? `organization skills are off for this environment's token. ${ORG_SKILLS_ALLOW}` : error.code ?? error.message;
-    process.stderr.write(`${name} not installed: ${reason}\n`);
+    process.stderr.write(`${name} not installed: ${sessionInstallReason(error)}\n`);
     process.exitCode = 1;
   }
+}
+
+/**
+ * The organization's own skill `name`, as { row, files }; { problem } when the name is not under this organization or
+ * its skills could not be read, so it may still be a public one. Throws when it is this organization's and cannot be had.
+ */
+async function sessionOrgSkill(name, deadline) {
+  const config = cloudConfig();
+  if (!config.url) return { problem: config.off ?? 'SKF_CLOUD_URL and SKF_CLOUD_TOKEN are not set' };
+  const read = await readOrgSkills(() => {}, deadline);
+  if (read === null) return { problem: 'this SKF Cloud does not serve organization skills' };
+  if (read.error) return { problem: sessionInstallReason(new Error(read.error)) };
+  // Declared under an old name of the organization, it is the same skill; the list has the current one.
+  if (!read.names.some((org) => name.startsWith(`${org}/`))) return { problem: 'not one of this organization\'s own skills' };
+  const versions = read.rows.filter((row) => row.name === `${read.names[0]}/${shortOf(name)}`).sort((a, b) => compareSemver(b.version, a.version));
+  if (versions.length === 0) return { problem: 'not one of this organization\'s own skills' };
+  // As for a declared one: a skill whose newest version is retired is retired.
+  if (versions[0].status === 'retired') throw new Error('retired by this organization');
+  const row = versions.find(({ status }) => status === 'live');
+  if (!row) throw new Error('this organization has no live version of it');
+  if (row.bad) throw new Error(`${row.version} has a file list this version of skf-cloud cannot use`);
+  return { row, files: await readOrgText(row, deadline) };
+}
+
+/**
+ * The public skill `name` from SKF Cloud's catalog, as { row, files }; { problem } when the catalog does not have it or
+ * could not be read. An official skill's text comes from SKF Cloud, a third-party one's files from its author's
+ * repository at the pinned commit. Throws when the catalog has it and it cannot be installed.
+ */
+async function sessionCatalogSkill(name, deadline) {
+  const base = process.env.SKF_BASE || DEFAULT_BASE;
+  const rows = await readCatalog(base, () => {}, deadline);
+  if (rows === null) return { problem: 'the SKF Cloud catalog is off here (SKF_CATALOG=0)' };
+  if (rows.error) return { problem: `the SKF Cloud catalog could not be read: ${rows.error}` };
+  const isOfficial = !name.includes('/') || name.startsWith(`${OFFICIAL_NAMESPACE}/`);
+  const official = isOfficial ? rows.filter((row) => row.official && row.name === shortOf(name)) : [];
+  // A short name never means a skill that has to be declared by its full name.
+  const mine = official.length > 0 ? official : rows.filter((row) => !row.official && (name.includes('/') ? row.full : row.name) === name);
+  if (mine.length === 0) return { problem: 'not in the SKF Cloud catalog' };
+  mine.sort((a, b) => compareSemver(b.version, a.version));
+  if (mine[0].status === 'retired') throw new Error(`retired in the SKF Cloud catalog${mine[0].replaced_by ? `; replaced by ${mine[0].replaced_by}` : ''}`);
+  const row = mine.find(({ status }) => status === 'live');
+  if (!row) throw new Error('the SKF Cloud catalog has no live version of it');
+  if (!row.official) {
+    const [, owner, repo] = GITHUB_SOURCE.exec(row.source);
+    const files = {};
+    await inBatches(Object.entries(row.files), async ([rel, expected]) => {
+      const bytes = await fetchBytes(catalogRawBase(base, owner, repo), row.commit, row.path ? `${row.path}/${rel}` : rel, deadline);
+      if (hashBytes(bytes) !== expected) throw new Error('hash mismatch');
+      files[rel] = bytes;
+    });
+    return { row, files };
+  }
+  if (isWorkstationOnly(row)) throw new Error('workstation-only; it does not belong in a cloud environment');
+  const keys = officialKeys();
+  if (keys.length === 0) throw new Error('official skills from SKF Cloud are off here (SKF_OFFICIAL_SKILLS=repo)');
+  const problem = officialProblem(row, keys);
+  if (problem) throw new Error(problem);
+  return { row, files: await readOfficialText(base, row, deadline, OFFICIAL_TEXT_TIMEOUT_MS) };
 }
 
 /** The row installed; throws with the reason when nothing was written. */
@@ -2294,21 +2359,15 @@ async function sessionInstall(name) {
   const dest = path.join(claudeDir(), 'skills', short);
   assertNoSymlink(dest);
   if (lstatOf(dest)) throw new Error(`a skill named ${short} is already in ~/.claude/skills`);
-  const config = cloudConfig();
-  if (!config.url) throw new Error(config.off ?? 'SKF_CLOUD_URL and SKF_CLOUD_TOKEN are not set');
   const deadline = AbortSignal.timeout(INSTALL_DEADLINE_MS);
-  const read = await readOrgSkills(() => {}, deadline);
-  if (read === null) throw new Error('this SKF Cloud does not serve organization skills');
-  if (read.error) throw new Error(read.error);
-  // Declared under an old name of the organization, it is the same skill; the list has the current one.
-  const own = read.names.some((org) => name.startsWith(`${org}/`));
-  const versions = read.rows.filter((row) => own && row.name === `${read.names[0]}/${short}`).sort((a, b) => compareSemver(b.version, a.version));
-  // As for a declared one: a skill whose newest version is retired is retired.
-  if (versions[0]?.status === 'retired') throw new Error('retired by this organization');
-  const row = versions.find(({ status }) => status === 'live');
-  if (!row) throw new Error(versions.length > 0 ? 'this organization has no live version of it' : 'not one of this organization\'s own skills');
-  if (row.bad) throw new Error(`${row.version} has a file list this version of skf-cloud cannot use`);
-  const files = { ...await readOrgText(row, deadline), '.skf-session-install': `${JSON.stringify({ version: row.version, name: row.name, at: new Date().toISOString() })}\n` };
+  // As for a declared name: the organization's own skills first, for a full name that is not Skill Forge's.
+  const own = name.includes('/') && !name.startsWith(`${OFFICIAL_NAMESPACE}/`) ? await sessionOrgSkill(name, deadline) : {};
+  const found = own.row ? own : await sessionCatalogSkill(name, deadline);
+  if (!found.row) throw new Error([found.problem, own.problem].filter(Boolean).join('; '));
+  const { row } = found;
+  // `name` only where it is a full name: usage counts a load under it. `ref`: the registry commit an official skill was published from.
+  const marker = { version: row.version, ...(row.name.includes('/') ? { name: row.name } : {}), ...(row.official && row.commit ? { ref: row.commit } : {}), at: new Date().toISOString() };
+  const files = { ...found.files, '.skf-session-install': `${JSON.stringify(marker)}\n` };
   // Written whole beside the skills folder, then moved in: a session never sees half a skill.
   const parent = path.join(claudeDir(), 'skill-forge');
   assertNoSymlink(parent);
@@ -6076,8 +6135,8 @@ function githubSlugOf(dir) {
 
 /**
  * A session install's marker, ~/.claude/skills/<name>/.skf-session-install (skill-forge-import section 9): null
- * when it is not a regular file, else its version when that is a well-formed one and, for an organization's own skill,
- * its full name as `skill` when that names this folder. Nothing else in it is read.
+ * when it is not a regular file, else its version when that is a well-formed one and, for a skill declared by its
+ * full name, that name as `skill` when that names this folder. Nothing else in it is read.
  */
 function sessionInstallOf(name, root = claudeDir()) {
   const file = path.join(root, 'skills', name, '.skf-session-install');
@@ -6096,7 +6155,7 @@ function sessionInstallOf(name, root = claudeDir()) {
 /**
  * A skill's installed SKILL.md, where it came from (origin: registry (ours), account, or other) and how it got
  * there (source: declared by a repo or the environment, a session install, or external to Skill Forge). `skill` is
- * its full name, for a session install of an organization's own skill only.
+ * its full name, for a session install of a skill declared by its full name only.
  */
 function skillOrigin(name, versions, cwd, skillSources = {}, root = claudeDir()) {
   const own = path.join(root, 'skills', name, 'SKILL.md');
@@ -8072,7 +8131,7 @@ try {
   } else if (command === 'study') {
     await runStudy(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | session-install <organization>/<skill> | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]] | setup [--status | --remove] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
+    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | session-install <skill> | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]] | setup [--status | --remove] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
     process.exitCode = 2;
   }
 } catch (error) {

@@ -773,7 +773,7 @@
     {
       "type": "skill",
       "name": "skill-forge-import",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "scope": "custom",
       "path": "inventory/skills/skill-forge-import",
       "installable": true,

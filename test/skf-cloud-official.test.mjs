@@ -494,3 +494,76 @@ test('a row with a line break in a path is not used, signed or not', async () =>
   cloud.versions = [official('alpha', '0.2.5', 'live', files)];
   assert.equal((await sync({ alpha: '^0.2.0' })).lock.skills.alpha.version, '0.2.0');
 });
+
+// --- session-install (skill-forge issue #248, amendment 1) ---
+
+/** Runs session-install as a cloud session does, with nothing but node on the path: { code, out, err }. */
+async function sessionInstall(homeDir, base, name, extra = {}) {
+  const env = envFor(homeDir, base, { CLAUDE_CODE_REMOTE: 'true', PATH: await tempDir('skf-off-path-'), ...extra });
+  try {
+    return { code: 0, out: (await run(process.execPath, [CLOUD, 'session-install', name], { env })).stdout, err: '' };
+  } catch (error) {
+    return { code: error.code, out: error.stdout, err: error.stderr };
+  }
+}
+const COMMIT = 'c'.repeat(40);
+
+test('a session install takes a public skill from SKF Cloud, with no git and no token', async () => {
+  const files = { 'SKILL.md': SKILL('beta', ' new'), 'scripts/run.sh': '#!/bin/sh\n' };
+  const clip = SKILL('clip');
+  const base = await mirror([official('beta', '0.1.0', 'superseded', { 'SKILL.md': SKILL('beta') }), official('beta', '0.2.0', 'live', files, { commit: COMMIT })]);
+  const catalog = JSON.parse(await fs.readFile(path.join(base, 'catalog/skills.json'), 'utf8'));
+  catalog.skills.push({ name: 'clip', namespace: 'acme', short_name: 'clip', version: '1.0.0', official: false, status: 'live', source: 'github:acme/skills', path: 'skills/clip', commit: COMMIT, license: 'MIT', files: { 'SKILL.md': hash(clip) } });
+  await writeFiles(base, { 'catalog/skills.json': JSON.stringify(catalog), [`github/acme/skills/${COMMIT}/skills/clip/SKILL.md`]: clip });
+  for (const [name, short, version, want, marked] of [
+    ['beta', 'beta', '0.2.0', files, { version: '0.2.0', ref: COMMIT }],
+    ['skill-forge/beta', 'beta', '0.2.0', files, { version: '0.2.0', ref: COMMIT }],
+    ['clip', 'clip', '1.0.0', { 'SKILL.md': clip }, { version: '1.0.0' }],
+    ['acme/clip', 'clip', '1.0.0', { 'SKILL.md': clip }, { version: '1.0.0' }]
+  ]) {
+    const homeDir = await tempDir('skf-off-home-');
+    const { code, out, err } = await sessionInstall(homeDir, base, name);
+    assert.deepEqual([code, out, err], [0, `installed ${short} ${version}: session install, not declared\n`, ''], name);
+    for (const [rel, body] of Object.entries(want)) assert.equal(await copy(homeDir, short, rel), body, `${name} ${rel}`);
+    const { at, ...marker } = JSON.parse(await copy(homeDir, short, '.skf-session-install'));
+    assert.deepEqual(marker, marked, name);
+    assert.equal(await text(path.join(homeDir, '.claude/skill-forge/state.json')), null);
+  }
+});
+
+test('a session install of a public skill that cannot be done writes nothing and says why in one line', async () => {
+  const files = { 'SKILL.md': SKILL('beta') };
+  const live = (extra) => [official('beta', '0.1.0', 'live', files, extra)];
+  const damaged = live();
+  damaged[0].text.files['SKILL.md'].content = Buffer.from('other').toString('base64');
+  const cases = [
+    ['unknown', [], {}, /not in the SKF Cloud catalog$/],
+    ['not signed', live({ signature: null }), {}, /not signed with a key/],
+    ['wrong signature', live({ signature: Buffer.alloc(64).toString('base64') }), {}, /wrong signature/],
+    ['retired', [official('beta', '0.1.0', 'superseded', files), official('beta', '0.2.0', 'retired', files, { replaced_by: 'alpha' })], {}, /retired in the SKF Cloud catalog; replaced by alpha/],
+    ['no live version', [official('beta', '0.1.0', 'superseded', files)], {}, /no live version/],
+    ['workstation-only', live({ tags: ['workstation-only'] }), {}, /workstation-only/],
+    ['damaged', damaged, {}, /hash mismatch|does not match/],
+    ['catalog off', live(), { SKF_CATALOG: '0' }, /SKF_CATALOG=0/],
+    ['official skills off', live(), { SKF_OFFICIAL_SKILLS: 'repo' }, /SKF_OFFICIAL_SKILLS=repo/],
+    ['catalog down', live(), { SKF_CATALOG_URL: 'http://127.0.0.1:9' }, /catalog could not be read: /]
+  ];
+  for (const [label, versions, env, why] of cases) {
+    const homeDir = await tempDir('skf-off-home-');
+    const { code, out, err } = await sessionInstall(homeDir, await mirror(versions), 'beta', env);
+    assert.deepEqual([code, out], [1, ''], label);
+    assert.match(err.trim(), why, label);
+    assert.equal(err.trim().split('\n').length, 1, label);
+    assert.deepEqual(await fs.readdir(path.join(homeDir, '.claude/skills')).catch(() => []), [], label);
+    assert.deepEqual(await fs.readdir(path.join(homeDir, '.claude/skill-forge')).catch(() => []), [], label);
+  }
+  // A third-party file that is not the one the catalog pinned.
+  const base = await mirror([]);
+  await writeFiles(base, {
+    'catalog/skills.json': JSON.stringify({ v: 1, skills: [{ name: 'clip', namespace: 'acme', short_name: 'clip', version: '1.0.0', official: false, status: 'live', source: 'github:acme/skills', path: 'skills/clip', commit: COMMIT, license: 'MIT', files: { 'SKILL.md': hash(SKILL('clip')) } }] }),
+    [`github/acme/skills/${COMMIT}/skills/clip/SKILL.md`]: 'changed\n'
+  });
+  const homeDir = await tempDir('skf-off-home-');
+  assert.match((await sessionInstall(homeDir, base, 'clip')).err, /^clip not installed: hash mismatch\n$/);
+  assert.equal(await copy(homeDir, 'clip'), null);
+});

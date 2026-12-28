@@ -142,7 +142,7 @@ test('a shorter list removes the skill, unless a repo declares it or the copy wa
   const mirror = await registryMirror();
   const homeDir = await tempDir('skf-ps-home-');
   let names = ['alpha', 'beta'];
-  const cloud = await fakeCloud((request) => (request.ifNoneMatch === `"${names.join()}"` ? { status: 304 } : { status: 200, etag: `"${names.join()}"`, body: list(names) }));
+  const cloud = await fakeCloud((request) => (request.ifNoneMatch === `"${names.join()}"` ? { status: 304 } : { status: 200, etag: `"${names.join()}"`, body: { ...list(names), org_rules: [] } }));
   const reposDir = await tempDir('skf-ps-repos-');
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir });
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir });
@@ -335,7 +335,7 @@ test('an excluded name is left out whatever declares it (repo, SKF_SKILLS, Proje
   const reposDir = await tempDir('skf-ps-repos-');
   await writeFiles(reposDir, { 'one/.git/HEAD': 'x\n', 'one/skill-forge.json': JSON.stringify({ skills: { dependencies: { alpha: '^0.1.0' } } }) });
   let excluded = [];
-  const cloud = await fakeCloud((request) => (request.ifNoneMatch === `"${excluded.join()}"` ? { status: 304 } : { status: 200, etag: `"${excluded.join()}"`, body: withExcluded(['beta'], excluded) }));
+  const cloud = await fakeCloud((request) => (request.ifNoneMatch === `"${excluded.join()}"` ? { status: 304 } : { status: 200, etag: `"${excluded.join()}"`, body: { ...withExcluded(['beta'], excluded), org_rules: [] } }));
   const extra = { SKF_CLOUD_URL: cloud.url, SKF_REPOS_DIR: reposDir, SKF_SKILLS: 'podman-x', SKF_DEFAULT_SKILLS: undefined };
   await setup(mirror, homeDir, extra);
   for (const name of ['alpha', 'beta', 'claude-project-steward']) assert.equal(await exists(path.join(homeDir, `.claude/skills/${name}/SKILL.md`)), true, name);
@@ -390,7 +390,7 @@ test('an environment name (SKF_SKILLS) can be excluded too, and stays in state.s
 test('an older cache without excluded never sends its ETag; an answer without excluded means none', async () => {
   const mirror = await registryMirror();
   const homeDir = await tempDir('skf-ps-home-');
-  const cloud = await fakeCloud(() => ({ status: 200, etag: '"e"', body: list(['alpha']) }));
+  const cloud = await fakeCloud(() => ({ status: 200, etag: '"e"', body: { ...list(['alpha']), org_rules: [] } }));
   await setup(mirror, homeDir, { SKF_CLOUD_URL: cloud.url });
   const statePath = path.join(homeDir, '.claude/skill-forge/state.json');
   const state = await readState(homeDir);

@@ -151,9 +151,11 @@ async function fakeCloud(projects) {
       if (!project) return json(403, { error: 'repo_not_in_project' });
       if (url.pathname === '/ingest/v1/project-skills') {
         return json(200, { v: 1, project: { id: project.id, name: project.name }, skills: (project.skills ?? []).map((name) => ({ name })), rules: (project.rules ?? []).map((name) => ({ name })),
-          rule_states: (project.rules ?? []).map((name) => ({ name, state: 'on' })), excluded: (project.excluded ?? []).map((name) => ({ name })) });
+          rule_states: (project.rules ?? []).map((name) => ({ name, state: 'on' })), excluded: (project.excluded ?? []).map((name) => ({ name })),
+          ...(project.orgRules ? { org_rules: project.orgRules.map(({ text, ...row }) => ({ ...row, sha256: crypto.createHash('sha256').update(text).digest('hex') })) } : {}) });
       }
       if (url.pathname === '/ingest/v1/usage') cloud.usage.push({ repository, ...JSON.parse(body) });
+      else if (url.pathname === '/skills/v1/org-rules') return json(200, { v: 1, rules: project.orgRules ?? [] });
       else if (url.pathname === '/ingest/v1/installs') cloud.installs.push({ repository, ...JSON.parse(body) });
       else return json(404, { error: 'not_found' });
       return json(200, { status: 'applied' });
@@ -501,6 +503,35 @@ test('losing access to the project takes its skills and rules out, and nothing m
   assert.equal(await exists(path.join(dir, '.claude/skills/beta')), false);
   assert.equal(await exists(path.join(dir, '.claude/rules')), false);
   assert.equal(await skillVersion(dir, 'alpha'), '0.2.0');
+});
+
+test('an organization rule loads in place of the public one, unseen by git, and goes with the access or where rules are already carried', async () => {
+  const reg = await registry(VERSIONS);
+  const cloud = await fakeCloud({ 'acme/one': { id: 'p1', name: 'One', rules: ['ask-first'], orgRules: [{ name: 'acme/ask', version: '0.1.0', replaces: 'ask-first', text: 'Our ask.\n' }] } });
+  const pc = await computer(reg, cloud);
+  await pc.setup();
+  const dir = await checkout('acme/one', {});
+  const rules = path.join(dir, '.claude/rules');
+  await pc.hook('SessionStart', dir);
+  assert.deepEqual((await fs.readdir(rules)).sort(), ['skill-forge-org-ask.md', 'skill-forge.md']);
+  assert.equal(git(dir, 'status', '--porcelain'), '');
+  assert.deepEqual(cloud.installs.at(-1).org_rules, [{ name: 'acme/ask', version: '0.1.0', state: 'installed' }]);
+  const reads = () => cloud.asked.filter((entry) => entry.startsWith('/skills/v1/org-rules')).length;
+  assert.equal(await pc.hook('SessionStart', dir), null);
+  assert.equal(reads(), 1, 'an unchanged rule is not read again');
+  cloud.projects['acme/one'].orgRules[0] = { name: 'acme/ask', version: '0.2.0', replaces: 'ask-first', text: 'Our newer ask.\n' };
+  await pc.hook('SessionStart', dir);
+  assert.equal(await read(path.join(rules, 'skill-forge-org-ask.md')), 'Our newer ask.\n');
+  await writeFiles(pc.home, { '.claude/CLAUDE.md': '<!-- >>> skill-forge instructions full@0.9.0 >>> -->\nRules.\n<!-- <<< skill-forge instructions <<< -->\n' });
+  await pc.hook('SessionStart', dir);
+  assert.equal(await exists(rules), false, 'the person carries rules already');
+  assert.equal(await pc.hook('SessionStart', dir), null, 'and nothing is tried again');
+  await fs.rm(path.join(pc.home, '.claude/CLAUDE.md'));
+  await pc.hook('SessionStart', dir);
+  assert.deepEqual((await fs.readdir(rules)).sort(), ['skill-forge-org-ask.md', 'skill-forge.md']);
+  cloud.projects = {};
+  await pc.hook('SessionStart', dir);
+  assert.equal(await exists(rules), false);
 });
 
 test('offline or signed out, a session starts with what is there and one line says so', async () => {

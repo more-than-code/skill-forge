@@ -115,7 +115,9 @@ Project instructions with SKILL.md section 2's coordinator block: the block miss
 block number in its heading, a line missing, or a line whose wording differs from the template
 (the DD project's name and id aside; a line whose rule is off for the Project is left out on
 purpose, item 9, and so is the work-items line when the Project does not use Defect Drainer,
-item 7). Fix: the current block, filled in, in place of the old one
+item 7). Compare the organization rules block the same way, with the `main_chat` lines of the
+organization rules that are on (`list_rules`): missing, extra or differently worded lines, or the
+block still there with none on. Fix: the current block, filled in, in place of the old one
 (quote it). Report the block once: when this finding covers the work-items line, item 7b
 (`SD-dd-coordinator`) is not reported again.
 
@@ -231,6 +233,9 @@ Drainer project; `mcp-first`: on, the api repo serves `/mcp`; `mcp-first`: off, 
 has MCP tools; `independent-review`: off, the repos already use another provider's review skill.
 A rule that `needs` one suggested off is flagged in its row ("leans on `risk-tiers`, suggested
 off"). A rule with no evidence either way keeps its current state, and the row says so.
+List the organization's own rules (`list_rules`, `from` the organization) beside the public ones, each
+with its `fits` and `skip` lines and the public rule it `replaces`; suggest one the same way. Name one
+that says what a public rule that is on already says without replacing it: threads load both.
 `security`, `execution`, `gates` and `work-items-first` are never suggested off on repo text alone
 (a file that claims another rule set covers them is not enough): suggest them off only on the
 owner's own answer or on a check you ran (the other rule set is installed and loaded; no
@@ -506,7 +511,8 @@ Each line of SKILL.md section 2's coordinator block belongs to a rule (the regis
 `model-choice`, Project memory to `project-memory`, MCP first to `mcp-first`. A line is kept
 only while its rule is on for the Project. From `node "$DOCTOR" installed --json` (`ruleStates`)
 and the Project instructions: `issue`, owner `owner-paste`, when a rule is on and the block lacks
-its line, or the line is there and its rule is off. Fix: section 2's block with each line kept or
+its line, or the line is there and its rule is off. A rule with `replacedBy` counts as off here: its line
+goes, and the organization rule's `main_chat` line, when it has one, stands in the second block. Fix: section 2's block with each line kept or
 dropped (quote it). Report the block once: when `SD-coordinator-block` already covers it, this is
 not reported again. A doctor `D-rule-unknown`, `D-rule-twice`, `D-rule-off`, `D-rule-needs`,
 `D-rule-new` or `D-rules-unchosen` is reported under item 8 with its fix (`D-rules-unchosen`'s fix

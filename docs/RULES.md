@@ -1,12 +1,15 @@
 # Rules
 
 A rule is a named piece of agent instructions that a project has on or off.
-There are two kinds, switched the same way:
+There are two public kinds, switched the same way:
 
 - A **core rule** is a marked section of an instruction variant's text (today
   the `cloud` variant's tiers, gates, review, git, security and the rest).
 - An **opt-in rule** has its own file of at most 15 lines (today `mcp-first` and `release-only-ci`)
   and its own block in `AGENTS.md`.
+
+An organization can also keep rules of its own in SKF Cloud, private to it (see
+"[Organization rules](#organization-rules)").
 
 No rule has a default that fits every project. Each says what kind of project
 it fits and when to leave it off; a project's owner picks, usually with the
@@ -168,7 +171,8 @@ Cloud, then the cloned repos' (on when any repo says `true`; off when one says
 `false` and none `true`), then, with no setting, **new** (off) when the rules
 are chosen, else the variant's own answer: a core rule on, an opt-in rule off.
 The rules are chosen when the Project is marked so, or any cloned repo's
-manifest has `rulesChosen: true`. There is no organization-wide setting.
+manifest has `rulesChosen: true`. A setting is always a
+project's or a repository's; an organization has rules of its own, below, but sets none for its projects.
 
 - **Composing.** `install` and `install --refresh` check the whole variant
   against the lock as before, then write `~/.claude/rules/skill-forge.md` with
@@ -253,6 +257,30 @@ every rule. SKF Cloud holds names and settings only, never rule text.
 - Doctor: `D-project-rule-unknown` (issue: the Project sets a rule the registry
   lacks at the recorded ref). The doctor JSON `project` block gains `rules`.
 
+## Organization rules
+
+Specs: [issue #259](https://github.com/more-than-code/skill-forge/issues/259) (this side) and
+skill-forge-cloud issue #244, approved by Joe on 2026-12-28.
+
+An organization writes its own rules in SKF Cloud, where only its members see them, and each version goes
+live once an owner or admin approves it. A project turns one on by its full name, `<organization>/<rule>`,
+beside the public rules or in place of one (`replaces`). They are never in this repository, a
+`skill-forge.json` or a lock.
+
+- **In threads.** At every thread start the Project read names the ones that are on; a new or changed text is
+  fetched with the environment's token, checked against its hash and written to
+  `~/.claude/rules/skill-forge-org-<rule>.md`. How it reads and what it does when something is wrong:
+  [PROJECT-SKILLS.md](PROJECT-SKILLS.md#organization-rules).
+- **Replacing.** The public rule is left out only once the organization's copy is on disk, so a thread never has
+  neither. Its `ruleStates` entry is then `state: "off"` with `replacedBy: "<organization>/<rule>"`; the
+  thread-start line and doctor do not list it as set off.
+- **A public rule set off stays off**, also when an organization rule names it.
+- **The work gate** stays when `work-items-first` is replaced; only turning the rule off removes it.
+- **Adoption checks** may come with an organization rule too, in the same shape as below.
+- **The main chat** loads no rule files: a rule's `main_chat` line goes into the Project instructions through the
+  steward's second block.
+- `validate` refuses a public rule name starting with `org-`, which these files use.
+
 ## Adoption checks
 
 Spec: [issue #198](https://github.com/more-than-code/skill-forge/issues/198)
@@ -305,8 +333,9 @@ see a ruleset, so a required check left on `dev` is the owner's step.
 `SKF_FROM_REPOS=0`, not at all), only for rules that are on, so the result
 follows the repos as they are, also when a refresh did not reinstall. Each repo
 a check applies to is `adopted`, `missing` or `unknown` (more than 200 files
-match a condition with `contains`, the repo's file list cannot be read, or the
-2-second budget ran out); `unknown` is never reported as missing.
+match a condition with `contains`, the repo's file list cannot be read, the check
+was stopped after half a second, as a slow pattern is, or the 2-second budget ran
+out); `unknown` is never reported as missing.
 
 - Doctor: `D-rule-unadopted` (note, owner `thread-pr`) per missing result, with
   the check's `fix`; the doctor JSON `rules` entries gain `adoption: [{ check,
@@ -338,4 +367,5 @@ on a current `skf`. An older `skf-cloud` ignores the field and `optIn`, and
 removes the rule files as no longer declared at its next refresh to a new ref.
 For Project rules, clear the Project's settings and its chosen mark: the next
 thread start composes the whole variant again. An older `skf-cloud` ignores
-`ruleStates` and `rulesChosen` and installs the whole variant.
+`ruleStates` and `rulesChosen` and installs the whole variant. For organization rules, turn them off;
+an older `skf-cloud` removes their files and installs the public rules they replaced.

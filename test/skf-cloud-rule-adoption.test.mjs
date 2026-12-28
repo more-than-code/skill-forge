@@ -223,3 +223,23 @@ test('a malformed check from the registry is dropped and the others still run', 
   await cloud(env, ['install']);
   assert.deepEqual((await stateOf(homeDir)).ruleStates.gates.checks.map((check) => check.name), ['path-map']);
 });
+
+test('a pattern or a glob that takes too long is stopped: that check is unknown and the others still run', async () => {
+  const ci = [{ files: ['.github/workflows/*.yml'] }];
+  const mirror = await registryMirror([
+    { name: 'slow-pattern', applies: ci, adopted: [{ files: ['notes.md'], contains: '^(\\s*\\w+\\s*)*:$' }], fix: 'x' },
+    { name: 'slow-applies', applies: [{ files: ['notes.md'], contains: '^(\\s*\\w+\\s*)*:$' }], adopted: ci, fix: 'x' },
+    { name: 'slow-glob', applies: ci, adopted: [{ files: [`${'**a'.repeat(30)}b`] }], fix: 'x' },
+    PATH_MAP
+  ]);
+  const reposDir = await tempDir('skf-ad-repos-');
+  await gitRepo(path.join(reposDir, 'forge'), { ...WORKFLOW, 'AGENTS.md': 'path map\n', 'notes.md': `${'a'.repeat(40)}!\n`, ['a'.repeat(100)]: '', 'skill-forge.json': manifest() });
+  const env = envFor(mirror, await tempDir('skf-ad-home-'), reposDir);
+  await cloud(env, ['install']);
+  const started = Date.now();
+  const doctor = await doctorOf(env);
+  assert.ok(Date.now() - started < 8000, `doctor took ${Date.now() - started} ms`);
+  assert.deepEqual(rulesOf(doctor.rules).gates.map((entry) => [entry.check, entry.state]), [
+    ['slow-pattern', 'unknown'], ['slow-applies', 'unknown'], ['slow-glob', 'unknown'], ['path-map', 'adopted']
+  ]);
+});

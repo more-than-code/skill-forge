@@ -95,6 +95,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
+import vm from 'node:vm';
 
 const DEFAULT_BASE = 'https://raw.githubusercontent.com/more-than-code/skill-forge';
 const STATE_VERSION = 2;
@@ -227,6 +228,73 @@ function ruleOfDest(dest, root = claudeDir()) {
   return name && RULE_NAME.test(name) ? name : null;
 }
 
+// The organization's own rules (skill-forge issue #259, docs/PROJECT-SKILLS.md): one file each, named org-<short name>, a
+// name no public rule may have.
+const orgRuleDest = (short, root = claudeDir()) => ruleDest(`org-${short}`, root);
+const isOrgRuleName = (name) => typeof name === 'string' && FULL_NAME.test(name) && RULE_NAME.test(`org-${shortOf(name)}`);
+const hexHash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+
+/** The organization rules SKF Cloud says are on, checked: [{ name, version, sha256, replaces }], one per short name; null when not a list. */
+function readOrgRuleList(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = new Map();
+  for (const entry of raw) {
+    if (!isOrgRuleName(entry?.name) || !SEMVER.test(entry.version ?? '') || !/^[0-9a-f]{64}$/.test(entry.sha256 ?? '') || out.has(shortOf(entry.name))) continue;
+    out.set(shortOf(entry.name), { name: entry.name, version: entry.version, sha256: entry.sha256, replaces: RULE_NAME.test(entry.replaces ?? '') ? entry.replaces : '' });
+  }
+  return [...out.values()].slice(0, PROJECT_RULE_STATES_MAX);
+}
+
+/** state.json `orgRules`, checked: { short: { name, version, sha256, replaces, description, checks? } }, the copies installed. */
+function readOrgRuleRecord(raw) {
+  const entries = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.values(raw) : [];
+  return Object.fromEntries(readOrgRuleList(entries).map((rule) => {
+    const { description, checks } = entries.find((entry) => entry?.name === rule.name);
+    return [shortOf(rule.name), { ...rule, description: oneLine(description), ...adoptionField(checks) }];
+  }));
+}
+
+/** The copy of an organization rule on disk: 'ours' as installed, 'edited' by hand, 'foreign' (not installed by us), or 'missing'. */
+function orgRuleCopy(short, files, root = claudeDir()) {
+  const dest = orgRuleDest(short, root);
+  if (!isFile(dest)) return 'missing';
+  return files[dest] === undefined ? 'foreign' : hashBytes(fs.readFileSync(dest)) === files[dest] ? 'ours' : 'edited';
+}
+
+/**
+ * The organization rules this install should have: none when the Project read is off, the ones on, or, when SKF Cloud
+ * did not say (an older one), those installed.
+ */
+const wantedOrgRules = (state, project) => (project ? project.orgRules ?? Object.values(state?.orgRules ?? {}) : []);
+
+/** Whether the installed copy is what `rule` asks for, so its text need not be read. An edited copy stays as it is. */
+function orgRuleSettled(rule, state, root = claudeDir()) {
+  const have = state?.orgRules?.[shortOf(rule.name)];
+  if (!have || have.name !== rule.name) return false;
+  const copy = orgRuleCopy(shortOf(rule.name), state.files, root);
+  return copy === 'edited' || (copy === 'ours' && ['version', 'sha256', 'replaces'].every((field) => have[field] === rule[field]));
+}
+
+/** Whether the organization rules on differ from the copies here, or the last try did not finish, with main unchanged. */
+function orgRulesMoved(state, project, root = claudeDir()) {
+  const wanted = wantedOrgRules(state, project);
+  return wanted.length !== Object.keys(state.orgRules).length || (wanted.length > 0 && state.orgRulesError !== null)
+    || wanted.some((rule) => !orgRuleSettled(rule, state, root));
+}
+
+/**
+ * Marks each public rule an installed organization rule takes the place of: `state: 'off'` with `replacedBy`. One that
+ * a setting turned off stays plainly off.
+ */
+function replaceRules(ruleStates, orgRules) {
+  for (const { name, replaces } of Object.values(orgRules)) {
+    const entry = replaces && Object.hasOwn(ruleStates, replaces) ? ruleStates[replaces] : null;
+    if (!entry || entry.replacedBy || (entry.state === 'off' && entry.source !== 'variant')) continue;
+    ruleStates[replaces] = { ...entry, state: 'off', replacedBy: name };
+  }
+  return ruleStates;
+}
+
 /** A regular file's JSON (no symlink, FIFO or device, at most 1 MB); null otherwise. */
 function readJsonFile(file) {
   try {
@@ -327,6 +395,9 @@ function checkedState(raw, root) {
       && typeof entry?.version === 'string' && typeof entry.name === 'string' && FULL_NAME.test(entry.name) && shortOf(entry.name) === name)),
     orgNames: strings(raw.orgNames).filter((name) => FULL_NAME.test(`${name}/x`)),
     orgSkillsError: typeof raw.orgSkillsError === 'string' ? raw.orgSkillsError.slice(0, 300) : null,
+    // The organization's own rules installed (issue #259; empty without any), and why the last try did not finish.
+    orgRules: readOrgRuleRecord(raw.orgRules),
+    orgRulesError: typeof raw.orgRulesError === 'string' ? raw.orgRulesError.slice(0, 300) : null,
     // The SKF_MCP_HIDE names whose deny entries install wrote (empty in a state from before the field).
     mcpHide: strings(raw.mcpHide).filter((name) => MCP_SERVER_NAME.test(name)),
     // The Project skills last read from SKF Cloud (null: never read, or the read is off).
@@ -406,6 +477,8 @@ function readRuleStates(raw) {
       fits: oneLine(entry.fits),
       skip: oneLine(entry.skip),
       coordinator: entry.coordinator === true,
+      // The organization's rule loaded in its place (issue #259).
+      ...(isOrgRuleName(entry.replacedBy) ? { replacedBy: entry.replacedBy } : {}),
       ...adoptionField(entry.checks)
     };
   }
@@ -420,6 +493,7 @@ const ADOPTION_GLOBS_MAX = 10;
 const ADOPTION_PATTERN_MAX = 200;
 const ADOPTION_FILES_MAX = 200;
 const ADOPTION_BUDGET_MS = 2000;
+const ADOPTION_CHECK_MS = 500;
 const ADOPTION_RESULTS = ['adopted', 'missing', 'unknown'];
 
 /** One condition of a check, cleaned: { files: [glob], contains? }; null when malformed. */
@@ -504,15 +578,37 @@ function adoptionTestHolds(repo, tracked, conditions) {
 }
 
 /**
+ * What `run` returns, or `late` when it takes longer than `ms`. A slow regular expression, a glob's or one an
+ * organization's rule brings, can only be stopped from outside: the timeout of `node:vm` does that. Nothing is isolated.
+ */
+function within(ms, run, late) {
+  try {
+    return vm.runInNewContext('run()', { run }, { timeout: Math.max(1, Math.ceil(ms)) });
+  } catch (err) {
+    if (err?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') return late;
+    throw err;
+  }
+}
+
+/** One check in one repo: 'adopted', 'missing', 'unknown', or null when it does not apply there. */
+function adoptionState(repo, tracked, check) {
+  if (adoptionTestHolds(repo, tracked, check.applies) !== true) return null;
+  const adopted = adoptionTestHolds(repo, tracked, check.adopted);
+  return adopted === true ? 'adopted' : adopted === false ? 'missing' : 'unknown';
+}
+
+/**
  * Each rule's adoption in the cloned repos, live (spec #198): name -> [{ check, repo, state }], for rules that are on
+ * (the organization's by full name)
  * and have checks, one entry per repo a check applies to. Repo files are matched, never run or followed. Past the
- * time budget, the remaining checks are not run.
+ * time budget, the remaining checks are not run; one check that takes too long is stopped, and is unknown.
  */
 function ruleAdoption(state, repos, now = Date.now) {
   const out = {};
   const started = now();
   const trackedOf = new Map();
-  for (const [name, entry] of Object.entries(state?.ruleStates ?? {})) {
+  const orgOn = Object.values(state?.orgRules ?? {}).map((entry) => [entry.name, { ...entry, state: 'on' }]);
+  for (const [name, entry] of [...Object.entries(state?.ruleStates ?? {}), ...orgOn]) {
     if (entry.state !== 'on' || !Array.isArray(entry.checks) || entry.checks.length === 0) continue;
     const results = [];
     for (const repo of repos) {
@@ -522,13 +618,10 @@ function ruleAdoption(state, repos, now = Date.now) {
       }
       const tracked = trackedOf.get(repo.name);
       for (const check of entry.checks) {
-        if (now() - started > ADOPTION_BUDGET_MS || tracked === null) {
-          results.push({ check: check.name, repo: repo.name, state: 'unknown' });
-          continue;
-        }
-        if (adoptionTestHolds(repo, tracked, check.applies) !== true) continue;
-        const adopted = adoptionTestHolds(repo, tracked, check.adopted);
-        results.push({ check: check.name, repo: repo.name, state: adopted === true ? 'adopted' : adopted === false ? 'missing' : 'unknown' });
+        const left = ADOPTION_BUDGET_MS - (now() - started);
+        const found = left < 0 || tracked === null ? 'unknown'
+          : within(Math.min(left, ADOPTION_CHECK_MS), () => adoptionState(repo, tracked, check), 'unknown');
+        if (found) results.push({ check: check.name, repo: repo.name, state: found });
       }
     }
     if (results.length > 0) out[name] = results;
@@ -578,7 +671,7 @@ function resolveRules(list, { project = null, repos = null } = {}) {
       state = rulesChosen ? 'new' : rule.kind === 'core' ? 'on' : 'off';
       source = 'variant';
     }
-    const { name, ...rest } = rule;
+    const { name, replacedBy: _replaced, ...rest } = rule;
     ruleStates[name] = { ...rest, state, source };
   }
   return { ruleStates, rulesChosen };
@@ -597,7 +690,8 @@ function recordedRepoInputs(state) {
   const off = new Map();
   for (const [name, entry] of Object.entries(state?.ruleStates ?? {})) {
     if (!Array.isArray(entry.source)) continue;
-    (entry.state === 'on' ? on : off).set(name, entry.source);
+    // A replaced rule was on: one a repo turned off is never marked replaced.
+    (entry.state === 'on' || entry.replacedBy ? on : off).set(name, entry.source);
   }
   return { on, off, chosen: Array.isArray(state?.rulesChosen) ? state.rulesChosen : [] };
 }
@@ -684,6 +778,8 @@ function readProjectCache(raw) {
     rulesChosen: raw.rulesChosen === true,
     // The names the project removed (spec #178); null: a cache written before exclusions (its ETag is not reused).
     excluded: Array.isArray(raw.excluded) ? [...new Set(raw.excluded.filter((name) => typeof name === 'string' && isDeclaredName(name)))].slice(0, PROJECT_SKILLS_MAX) : null,
+    // The organization rules on (issue #259); absent: SKF Cloud did not say, or an older cache (its ETag is not reused).
+    ...(Array.isArray(raw.orgRules) ? { orgRules: readOrgRuleList(raw.orgRules) } : {}),
     etag: text(raw.etag, 200),
     fetchedAt: text(raw.fetchedAt, 40),
     id: text(raw.id, 100),
@@ -1041,6 +1137,7 @@ const ORG_SKILLS_TIMEOUT_MS = 3000;
 const ORG_TEXT_TIMEOUT_MS = 10000;
 const ORG_LIST_MAX_BYTES = 8 * 1024 * 1024;
 const ORG_TEXT_MAX_BYTES = 16 * 1024 * 1024;
+const ORG_RULES_MAX_BYTES = 4 * 1024 * 1024;
 const ORG_SKILLS_OFF = 'this environment is not allowed to read them';
 const ORG_SKILLS_ALLOW = 'An owner or admin turns them on: Allow skills beside the token on the Console\'s Tokens page, or set_token_skills with the Skill Forge connector.';
 const ORG_NOT_FOUND = 'not found in this organization or the catalog';
@@ -1098,6 +1195,89 @@ async function readOrgText(row, deadline) {
   const read = await getOrg(cloudConfig(), `/skills/v1/org/${shortOf(row.name)}/${row.version}`, ORG_TEXT_TIMEOUT_MS, ORG_TEXT_MAX_BYTES, deadline);
   if (read.error) throw new Error(read.error);
   return checkedFiles(row, read.body);
+}
+
+/** The texts of the organization rules on for this environment's project: Map name -> row; throws with the reason. */
+async function readOrgRuleTexts(deadline) {
+  const config = cloudConfig();
+  if (!config.url) throw new Error('SKF Cloud is not configured');
+  const read = await getOrg(config, '/skills/v1/org-rules', ORG_SKILLS_TIMEOUT_MS, ORG_RULES_MAX_BYTES, deadline);
+  if (read.status === 404) throw new Error('this SKF Cloud does not serve them');
+  if (read.error) throw new Error(read.error);
+  if (read.body?.v !== 1 || !Array.isArray(read.body.rules)) throw new Error('the answer is not a rule list');
+  return new Map(read.body.rules.filter((row) => typeof row?.name === 'string' && typeof row.text === 'string').map((row) => [row.name, row]));
+}
+
+/**
+ * The organization's own rules (issue #259): { rules (what will be installed), planned, gone (copies to remove), error }.
+ * A rule it cannot get keeps the copy here, with the public rule that copy replaces; with no copy it is left out, so the
+ * public rule stays. A first copy is written here, before the public rules are composed: they leave a rule out only
+ * once its replacement is on disk.
+ */
+async function planOrgRules(wanted, previous, root, deadline, fail, log) {
+  const plan = { rules: {}, planned: [], gone: [], error: null };
+  const files = previous?.files ?? {};
+  let texts = null;
+  for (const rule of wanted) {
+    const short = shortOf(rule.name);
+    const dest = orgRuleDest(short, root);
+    const label = `rule ${rule.name}@${rule.version}`;
+    const copy = orgRuleCopy(short, files, root);
+    if (orgRuleSettled(rule, previous, root)) {
+      plan.rules[short] = previous.orgRules[short];
+      // An edited copy is planned with content it cannot have, so applyInstall keeps and reports it.
+      plan.planned.push({ dest, content: copy === 'ours' ? fs.readFileSync(dest) : Buffer.from('\0'), label });
+      continue;
+    }
+    try {
+      if (texts === null) {
+        try {
+          texts = await readOrgRuleTexts(deadline);
+        } catch (error) {
+          texts = error;
+        }
+      }
+      if (texts instanceof Error) throw texts;
+      const row = texts.get(rule.name);
+      if (!row) throw new Error('SKF Cloud did not send it');
+      const content = Buffer.from(row.text);
+      if (hexHash(content) !== rule.sha256) throw new Error('hash mismatch');
+      if (copy === 'foreign' && hexHash(fs.readFileSync(dest)) !== rule.sha256) throw new Error(`${dest} was not installed by skill-forge`);
+      if (copy === 'missing') {
+        assertNoSymlink(dest, root);
+        writeAtomic(dest, content);
+        log(`ok ${label} -> ${dest}`);
+      }
+      plan.planned.push({ dest, content, label });
+      plan.rules[short] = { ...rule, description: oneLine(row.description), ...adoptionField(row.checks) };
+    } catch (error) {
+      plan.error ??= String(error.code || error.message).slice(0, 300);
+      const kept = ['ours', 'edited'].includes(copy) && previous.orgRules[short];
+      if (kept) plan.rules[short] = previous.orgRules[short];
+      fail(`rule ${rule.name} from this organization`, error.code || error.message, kept ? [dest] : []);
+    }
+  }
+  for (const [short, { replaces }] of Object.entries(previous?.orgRules ?? {})) {
+    if (!plan.rules[short]) plan.gone.push({ short, dest: orgRuleDest(short, root), needs: replaces });
+  }
+  return plan;
+}
+
+/**
+ * state.json `orgRules` and `orgRulesError`, from what is on disk after the install: a copy that could not be replaced or
+ * removed keeps its old entry, so the next thread start tries again. Absent when there is nothing to record.
+ */
+function orgRuleFields(plan, previous, files, root = claudeDir()) {
+  if (!plan.orgRules) return {};
+  const { rules, gone, error } = plan.orgRules;
+  const out = {};
+  for (const short of [...Object.keys(rules), ...gone.map((entry) => entry.short)]) {
+    const before = previous?.orgRules?.[short];
+    const hash = files[orgRuleDest(short, root)];
+    if (hash === undefined) continue;
+    out[short] = rules[short] && (!before || hash === `sha256-${Buffer.from(rules[short].sha256, 'hex').toString('base64')}`) ? rules[short] : before;
+  }
+  return { ...(Object.keys(out).length > 0 ? { orgRules: out } : {}), ...(error ? { orgRulesError: error } : {}) };
 }
 
 function readDeclaration(env) {
@@ -1172,6 +1352,12 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // Every rule's state (decl.ruleInputs: the Project's and the repos' settings; absent in a top-up, which composes
   // nothing): null when not resolved.
   const resolved = decl.ruleInputs ? resolveRules(registryRuleList(registry, decl.rules), decl.ruleInputs) : null;
+  const orgRules = decl.orgRules ? await planOrgRules(decl.orgRules, previous, root, deadline, fail, log) : null;
+  if (orgRules) {
+    planned.push(...orgRules.planned);
+    for (const [short, { version }] of Object.entries(orgRules.rules)) versions[`rule:org-${short}`] = version;
+    if (resolved) replaceRules(resolved.ruleStates, orgRules.rules);
+  }
   const ruleOn = (name) => {
     const entry = resolved && Object.hasOwn(resolved.ruleStates, name) ? resolved.ruleStates[name] : null;
     // A marked rule the registry does not list stays as the variant has it (on), unless the rules were chosen.
@@ -1804,10 +1990,20 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
       }
     }
   }
+  // A copy to remove stays while the public rule it replaced could not be brought back.
+  const rulesFile = path.join(root, 'rules', 'skill-forge.md');
+  for (const entry of orgRules?.gone ?? []) {
+    entry.needs = entry.needs && [ruleDest(entry.needs, root), rulesFile];
+    if (entry.needs && entry.needs.some((dest) => failedDests.has(dest))) failedDests.add(entry.dest);
+  }
+  // The replaced rule is still in the old rules file: recorded as unfinished, so the next thread start tries again.
+  if (orgRules && failedDests.has(rulesFile) && JSON.stringify(orgRules.rules) !== JSON.stringify(previous?.orgRules ?? {})) {
+    orgRules.error ??= 'the public rules could not be updated';
+  }
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
   const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => retiredOfficial.includes(name) || (lookupSkill(name).skill
     && (registry.skills || []).some((entry) => entry.name === shortOf(name) && Array.isArray(entry.tags) && entry.tags.includes('retired')))).sort();
-  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, officialSkills, officialRows: signingKeys.length > 0 && Array.isArray(catalogRows) ? officialRows : null, catalogError, orgSkills, orgNames: orgRead?.names ?? null, orgSkillsError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null };
+  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, officialSkills, officialRows: signingKeys.length > 0 && Array.isArray(catalogRows) ? officialRows : null, catalogError, orgSkills, orgNames: orgRead?.names ?? null, orgSkillsError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null, orgRules };
 }
 
 /**
@@ -1912,7 +2108,7 @@ function pruneEmptyDirs(dir, root = claudeDir()) {
  * plan are removed only while their hash still matches, and never when this run failed to
  * fetch their replacement.
  */
-function applyInstall(planned, previous, failedDests, log, root = claudeDir()) {
+function applyInstall(planned, previous, failedDests, log, root = claudeDir(), orgRulesGone = []) {
   const owned = previous?.files || {};
   const files = {};
   const failed = [];
@@ -1943,6 +2139,8 @@ function applyInstall(planned, previous, failedDests, log, root = claudeDir()) {
       failed.push(`${dest} (${error.code || error.message})`);
       log(`FAILED write ${dest}: ${error.code || error.message}`);
       if (owned[dest] !== undefined) files[dest] = owned[dest];
+      // An organization rule's copy stays until the public rule it replaced is back.
+      for (const gone of orgRulesGone) if (gone.needs && gone.needs.includes(dest)) failedDests.add(gone.dest);
     }
   }
   for (const [dest, hash] of Object.entries(owned)) {
@@ -1998,8 +2196,9 @@ async function runInstall() {
     decl.project = project?.skills ?? [];
     decl.excluded = project?.excluded ?? [];
     setRuleInputs(decl, projectRuleInputs(project), repoRules);
+    decl.orgRules = wantedOrgRules(previous, project);
     const plan = await planInstall(decl, previous, log, needs);
-    const applied = applyInstall(plan.planned, previous, plan.failedDests, log);
+    const applied = applyInstall(plan.planned, previous, plan.failedDests, log, claudeDir(), plan.orgRules.gone);
     const mcpHide = syncMcpHide(readMcpHide(process.env, log), previous?.mcpHide ?? [], log);
     const failed = [...plan.failed, ...applied.failed];
     dropFailedRepoSkills(plan.skillSources, failed);
@@ -2025,6 +2224,7 @@ async function runInstall() {
       retired: plan.retired,
       ...(plan.optIn ? { optIn: plan.optIn } : {}),
       ...ruleStateFields(plan),
+      ...orgRuleFields(plan, previous, applied.files),
       ...(project ? { project } : {}),
       // Recorded only when the setup script chose: otherwise the release's default applies at each refresh.
       ...(workDeclaration() ? { work: workDeclaration() } : {}),
@@ -2147,7 +2347,7 @@ async function runTopUp(args) {
       const projectRuleNames = Object.entries(projectInputs?.states ?? {}).filter(([, value]) => value === 'on').map(([name]) => name);
       const rulesMissing = [...new Set([...ruleNeeds.keys(), ...projectRuleNames])]
         .filter((name) => !isFile(ruleDest(name)) && state.optIn?.[name]?.version !== null
-          && state.ruleStates?.[name]?.kind !== 'core' && projectInputs?.states?.[name] !== 'off');
+          && state.ruleStates?.[name]?.kind !== 'core' && !state.ruleStates?.[name]?.replacedBy && projectInputs?.states?.[name] !== 'off');
       if (!state.fromRepos && projectMissing.length === 0 && rulesMissing.length === 0) {
         log('nothing changed: this environment does not install repo-declared skills (SKF_FROM_REPOS=0, or a setup from before that feature)');
       }
@@ -2657,7 +2857,7 @@ async function runRefresh(args) {
       const officialOn = officialKeys().length > 0;
       const catalogRead = officialOn ? await readCatalog(process.env.SKF_BASE || DEFAULT_BASE, log, deadline) : undefined;
       const officialMoved = officialOn ? Array.isArray(catalogRead) && officialListHash(catalogRead, previous) !== previous.officialSeen : officialToRepo(previous);
-      if (ref === previous.ref && !catalogInstalled && !officialMoved && !needsOrgRead(previous, project) && names(project) === names(previous.project) && sameRulesOn(previous) && sameRuleStates(previous, project)) {
+      if (ref === previous.ref && !catalogInstalled && !officialMoved && !needsOrgRead(previous, project) && names(project) === names(previous.project) && sameRulesOn(previous) && !orgRulesMoved(previous, project) && sameRuleStates(previous, project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
         // Copies stay as they are when the list could not be read; doctor says so.
         catalogError = officialOn ? catalogRead?.error ?? null : undefined;
@@ -2788,7 +2988,8 @@ function sameRuleStates(state, project) {
   }
   const list = Object.entries(state.ruleStates).map(([name, entry]) => ({ name, ...entry }));
   const now = resolveRules(list, { project: projectRuleInputs(project), repos });
-  const key = (states, chosen) => JSON.stringify([Object.entries(states).map(([name, entry]) => [name, entry.state, entry.source]).sort(), chosen ?? null]);
+  replaceRules(now.ruleStates, state.orgRules);
+  const key = (states, chosen) => JSON.stringify([Object.entries(states).map(([name, entry]) => [name, entry.state, entry.source, entry.replacedBy]).sort(), chosen ?? null]);
   return key(now.ruleStates, now.rulesChosen) === key(state.ruleStates, state.rulesChosen);
 }
 
@@ -2978,7 +3179,9 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   }
   // Rule switches (spec #157): a core rule set off, and, once the rules were chosen, rules with no setting yet.
   const ruleEntries = Object.entries(state.ruleStates ?? {});
-  const coreOff = ruleEntries.filter(([, entry]) => entry.kind === 'core' && entry.state === 'off');
+  const orgRulesOn = Object.entries(state.orgRules).filter(([short]) => isFile(orgRuleDest(short, root)));
+  if (orgRulesOn.length > 0) lines.push(`Organization rules on: ${orgRulesOn.map(([, { name, version, replaces }]) => `${name} ${version}${replaces ? ` (in place of ${replaces})` : ''}`).join('; ')}`);
+  const coreOff = ruleEntries.filter(([, entry]) => entry.kind === 'core' && entry.state === 'off' && !entry.replacedBy);
   if (coreOff.length > 0) lines.push(`Rules off: ${coreOff.map(([name, entry]) => `${name} (${ruleSetBy(entry)})`).join('; ')}`);
   const fresh = ruleEntries.filter(([, entry]) => entry.state === 'new').map(([name]) => name);
   if (state.rulesChosen && fresh.length > 0) lines.push(`New rules to consider (off until set; rules chosen by ${chosenBy(state.rulesChosen)}): ${fresh.join(', ')}`);
@@ -3054,6 +3257,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     decl.optIn = repoRules?.on ?? null;
     setRuleInputs(decl, projectRuleInputs(project), repoRules);
   }
+  decl.orgRules = target && !target.rules ? [] : wantedOrgRules(previous, project);
   // Only the registry, its lock or the script itself (each throws) stop the whole refresh.
   const plan = await planInstall(decl, previous, log, needs, undefined, root);
   // Run by the hook from its cache, this script is the one at `ref`: keep it for doctor instead of downloading it again.
@@ -3130,7 +3334,7 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   }
   // Record what is about to be written before writing it (see `pending` above).
   writeAtomic(statePath(root), `${JSON.stringify({ ...readJsonFile(statePath(root)), pending: Object.fromEntries(plan.planned.map(({ dest, content }) => [dest, hashBytes(content)])) }, null, 2)}\n`);
-  const applied = applyInstall(plan.planned, target ? { ...previous, files: known } : previous, plan.failedDests, log, root);
+  const applied = applyInstall(plan.planned, target ? { ...previous, files: known } : previous, plan.failedDests, log, root, plan.orgRules.gone);
   // A package with a file that could not be written keeps its recorded version, and the ref stays (see `retry`), so
   // the next thread start tries again.
   for (const entry of applied.failed) {
@@ -3165,10 +3369,10 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
   const retry = applied.failed.length > 0 || plan.failed.some((entry) => /\((?:timed out|fetch failed|HTTP (?:429|5\d\d))\)$/.test(entry));
   const problems = [...(notUpdated.length > 0 ? [`not updated: ${notUpdated.join('; ')}`] : []), ...(applied.failed.length > 0 ? [`not written: ${applied.failed.join('; ')}`] : [])];
   const refresh = { at, from: previous.ref, to: ref, result: 'updated', kept, ...(problems.length > 0 ? { error: problems.join('; ').slice(0, 500) } : {}) };
-  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, officialSkills: _oldOfficial, officialSeen: _oldSeen, fullNames: _oldNames, clashes: _oldClashes, orgSkills: _oldOrg, orgNames: _oldOrgNames, orgSkillsError: _oldOrgError, ...current } = readJsonFile(statePath(root)) ?? {};
+  const { pending: _done, project: _old, optIn: _oldOptIn, ruleStates: _oldStates, rulesChosen: _oldChosen, older: _oldOlder, catalog: _oldCatalog, officialSkills: _oldOfficial, officialSeen: _oldSeen, fullNames: _oldNames, clashes: _oldClashes, orgSkills: _oldOrg, orgNames: _oldOrgNames, orgSkillsError: _oldOrgError, orgRules: _oldOrgRules, orgRulesError: _oldOrgRulesError, ...current } = readJsonFile(statePath(root)) ?? {};
   if (project) current.project = project;
   if (plan.optIn) current.optIn = plan.optIn;
-  Object.assign(current, ruleStateFields(plan));
+  Object.assign(current, ruleStateFields(plan), orgRuleFields(plan, previous, applied.files, root));
   writeAtomic(statePath(root), `${JSON.stringify({
     ...current, version: STATE_VERSION, ref: retry ? previous.ref : ref, base, skills: decl.skills, skillSources: plan.skillSources, skipped: plan.skipped,
     // Names no cloned repo declares right now keep their mark, like their skips above.
@@ -5069,7 +5273,10 @@ function optInReport(state, root = claudeDir()) {
     on: entries.filter(([name, entry]) => entry.version !== null && switched(entry) && isFile(ruleDest(name, root)))
       .map(([name, entry]) => ({ name, version: state.versions[`rule:${name}`] ?? entry.version, ...by(entry) })),
     available: entries.filter(([name, entry]) => entry.version !== null && !(switched(entry) && isFile(ruleDest(name, root))))
-      .map(([name, entry]) => ({ name, version: entry.version, ...(switched(entry) ? { ...by(entry), installed: false } : {}) })),
+      .map(([name, entry]) => {
+        const replacedBy = state.ruleStates?.[name]?.replacedBy;
+        return { name, version: entry.version, ...(switched(entry) ? { ...by(entry), installed: false } : {}), ...(replacedBy ? { replacedBy } : {}) };
+      }),
     unknown: entries.filter(([, entry]) => entry.version === null).map(([name, entry]) => ({ name, ...by(entry) }))
   };
 }
@@ -5085,16 +5292,64 @@ function rulesReport(state, adoption = {}) {
     chosen: state.rulesChosen ?? null,
     rules: Object.entries(state.ruleStates).map(([name, entry]) => ({
       name, version: entry.version, kind: entry.kind, state: entry.state, source: ruleSetBy(entry),
+      ...(entry.replacedBy ? { replacedBy: entry.replacedBy } : {}),
       ...(adoption[name] ? { adoption: adoption[name] } : {})
     }))
   };
+}
+
+/**
+ * The organization's own rules, for `installed`, doctor and the install report: [{ name, version, state, replaces?,
+ * reason? }], null when there are none. `installed` as published, `kept` an older copy, `edited` by hand, `missing`.
+ */
+function orgRulesReport(state, root = claudeDir()) {
+  if (!state) return null;
+  const wanted = wantedOrgRules(state, state.project);
+  const rules = [...wanted, ...Object.values(state.orgRules).filter((rule) => !wanted.some((entry) => shortOf(entry.name) === shortOf(rule.name)))];
+  if (rules.length === 0) return null;
+  const why = state.orgRulesError === ORG_SKILLS_OFF ? 'not_allowed' : state.orgRulesError === 'hash mismatch' ? 'bad_hash' : 'unreachable';
+  return rules.map((rule) => {
+    const have = state.orgRules[shortOf(rule.name)];
+    const copy = have ? orgRuleCopy(shortOf(rule.name), state.files, root) : 'missing';
+    const now = copy === 'edited' ? 'edited' : copy !== 'ours' ? 'missing' : orgRuleSettled(rule, state, root) ? 'installed' : 'kept';
+    return { name: rule.name, version: (have ?? rule).version, state: now, ...((have ?? rule).replaces ? { replaces: (have ?? rule).replaces } : {}),
+      ...(now === 'edited' ? { reason: 'edited' } : now !== 'installed' && state.orgRulesError ? { reason: why } : {}) };
+  });
+}
+
+/** The organization's own rules (issue #259): not allowed, not readable, a copy edited by hand, one that replaces nothing. */
+function checkOrgRules(findings, state) {
+  if (!state) return;
+  const rules = orgRulesReport(state) ?? [];
+  const behind = rules.filter((rule) => rule.state === 'missing' || rule.state === 'kept').map((rule) => `${rule.name} (${rule.state === 'kept' ? `stays at ${rule.version}` : 'not installed'})`);
+  if (state.orgRulesError === ORG_SKILLS_OFF) {
+    findings.push(finding('D-org-rules-off', 'issue', 'owner-account',
+      `this environment is not allowed to read its organization's own rules${behind.length > 0 ? `: ${behind.join(', ')}` : ''}; the public rules they replace stay on`,
+      "An owner or admin allows it: Allow skills beside the environment's token on the Console's Tokens page, or set_token_skills with the Skill Forge connector. The next thread start tries again."));
+  } else if (state.orgRulesError) {
+    findings.push(finding('D-org-rules-unreachable', 'issue', 'thread',
+      `the organization's own rules could not all be installed (${quote(state.orgRulesError)})${behind.length > 0 ? `: ${behind.join(', ')}` : ''}; installed copies were kept, and a public rule stays on where its replacement has no copy here`,
+      'Nothing to change if SKF Cloud was down: the next thread start tries again. If it keeps failing, check SKF_CLOUD_URL, the token (D-usage-token-rejected) and the environment\'s allowed domains.'));
+  }
+  // An edited copy is never removed or updated, also once its rule is off.
+  const edited = [...new Set([...rules.filter((rule) => rule.state === 'edited').map((rule) => `skill-forge-org-${shortOf(rule.name)}.md`),
+    ...listDir(path.join(claudeDir(), 'rules')).filter((name) => /^skill-forge-org-.+\.md$/.test(name) && state.files[path.join(claudeDir(), 'rules', name)] === undefined)])];
+  if (edited.length > 0) {
+    findings.push(finding('D-org-rule-kept', 'note', 'thread', `rules/${edited.join(', rules/')} ${edited.length === 1 ? 'is' : 'are'} not as SKF Cloud published ${edited.length === 1 ? 'it' : 'them'} (edited by hand, or left from a rule that is off), so ${edited.length === 1 ? 'it is' : 'they are'} kept and still load${edited.length === 1 ? 's' : ''}`,
+      'Propose the change as a new version of the organization rule instead (propose_org_rule or the Console). Delete the file; the next thread start installs the published text if the rule is on.'));
+  }
+  const nothing = Object.values(state.orgRules).filter((rule) => rule.replaces && state.ruleStates && !Object.hasOwn(state.ruleStates, rule.replaces));
+  if (nothing.length > 0) {
+    findings.push(finding('D-org-rule-replaces', 'note', 'owner-account', `organization rules that name a public rule this registry does not have, so they replace nothing: ${nothing.map((rule) => `${rule.name} (${rule.replaces})`).join(', ')}`,
+      'Propose a new version of the organization rule that names the right public rule, or none.'));
+  }
 }
 
 /** Rule adoption (spec #198): each check of a rule that is on, applying to a repo that has not adopted it (note). */
 function checkRuleAdoption(findings, state, adoption) {
   for (const [name, results] of Object.entries(adoption)) {
     for (const result of results.filter((entry) => entry.state === 'missing')) {
-      const check = state.ruleStates[name].checks.find((entry) => entry.name === result.check);
+      const check = (state.ruleStates?.[name] ?? state.orgRules[shortOf(name)]).checks.find((entry) => entry.name === result.check);
       findings.push(finding('D-rule-unadopted', 'note', 'thread-pr', `${name}/${result.check} applies to ${quote(result.repo)} and is not adopted there`,
         `${check?.fix || 'Adopt it as the rule says.'} The claude-project-steward skill drafts the change; nothing is changed without the owner's yes.`));
     }
@@ -5124,6 +5379,7 @@ function runInstalled(args) {
     projectRules: state.projectRules && isFile(path.join(root, 'rules', 'project.md')),
     optIn: optInReport(state, root),
     ruleStates: rulesReport(state, state.fromRepos ? ruleAdoption(state, findRepos(reposDirOf(state))) : {}),
+    ...(orgRulesReport(state, root) ? { orgRules: orgRulesReport(state, root) } : {}),
     agents: state.agents ? { set: state.agents, version: state.versions[`agents:${state.agents}`] ?? null, names: agentFiles } : null,
     skills: Object.entries(state.skillSources).sort(([a], [b]) => a.localeCompare(b))
       .filter(([name]) => isFile(path.join(root, 'skills', name, 'SKILL.md')))
@@ -5142,16 +5398,17 @@ function runInstalled(args) {
     out.push('Opt-in rules: not recorded (an install from before opt-in rules, or SKF_FROM_REPOS=0)');
   } else {
     out.push(`Opt-in rules on: ${report.optIn.on.map((rule) => `${rule.name} ${rule.version} (${ruleSources(rule)})`).join('; ') || 'none'}`);
-    out.push(`Opt-in rules available: ${report.optIn.available.map((rule) => `${rule.name} ${rule.version}${rule.repos ? ' (switched on, not installed)' : ''}`).join('; ') || 'none'}`);
+    out.push(`Opt-in rules available: ${report.optIn.available.map((rule) => `${rule.name} ${rule.version}${rule.replacedBy ? ` (replaced by ${rule.replacedBy})` : rule.repos ? ' (switched on, not installed)' : ''}`).join('; ') || 'none'}`);
     if (report.optIn.unknown.length > 0) out.push(`Opt-in rules unknown to the registry: ${report.optIn.unknown.map((rule) => `${rule.name} (${ruleSources(rule)})`).join('; ')}`);
     out.push('Switch a rule on or off in a repo\'s skill-forge.json "instructions.rules", or for the whole Project in SKF Cloud (Project rules); the claude-project-steward skill does either.');
   }
   if (report.ruleStates) {
     out.push(`Rules chosen: ${state.rulesChosen ? `yes (${Array.isArray(state.rulesChosen) ? state.rulesChosen.join(', ') : state.rulesChosen})` : 'no (each core rule is on unless something sets it off)'}`);
-    out.push(`Rule states: ${report.ruleStates.rules.map((rule) => `${rule.name} ${rule.state} (${rule.kind}; ${rule.source === 'variant' ? 'no setting' : `set by ${rule.source}`})`).join('; ') || 'none'}`);
+    out.push(`Rule states: ${report.ruleStates.rules.map((rule) => `${rule.name} ${rule.state} (${rule.kind}; ${rule.replacedBy ? `replaced by ${rule.replacedBy}` : rule.source === 'variant' ? 'no setting' : `set by ${rule.source}`})`).join('; ') || 'none'}`);
     const unadopted = report.ruleStates.rules.flatMap((rule) => (rule.adoption ?? []).filter((entry) => entry.state === 'missing').map((entry) => `${rule.name}/${entry.check} (${entry.repo})`));
     if (unadopted.length > 0) out.push(`Rules not adopted where they apply: ${unadopted.join('; ')}`);
   }
+  if (report.orgRules) out.push(`Organization rules: ${report.orgRules.map((rule) => `${rule.name} ${rule.version} (${rule.state}${rule.replaces ? `, in place of ${rule.replaces}` : ''})`).join('; ')}`);
   out.push(`Subagents: ${report.agents ? `${report.agents.set} ${report.agents.version ?? '?'} (${report.agents.names.join(', ') || 'no files'})` : 'none'}`);
   out.push(`Skills: ${report.skills.map((skill) => `${skill.name} ${skill.version ?? '?'} (${sourceOf(skill.source)})`).join('; ') || 'none'}`);
   process.stdout.write(`${out.join('\n')}\n`);
@@ -5171,7 +5428,7 @@ function checkRuleStates(findings, state) {
     findings.push(finding('D-rule-new', 'note', 'owner-account', `rules with no setting, off until someone decides (rules chosen by ${chosenBy(state.rulesChosen)}): ${fresh.join(', ')}`,
       'The steward can suggest each one with a reason; the owner sets it on or off on the Console Project page or with update_project_rules.'));
   }
-  const off = entries.filter(([, entry]) => entry.state === 'off' && entry.source !== 'variant');
+  const off = entries.filter(([, entry]) => entry.state === 'off' && entry.source !== 'variant' && !entry.replacedBy);
   if (off.length > 0) {
     findings.push(finding('D-rule-off', 'note', 'owner-account', `rules set off: ${off.map(([name, entry]) => `${name} (${ruleSetBy(entry)})`).join('; ')}`,
       'Nothing to do unless one should be on: a Project setting is changed in the Console or with update_project_rules, a repo setting in its skill-forge.json.'));
@@ -5182,7 +5439,7 @@ function checkRuleStates(findings, state) {
     findings.push(finding('D-rule-kept', 'note', 'thread', `rules/skill-forge.md was edited by hand and kept, so it may still hold rules set off or new: ${notOn.join(', ')}`,
       'Put rule changes in the switches (Console Project rules, update_project_rules or a repo\'s skill-forge.json), not in the file. Undo the hand edit and leave out the sections of those rules; the next refresh that follows main or a changed setting writes the file from the rule states again.'));
   }
-  const on = (name) => Object.hasOwn(state.ruleStates, name) && state.ruleStates[name].state === 'on';
+  const on = (name) => Object.hasOwn(state.ruleStates, name) && (state.ruleStates[name].state === 'on' || Boolean(state.ruleStates[name].replacedBy));
   const leaning = entries.filter(([, entry]) => entry.state === 'on')
     .flatMap(([name, entry]) => entry.needs.filter((need) => Object.hasOwn(state.ruleStates, need) && !on(need)).map((need) => `${name} needs ${need}`));
   if (leaning.length > 0) {
@@ -5249,6 +5506,7 @@ async function runDoctor(args) {
   checkClashes(findings, state);
   checkOptIn(findings, repos, state);
   checkRuleStates(findings, state);
+  checkOrgRules(findings, state);
   const adoption = state?.fromRepos ? ruleAdoption(state, repos) : {};
   checkRuleAdoption(findings, state, adoption);
   await checkSuggestions(findings, state, repos, offline, base);
@@ -5263,7 +5521,7 @@ async function runDoctor(args) {
   const project = state?.project ? { id: state.project.id, name: state.project.name, skills: state.project.skills, rules: state.project.rules ?? [], excluded: state.project.excluded ?? [], fetchedAt: state.project.fetchedAt, error: state.project.error } : null;
   // `optIn` (issue #142, additive): the opt-in rules on, available and unknown, or null when none were recorded.
   // `rules` (spec #157, additive): every rule's state and what set it, or null before rule switches.
-  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state), rules: rulesReport(state, adoption), study };
+  const report = { version: 1, ref: state?.ref ?? null, repos: repos.map((repo) => repo.name), findings, localHooks, coverage: COVERAGE, project, optIn: optInReport(state), rules: rulesReport(state, adoption), ...(orgRulesReport(state) ? { orgRules: orgRulesReport(state) } : {}), study };
 
   if (args.includes('--json')) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -5491,7 +5749,9 @@ function workConfig(state) {
   const gate = [process.env.SKF_WORK_GATE, state?.work?.gate].find((value) => WORK_GATES.includes(value)) ?? WORK_GATE_DEFAULT;
   const ddProject = [process.env.SKF_DD_PROJECT, state?.work?.ddProject].find((value) => DD_PROJECT.test(value ?? '')) ?? null;
   // With work-items-first off (spec #157), the gate is quiet: the rule it enforces does not apply.
-  const ruleOff = Boolean(state?.ruleStates?.['work-items-first']) && state.ruleStates['work-items-first'].state !== 'on';
+  // An organization's rule in its place keeps the gate.
+  const itemsFirst = state?.ruleStates?.['work-items-first'];
+  const ruleOff = Boolean(itemsFirst) && itemsFirst.state !== 'on' && !itemsFirst.replacedBy;
   return { gate, ddProject, ruleOff, on: gate !== 'off' && ddProject !== null && !ruleOff };
 }
 
@@ -6064,13 +6324,13 @@ async function readProjectSkills(cached, log, deadline = null) {
   const at = new Date().toISOString();
   const keep = (why) => {
     log(`FAILED reading Project skills from SKF Cloud (kept ${cached?.skills.length ?? 0} cached): ${why}`);
-    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, excluded: cached?.excluded ?? null, etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
+    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, excluded: cached?.excluded ?? null, ...(cached?.orgRules ? { orgRules: cached.orgRules } : {}), etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
   };
   let response;
   try {
     response = await cloudRequest(`${config.url}/ingest/v1/project-skills`, {
-      // A cache without `rules`, `ruleStates` or `excluded` (an older script's) never sends its ETag: SKF Cloud's ETag covers them too.
-      headers: { ...cloudHeaders(config), ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates && Array.isArray(cached.excluded) ? { 'if-none-match': cached.etag } : {}) },
+      // A cache without `rules`, `ruleStates`, `excluded` or `orgRules` (an older script's) never sends its ETag: SKF Cloud's ETag covers them too.
+      headers: { ...cloudHeaders(config), ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates && Array.isArray(cached.excluded) && cached.orgRules ? { 'if-none-match': cached.etag } : {}) },
       timeoutMs: PROJECT_SKILLS_TIMEOUT_MS, maxBytes: 64 * 1024, deadline
     });
   } catch (error) {
@@ -6090,7 +6350,7 @@ async function readProjectSkills(cached, log, deadline = null) {
   } catch {
     // Not JSON: a proxy page.
   }
-  if (config.repository && isUnlinked(body)) return { skills: [], rules: [], ruleStates: {}, rulesChosen: false, excluded: [], etag: null, fetchedAt: at, id: null, name: null, error: null };
+  if (config.repository && isUnlinked(body)) return { skills: [], rules: [], ruleStates: {}, rulesChosen: false, excluded: [], orgRules: [], etag: null, fetchedAt: at, id: null, name: null, error: null };
   if (response.status !== 200) return { ...keep(classifyCloud(null, response.status, body).reason), ...(config.repository && response.status === 401 ? { signedOut: true } : {}) };
   const project = body?.project;
   if (body?.v !== 1 || !Array.isArray(body.skills) || (body.rules !== undefined && !Array.isArray(body.rules))
@@ -6119,9 +6379,12 @@ async function readProjectSkills(cached, log, deadline = null) {
   const excludedNames = (body.excluded ?? []).map((entry) => entry?.name).filter((name) => typeof name === 'string' && isDeclaredName(name));
   if (excludedNames.length < (body.excluded ?? []).length) log(`Project exclusions: ${body.excluded.length - excludedNames.length} unsafe name(s) ignored`);
   const excluded = [...new Set(excludedNames)].slice(0, PROJECT_SKILLS_MAX);
+  // org_rules (issue #259): the organization's own rules that are on; an SKF Cloud from before them says nothing.
+  const orgRules = readOrgRuleList(body.org_rules);
+  if (orgRules && orgRules.length < body.org_rules.length) log(`Organization rules: ${body.org_rules.length - orgRules.length} unusable entr(ies) ignored`);
   const off = Object.keys(ruleStates).filter((name) => ruleStates[name] === 'off');
-  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}${rules.length > 0 ? `; Project rules: ${rules.join(', ')}` : ''}${off.length > 0 ? `; rules set off: ${off.join(', ')}` : ''}${rulesChosen ? '; rules chosen' : ''}${excluded.length > 0 ? `; removed for this project: ${excluded.join(', ')}` : ''}`);
-  return { skills, rules, ruleStates, rulesChosen, excluded, etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
+  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}${rules.length > 0 ? `; Project rules: ${rules.join(', ')}` : ''}${off.length > 0 ? `; rules set off: ${off.join(', ')}` : ''}${orgRules?.length > 0 ? `; organization rules: ${orgRules.map((rule) => `${rule.name} ${rule.version}`).join(', ')}` : ''}${rulesChosen ? '; rules chosen' : ''}${excluded.length > 0 ? `; removed for this project: ${excluded.join(', ')}` : ''}`);
+  return { skills, rules, ruleStates, rulesChosen, excluded, ...(orgRules ? { orgRules } : {}), etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
 }
 
 /** GitHub owner/name of a clone's origin remote, or null. */
@@ -6567,13 +6830,17 @@ function installsOf(state, root, repoList, slugs) {
   const clashes = Object.entries(state.clashes).slice(0, 50).map(([refused, clash]) => ({
     installed: clash.installed, installed_by: declarers(clash.installedBy), refused, refused_by: declarers(clash.refusedBy)
   }));
-  return { skills, rules: state.ruleStates ? rules : null, clashes };
+  // The organization's own rules, never their text (issue #259): an SKF Cloud from before them ignores the field.
+  const orgRules = state.project?.orgRules || Object.keys(state.orgRules).length > 0 ? (orgRulesReport(state, root) ?? []).map(({ replaces: _replaces, ...rule }) => ({
+    ...rule, ...(adoption[rule.name] ? { adoption: adoption[rule.name].slice(0, 20).map((result) => ({ ...result, repo: oneLine(result.repo).slice(0, 100) })) } : {})
+  })) : null;
+  return { skills, rules: state.ruleStates ? rules : null, clashes, orgRules };
 }
 
-async function sendInstalls(trigger, ref, { skills, rules, clashes }, log) {
+async function sendInstalls(trigger, ref, { skills, rules, clashes, orgRules }, log) {
   const sent = await postCloud(cloudConfig(), '/ingest/v1/installs', {
     v: 1, install_id: crypto.randomBytes(16).toString('hex'), at: new Date().toISOString(),
-    ...(/^[0-9a-f]{40}$/.test(ref) ? { skf_ref: ref } : {}), trigger, skills, ...(rules ? { rules } : {}), ...(clashes.length > 0 ? { clashes } : {})
+    ...(/^[0-9a-f]{40}$/.test(ref) ? { skf_ref: ref } : {}), trigger, skills, ...(rules ? { rules } : {}), ...(clashes.length > 0 ? { clashes } : {}), ...(orgRules ? { org_rules: orgRules } : {})
   });
   if (sent.ok) {
     log(`install state -> SKF Cloud (${skills.length} skill(s)${rules ? `, ${rules.length} rule(s)` : ''})`);
@@ -7961,7 +8228,7 @@ async function refreshRepository(repo, setup) {
     const settings = readRepoRuleSettings([target.repo], () => {});
     const key = hashBytes(JSON.stringify([ref, [...declared], steward, rules, project?.skills, project?.excluded, project?.ruleStates, project?.rulesChosen, [...settings.on.keys()], [...settings.off.keys()], settings.chosen, [...held].sort()]));
     const raw = readJsonFile(statePath(root)) ?? {};
-    const settled = raw.setupKey === key && official === previous.officialSeen && Object.keys(previous.catalog).length === 0 && !needsOrgRead(previous, project)
+    const settled = raw.setupKey === key && official === previous.officialSeen && Object.keys(previous.catalog).length === 0 && !needsOrgRead(previous, project) && (rules ? !orgRulesMoved(previous, project, root) : Object.keys(previous.orgRules).length === 0)
       && Object.keys(previous.files).every((file) => fs.existsSync(file));
     if (!settled) {
       writeAtomic(statePath(root), `${JSON.stringify({ ...raw, version: STATE_VERSION, fromRepos: true, rules: previous.rules ?? undefined, agents: undefined, setupKey: undefined }, null, 2)}\n`);
@@ -8010,9 +8277,10 @@ async function reportComputer(project, repo, log) {
   if (reports.length === 0) return null;
   const union = (lists, key) => [...new Map(lists.flat().reverse().map((item) => [item[key], item])).values()].reverse();
   const rules = reports.map((report) => report.rules).filter(Boolean);
+  const orgRules = reports.map((report) => report.orgRules).filter(Boolean);
   return sendInstalls('refresh', reports[0].ref, {
     skills: union(reports.map((report) => report.skills), 'name'), rules: rules.length > 0 ? union(rules, 'name').slice(0, 100) : null,
-    clashes: union(reports.map((report) => report.clashes), 'refused').slice(0, 50)
+    clashes: union(reports.map((report) => report.clashes), 'refused').slice(0, 50), orgRules: orgRules.length > 0 ? union(orgRules, 'name').slice(0, 50) : null
   }, log);
 }
 

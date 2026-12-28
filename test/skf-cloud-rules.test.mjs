@@ -309,6 +309,7 @@ test('the cached settings: no ETag from a cache without rule states, a 304 keeps
   const mirror = await registryMirror();
   const homeDir = await tempDir('skf-rs-home-');
   let answer = { ...settings({ beta: 'off' }, true), etag: '"e1"' };
+  answer.body.org_rules = [];
   const sf = await fakeCloud((req) => (req.headers['if-none-match'] === '"e1"' ? { status: 304 } : answer));
   const env = envFor(mirror, homeDir, await reposWith({ one: undefined }), { SKF_CLOUD_URL: sf.url });
   await cloud(env, ['install']);

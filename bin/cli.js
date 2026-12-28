@@ -1249,6 +1249,8 @@ async function validateRules(registry, errors) {
       continue;
     }
     if (!SKILL_NAME_PATTERN.test(rule.name)) reportValidationError(errors, `${label} has an invalid name (lowercase letters, digits and hyphens)`);
+    // An organization's own rule installs as skill-forge-org-<short name>.md (bin/skf-cloud.mjs orgRuleDest).
+    if (rule.name.startsWith('org-')) reportValidationError(errors, `${label} has a name starting with "org-", which is kept for an organization's own rules`);
     if (seen.has(rule.name)) reportValidationError(errors, `${label} is declared twice`);
     seen.add(rule.name);
     if (!SEMVER_PATTERN.test(rule.version)) reportValidationError(errors, `${label} has invalid version "${rule.version}"`);

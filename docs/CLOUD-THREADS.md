@@ -244,7 +244,8 @@ no API for Project settings. What each line does:
   declared skills that share a short name (`D-skill-name-clash`), the organization's own skills when the environment may not
   read them, they could not be read, or a declared one is unknown or retired (`D-org-skills-off`,
   `D-org-skills-unreachable`, `D-org-skill-unknown`, `D-org-skill-retired`), notes one declared under an old name of the
-  organization (`D-org-name-old`), notes a skill installed at an older published
+  organization (`D-org-name-old`), does the same for its own rules (`D-org-rules-off`, `D-org-rules-unreachable`, and the
+  notes `D-org-rule-kept` and `D-org-rule-replaces`; [PROJECT-SKILLS.md](PROJECT-SKILLS.md#organization-rules)), notes a skill installed at an older published
   version because a repo's range asks for it (`D-skill-older`; a range no published version
   fits stays `D-skill-range`, with the versions available), reports a missing home refresh hook in a thread
   (`D-refresh-hook-missing`) even when nothing is behind, and ends every report, a clean one

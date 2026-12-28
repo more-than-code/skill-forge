@@ -63,7 +63,7 @@ Cloud which project the repository belongs to, and updates that repository's own
 - A skill moves to the newest version `skill-forge.json` accepts; an exact version stays. The file is never changed.
 - A copy someone edited is kept and named. So are copies the repository tracks. An older copy in your home folder is
   only reported, because it serves every repository on the computer.
-- The project's rules come along only when neither the repository nor your own Claude files already carry Skill Forge
+- The project's rules, your organization's own among them, come along only when neither the repository nor your own Claude files already carry Skill Forge
   rules. New rules apply from the next session.
 - A repository in no project still gets the skills it declares, and nothing else.
 - A repository whose `.claude/skills` is the link `skf sync` commits (to `.agents/skills`) gets its skills there, as
@@ -105,7 +105,7 @@ and record their use, not all of it:
 | `~/.skill-forge/config.json` | the sign-in and the repositories served |
 | `<repo>/.claude/skills` (or `.agents/skills`, where that is a link to it), `rules`, `skill-forge` | the installed copies and their record, hidden from git |
 
-The sign-in can send usage and read the settings of projects you can open, and your organization's private skills once an
+The sign-in can send usage and read the settings of projects you can open, and your organization's private skills and rules once an
 owner or admin allows it. On Mac and Linux only you can read the file (mode 0600); on Windows it sits in your user folder,
 which Windows limits to your account. It is never printed, logged or put in a repository.
 
@@ -158,7 +158,7 @@ With SKF Cloud, on the ingest host:
 |---|---|
 | OAuth code flow with PKCE, dynamic registration, revocation (product-kit `oauth/authserver`); redirect `http://127.0.0.1:<port>/callback` | an ingest token (`skfi_`) that belongs to the computer |
 | `GET /ingest/v1/workstation` | `{ v: 1, computer: { name }, organization: { name }, expires_at, tokens_url }` |
-| `project-skills`, `usage`, `installs`, `/skills/v1/org` with the header `SKF-Repository: <owner>/<name>` | as for an environment, for that repository's project |
+| `project-skills`, `usage`, `installs`, `/skills/v1/org` and `/skills/v1/org-rules` with the header `SKF-Repository: <owner>/<name>` | as for an environment, for that repository's project |
 | the same, for a repository in no project the person can open | 403 `{ "error": "repo_not_in_project" }` |
 
 An install report covers every repository of the project served on the computer, since a report replaces the one before it.

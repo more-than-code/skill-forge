@@ -327,6 +327,11 @@
         "version": "0.31.0",
         "commit": "85a30395297fa9ea9fa06f6c78bd2d59488aaea3",
         "integrity": "sha256-crZGb3FawK3XpRsPUC6VaWjSmYLroj6xpXFKJ2eQybg="
+      },
+      {
+        "version": "0.31.1",
+        "commit": "5e7603907506daad6235e5c5043142f9ff64fd21",
+        "integrity": "sha256-nN327QSDeQ7gxcgmKueDAPtuWP9nykaQ61FKfy1pUpM="
       }
     ],
     "code-quality": [

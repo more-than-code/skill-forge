@@ -82,6 +82,9 @@ So the hook tells the agent, and the agent tells the user in its first reply.
      [RULES.md](RULES.md)). The sources are `project`, then the repo names;
      nothing when none is. It tells the agent where a rule
      came from and asks nothing of it.
+   - `Organization rules on: <organization>/<rule> <version> (in place of <public rule>); …` when the Project has
+     any of its organization's own rules on and the file is installed (issue #259, approved by Joe 2026-12-28;
+     [RULES.md](RULES.md#organization-rules)). A public rule replaced this way is not named under `Rules off`.
    - `Rules off: <name> (<source>); …` when a core rule is off in this thread, and `New rules to
      consider (off until set; rules chosen by <the Project or repo names>): <names>` when the rules are chosen and the registry has a rule with no setting
      (spec issue #157 revision 2, approved by Joe 2026-12-14; [RULES.md](RULES.md)). Sources:

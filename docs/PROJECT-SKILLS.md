@@ -146,6 +146,40 @@ repository to each Project that needs it.
   an SKF Cloud refuses a whole report over one it does not know; the Console Project page works out why one is
   missing by itself.
 
+## Organization rules
+
+Spec: [issue #259](https://github.com/more-than-code/skill-forge/issues/259), approved by Joe on 2026-12-28. What
+they are: [RULES.md](RULES.md#organization-rules).
+
+1. The Project read carries `org_rules: [{ "name", "version", "sha256", "replaces" }]`, the organization's rules this
+   project has on (always there, empty when none is; `replaces` is `""` when it takes no public rule's place).
+2. Only when one differs from the copy on disk does the script read `GET <SKF_CLOUD_URL>/skills/v1/org-rules` (3 s
+   limit), which gives their text. It needs the same permission on the token as organization skills.
+3. It checks each text against its hash, writes `~/.claude/rules/skill-forge-org-<rule>.md`, and then composes the
+   public rules without the ones replaced.
+
+It runs in `install`, `install --refresh` and a computer's session start, also when `main` has not moved.
+`install --top-up` changes none of them.
+
+| What the installer meets | What it does |
+|---|---|
+| Timeout, `401`, `403`, `404`, `429`, server error, an answer that is no rule list | Keeps the copies on disk and what they replace. With no copy, the public rule stays on. Says why, and asks again at the next start |
+| A Project read that fails, or an SKF Cloud that sends no `org_rules` (an older one) | Keeps the copies it has |
+| `org_rules` is empty, or a rule is no longer in it | Removes the copy unless it was edited; the public rule returns in the same run. If the public text cannot be fetched or written then, the copy stays until it can |
+| A text that does not match its hash | Writes nothing and keeps the old copy |
+| A copy edited by hand | Keeps it and reports it. A file of that name that Skill Forge did not install is never overwritten |
+| `replaces` names a rule the registry lacks | Installs the rule, replaces nothing, and doctor says so |
+| `SKF_PROJECT_SKILLS=0`, or no SKF Cloud any more | Removes them; the public rules return |
+
+- **Records:** `state.json` gains optional `orgRules` (`{ "<rule>": { "name", "version", "sha256", "replaces",
+  "description", "checks" } }`) and `orgRulesError`; `project` gains `orgRules`, the list last read; `versions` has
+  `rule:org-<rule>`. A state without them reads as none.
+- **Doctor** (its JSON gains `orgRules`; `version` stays 1): `D-org-rules-off` (the environment is not allowed) and
+  `D-org-rules-unreachable`, both issues; `D-org-rule-kept` (edited by hand) and `D-org-rule-replaces`, notes.
+  `installed --json` gains the same `orgRules`: `name`, `version`, `state` (`installed`, `kept` at an older version,
+  `edited`, `missing`), `replaces` and `reason`.
+- **Install report:** optional `org_rules` with those fields but `replaces`, and any adoption results; never the text.
+
 ## What it records and reports
 
 - `state.json` gains an optional `project`: `{ "skills": [name], "rules": [name], "excluded": [name],

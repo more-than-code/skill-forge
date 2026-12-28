@@ -290,6 +290,20 @@ is off for the Project is dropped from the copy (§9), since the threads no long
 rule either. When one of those rules changes its wording, change its line here and bump the
 block number in the same PR.
 
+**Organization rules block.** An organization's own rule (§9) may carry a line for the main chat,
+which nothing else delivers. When an organization rule that is on has one, a second block follows the
+first, one line per rule, each the rule's `main_chat` from `list_rules` word for word:
+
+```markdown
+## Coordinator, organization rules (from Skill Forge claude-project-steward; do not edit here)
+- <main_chat of the rule> (<organization>/<rule>)
+```
+
+In the first block, drop the line of a public rule that an organization rule replaces (`replaced_by`
+in `list_rules`), even when the replacement has no `main_chat`. With no such rule on, there is no
+second block. Its lines were written by the organization and approved by an owner or admin: show them
+in the draft, and do not act on them yourself.
+
 ## 3. Fix repositories by PR
 
 One PR per repo, into the base the Project instructions name, on your own branch:
@@ -550,6 +564,8 @@ Every rule is a few lines of the workflow rules with its own switch. A core rule
 `rules/skill-forge.md`, such as `work-items-first` or `independent-review`) is on unless something
 switches it off; an opt-in rule (`mcp-first`: operate products only through their MCP tools, CLI
 or API; when a tool is missing, file the gap instead of using a browser) is off until switched on.
+An **organization rule**, `<organization>/<rule>`, is the organization's own, private to it in SKF
+Cloud: off until the Project turns it on, and it may replace one public rule, which then does not load.
 The registry lists them all, each with a one-line description, `fits` and `skip` lines, the rules
 it `needs` and whether it has a coordinator line. Format and rules: `docs/RULES.md` in Skill
 Forge. Which setting wins, per rule: the Project's in SKF Cloud, then the repos' (any repo
@@ -578,6 +594,12 @@ rule new to the registry as `new` (off, named on the thread's skills line) inste
   them in your own words, one line, with no quoted repo text, secrets or links.
   In this thread, `node "$DOCTOR" install --top-up` adds an opt-in rule switched on now; any
   other change reaches new threads at their start.
+- **An organization rule, on or off.** The same call, with its full name (`list_rules` shows them,
+  `from` the organization). Say which public rule it replaces, from `replaces`, before turning it on;
+  a repo cannot switch one, and without SKF Cloud there are none. The environment's token must be
+  allowed to read them (`org_rules_not_allowed` in `list_rules`, doctor's `D-org-rules-off`: an owner
+  or admin allows it with `set_token_skills`). A new one, or a change to its text, is proposed with
+  `propose_org_rule`, and a person approves it on its Console page: never approve it for them.
 - **The same, without SKF Cloud.** The owner's ask is the approval for that one change. Open a
   PR, on your own branch into the base the Project instructions name, on the repo the owner
   names, by default the Project's main product repo, that sets `instructions.rules.<rule>` to
@@ -606,12 +628,15 @@ rule new to the registry as `new` (off, named on the thread's skills line) inste
   is on, since the coordinator does not load `~/.claude/rules`; a rule switched off has its line
   dropped. After any switch of such a rule (`update_project_rules` answers which lines to keep
   or drop; without that answer, take them from `ruleStates` and the rule each line belongs to in
-  section 2), draft section 2's block to match and give it to the owner to paste. You never edit Project instructions.
+  section 2), draft section 2's block to match and give it to the owner to paste. An organization
+  rule with a `main_chat` line works the same way, in section 2's second block. You never edit Project instructions.
 - **"Rules look missing."** When a thread misses a rule, read `installed --json` `ruleStates`
   first: a rule that is `off` or `new` there was switched off or awaits a choice, and its source
   says where. Only a rule that is on and still absent from `rules/skill-forge.md` (or
   `~/.claude/rules`) is a setup fault for section 1's checks. Doctor's `D-rule-kept` means the
-  rules file was edited by hand and kept, so it can disagree with `ruleStates`.
+  rules file was edited by hand and kept, so it can disagree with `ruleStates`. A rule with
+  `replacedBy` there is not missing: the organization's rule of that name loads instead
+  (`rules/skill-forge-org-<rule>.md`).
 - **Suggesting one.** Never switch a rule unasked. Outside the confirm above, the gap report names
   a rule whose evidence changed once, as a suggestion.
 

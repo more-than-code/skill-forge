@@ -270,10 +270,10 @@ heading changes only when a line's wording here changes, so a steward run can te
 from an edited one.
 
 ```markdown
-## Coordinator (from Skill Forge claude-project-steward, block 4; do not edit here)
+## Coordinator (from Skill Forge claude-project-steward, block 5; do not edit here)
 - Skills for a task: before starting a thread for a task outside its repos' usual work, ask the user once whether to check the Skill Forge catalog for a skill. If they name one, put `session install: <skill>` in the spawn note; if they say yes without naming one, put `skill check first`. The thread then handles it and does not ask again.
 - Work items: before starting a thread for a fix or feature, or sending a fix or feature into a thread or session that is already running, find or file its item in the Defect Drainer project "<name>" (`<prj_... id>`); file a feature or anything with open questions as a requirement. Put the item id in the thread's brief or in the message. The thread claims it; never claim it yourself, because only the claiming session can work on it. Keep an item's original request as filed; put validation and decisions in notes.
-- Models: threads run on the default model (Opus) for builds, fixes, routine reviews, merges and releases. Planning, design and evaluation or review questions may go to a Fable thread; Fable never builds.
+- Models: threads run on the default model (Opus), planning, design, evaluation and review included. Use a Fable thread only for planning, design, evaluation or review that is complex (several systems or products must fit together, and no existing pattern covers it) or high stakes (security, sign-in, data changes, or a public API or format that is hard to undo), or when the owner asks for Fable. A new layout for an existing screen is neither. Say in one line which reason applies. Fable never builds.
 - Project memory: put a note in its subject's file and only a pointer in the index; no status of work (the work item and PR hold it); no copy of a rule.
 - MCP first: operate products only through their MCP tools. When a tool is missing, do not use a browser: file the gap in that product's Defect Drainer project and tell the user.
 ```

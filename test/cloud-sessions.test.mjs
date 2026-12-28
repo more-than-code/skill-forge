@@ -201,12 +201,12 @@ test('claude-project-steward uses only frontmatter a claude.ai account skill acc
   assert.match(text, /skf-cloud\.mjs/);
 });
 
-test('claude-project-steward carries the Rules section, coordinator block 4 with the MCP-first line and work items sent into running threads, and a description claude.ai accepts', async () => {
+test('claude-project-steward carries the Rules section, coordinator block 5 with the MCP-first line and work items sent into running threads, and a description claude.ai accepts', async () => {
   const text = await fs.readFile(path.join(REPO, 'inventory/skills/claude-project-steward/SKILL.md'), 'utf8');
   const description = /^description: (.*)$/m.exec(text)[1];
   assert.ok(description.length <= 1024, `description is ${description.length} characters; claude.ai accepts at most 1024`);
-  assert.match(text, /## Coordinator \(from Skill Forge claude-project-steward, block 4; do not edit here\)/);
-  assert.doesNotMatch(text, /block [23]; do not edit here/);
+  assert.match(text, /## Coordinator \(from Skill Forge claude-project-steward, block 5; do not edit here\)/);
+  assert.doesNotMatch(text, /block [234]; do not edit here/);
   assert.match(text, /\n- Work items: before starting a thread for a fix or feature, or sending a fix or feature into a thread or session that is already running, find or file its item/, 'DD 1lsu');
   assert.match(text, /\n- MCP first: operate products only through their MCP tools\. When a tool is missing, do not use a browser: file the gap in that product's Defect Drainer project and tell the user\.\n```/);
   assert.match(text, /## 9\. Rules: what is on, and switching a rule on or off for the Project/);
@@ -214,6 +214,17 @@ test('claude-project-steward carries the Rules section, coordinator block 4 with
   const diagnose = await fs.readFile(path.join(REPO, 'inventory/skills/claude-project-steward/diagnose.md'), 'utf8');
   assert.match(diagnose, /`SD-rule-coordinator`/);
   assert.match(diagnose, /`SD-rule-fit`/);
+});
+
+test('the coordinator line, the cloud rule and the full core give one test for using Fable (DD qalk)', async () => {
+  const when = 'planning, design, evaluation or review that is complex (several systems or products must fit together, and no existing pattern covers it) or high stakes (security, sign-in, data changes, or a public API or format that is hard to undo), or when the owner asks for';
+  for (const file of ['skills/claude-project-steward/SKILL.md', 'agents/variants/cloud/core.md', 'agents/core.md']) {
+    const line = (await fs.readFile(path.join(REPO, 'inventory', file), 'utf8')).split('\n').find((text) => /Models: threads run|Model choice[.:]/.test(text));
+    assert.ok(line.includes(`only for ${when}`), file);
+    assert.match(line, /in one line which reason applies/, file);
+    assert.match(line, /(Fable|It) never builds/, file);
+    assert.doesNotMatch(line, /may (go to|do planning)/, file);
+  }
 });
 
 test('claude-project-steward chooses rules and skills with the owner without switching every rule off by mistake (DD ri9g)', async () => {

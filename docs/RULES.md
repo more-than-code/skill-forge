@@ -333,8 +333,9 @@ see a ruleset, so a required check left on `dev` is the owner's step.
 `SKF_FROM_REPOS=0`, not at all), only for rules that are on, so the result
 follows the repos as they are, also when a refresh did not reinstall. Each repo
 a check applies to is `adopted`, `missing` or `unknown` (more than 200 files
-match a condition with `contains`, the repo's file list cannot be read, or the
-2-second budget ran out); `unknown` is never reported as missing.
+match a condition with `contains`, the repo's file list cannot be read, the check
+was stopped after half a second, as a slow pattern is, or the 2-second budget ran
+out); `unknown` is never reported as missing.
 
 - Doctor: `D-rule-unadopted` (note, owner `thread-pr`) per missing result, with
   the check's `fix`; the doctor JSON `rules` entries gain `adoption: [{ check,

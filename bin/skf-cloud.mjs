@@ -95,6 +95,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
+import vm from 'node:vm';
 
 const DEFAULT_BASE = 'https://raw.githubusercontent.com/more-than-code/skill-forge';
 const STATE_VERSION = 2;
@@ -492,6 +493,7 @@ const ADOPTION_GLOBS_MAX = 10;
 const ADOPTION_PATTERN_MAX = 200;
 const ADOPTION_FILES_MAX = 200;
 const ADOPTION_BUDGET_MS = 2000;
+const ADOPTION_CHECK_MS = 500;
 const ADOPTION_RESULTS = ['adopted', 'missing', 'unknown'];
 
 /** One condition of a check, cleaned: { files: [glob], contains? }; null when malformed. */
@@ -576,10 +578,30 @@ function adoptionTestHolds(repo, tracked, conditions) {
 }
 
 /**
+ * What `run` returns, or `late` when it takes longer than `ms`. A slow regular expression, a glob's or one an
+ * organization's rule brings, can only be stopped from outside: the timeout of `node:vm` does that. Nothing is isolated.
+ */
+function within(ms, run, late) {
+  try {
+    return vm.runInNewContext('run()', { run }, { timeout: Math.max(1, Math.ceil(ms)) });
+  } catch (err) {
+    if (err?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') return late;
+    throw err;
+  }
+}
+
+/** One check in one repo: 'adopted', 'missing', 'unknown', or null when it does not apply there. */
+function adoptionState(repo, tracked, check) {
+  if (adoptionTestHolds(repo, tracked, check.applies) !== true) return null;
+  const adopted = adoptionTestHolds(repo, tracked, check.adopted);
+  return adopted === true ? 'adopted' : adopted === false ? 'missing' : 'unknown';
+}
+
+/**
  * Each rule's adoption in the cloned repos, live (spec #198): name -> [{ check, repo, state }], for rules that are on
  * (the organization's by full name)
  * and have checks, one entry per repo a check applies to. Repo files are matched, never run or followed. Past the
- * time budget, the remaining checks are not run.
+ * time budget, the remaining checks are not run; one check that takes too long is stopped, and is unknown.
  */
 function ruleAdoption(state, repos, now = Date.now) {
   const out = {};
@@ -596,13 +618,10 @@ function ruleAdoption(state, repos, now = Date.now) {
       }
       const tracked = trackedOf.get(repo.name);
       for (const check of entry.checks) {
-        if (now() - started > ADOPTION_BUDGET_MS || tracked === null) {
-          results.push({ check: check.name, repo: repo.name, state: 'unknown' });
-          continue;
-        }
-        if (adoptionTestHolds(repo, tracked, check.applies) !== true) continue;
-        const adopted = adoptionTestHolds(repo, tracked, check.adopted);
-        results.push({ check: check.name, repo: repo.name, state: adopted === true ? 'adopted' : adopted === false ? 'missing' : 'unknown' });
+        const left = ADOPTION_BUDGET_MS - (now() - started);
+        const found = left < 0 || tracked === null ? 'unknown'
+          : within(Math.min(left, ADOPTION_CHECK_MS), () => adoptionState(repo, tracked, check), 'unknown');
+        if (found) results.push({ check: check.name, repo: repo.name, state: found });
       }
     }
     if (results.length > 0) out[name] = results;

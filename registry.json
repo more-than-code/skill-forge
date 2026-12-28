@@ -587,7 +587,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.31.0",
+      "version": "0.31.1",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,
@@ -1008,7 +1008,7 @@
     {
       "type": "agents",
       "name": "agents-core",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "scope": "source",
       "path": "inventory/agents/core.md",
       "installable": false,
@@ -1017,7 +1017,7 @@
     {
       "type": "agents",
       "name": "codex-agents",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "scope": "codex",
       "path": "inventory/agents/codex/AGENTS.md",
       "installable": false,
@@ -1030,7 +1030,7 @@
     {
       "type": "agents",
       "name": "copilot-cli-agents",
-      "version": "0.1.21",
+      "version": "0.1.22",
       "scope": "copilot-cli",
       "path": "inventory/agents/copilot-cli/agents.instructions.md",
       "installable": false,
@@ -1043,7 +1043,7 @@
     {
       "type": "agents",
       "name": "claude-code-agents",
-      "version": "0.1.22",
+      "version": "0.1.23",
       "scope": "claude-code",
       "path": "inventory/agents/claude-code/CLAUDE.md",
       "installable": false,
@@ -1056,7 +1056,7 @@
     {
       "type": "agents",
       "name": "grok-agents",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "scope": "grok",
       "path": "inventory/agents/grok/AGENTS.md",
       "installable": false,
@@ -1070,7 +1070,7 @@
   "instructionVariants": [
     {
       "name": "full",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "description": "Today's full process instructions (core.md) for AGENTS.md, plus the Claude Code overlay for CLAUDE.md; delivered per project by skf sync.",
       "core": "inventory/agents/core.md",
       "claude": "inventory/agents/claude-code/CLAUDE.md",
@@ -1081,7 +1081,7 @@
     },
     {
       "name": "cloud",
-      "version": "0.1.16",
+      "version": "0.1.17",
       "description": "Compact workflow rules (tiers, gates, independent review, git, security, docs-with-code) for repos worked by cloud sessions and Claude Project threads; no local-only facilities. Needs the claude-code shim.",
       "core": "inventory/agents/variants/cloud/core.md",
       "claude": "inventory/agents/variants/cloud/CLAUDE.md",
@@ -1326,8 +1326,8 @@
     },
     {
       "name": "model-choice",
-      "version": "0.1.0",
-      "description": "Builds run on the default model; Fable may plan, design and review but never builds.",
+      "version": "0.1.1",
+      "description": "Work runs on the default model; Fable only for complex or high-stakes planning, design, evaluation or review, or when the owner asks, and it never builds.",
       "fits": "has more than one model to choose from",
       "skip": "the owner picks models personally",
       "coordinator": true,

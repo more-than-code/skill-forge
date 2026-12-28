@@ -31,7 +31,7 @@ Maintained Claude Code subagents pin a Claude model-family alias and effort leve
 | Agent | Source | Model | Effort | Best for |
 |---|---|---|---|---|
 | `Explore` | built-in | inherited | inherited | Code exploration, API tracing, reading tests, in-scope synthesis |
-| `Plan` | built-in | inherited | inherited | Architecture decisions, multi-file tradeoffs, design with real stakes (pass `model: fable` for high-stakes design, per §7 model choice) |
+| `Plan` | built-in | inherited | inherited | Architecture decisions, multi-file tradeoffs, design with real stakes (pass `model: fable` for complex or high-stakes design, per §7 model choice) |
 | `general-purpose` | built-in | inherited | inherited | Catch-all for multi-step delegated tasks when no maintained role or built-in above fits (pass `model: sonnet` for a small in-package part with a clear spec, per §7 model choice) |
 | `bulk-worker` | maintained | `haiku` | `medium` | Formatting, renaming, repetitive transforms, file enumeration |
 | `validator` | maintained | `sonnet` | `medium` | Command execution, checks, and reusable evidence capture |

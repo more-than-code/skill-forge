@@ -3,20 +3,81 @@
 Skills are what an agent reads. The **harness** is everything around them: the parts that put
 rules and skills into a Claude cloud thread, keep them current, notice when something is wrong,
 suggest what is missing, hold the agent to the workflow and record what was used. This page
-explains each part by the job it does, what problem it solves, when it runs, what it changes on
-its own and what waits for the owner, and where it stops. For the skills alone, every way one reaches a
-thread and how it is counted, read [CLOUD-SKILLS.md](CLOUD-SKILLS.md).
+starts with the approach behind it, then explains each part by the job it does, what problem it
+solves, when it runs, what it changes on its own and what waits for the owner, and where it stops.
+For the skills alone, every way one reaches a thread and how it is counted, read [CLOUD-SKILLS.md](CLOUD-SKILLS.md).
 
 It covers Claude Project threads and cloud sessions on a configured environment, as of main
 `ac1b824` (2026-12-07). On a workstation, `skf sync` and a repo's `ensure` hook do the install
 job instead ([REPO-SKILL-INSTALL.md](REPO-SKILL-INSTALL.md)), and `setup` does all of it for a
 person's own computer ([LOCAL-SETUP.md](LOCAL-SETUP.md)).
 
-## The principle: one source of truth
+## The approach: one source, one path
 
-Skill Forge's registry is the single source of truth for shared rules, skills and subagents
-(Joe, 2026-12-07). A thread gets them from the registry's `main`, never from a copy pasted
-somewhere else. So:
+**A project's skills and instructions are chosen in one place, SKF Cloud, and every session gets them at its start, in the
+same way wherever it runs.** No machine, environment or agent tool should need a list of its own that someone has to keep
+up to date.
+
+This works today for Claude Code, in cloud threads and on your own computer. Other agent tools are planned: see
+[what works today](#what-works-today-and-what-is-planned).
+
+```mermaid
+flowchart LR
+  subgraph choose["Choose, once"]
+    P["SKF Cloud: the project's skills and rules"]
+    F["A repository's skill-forge.json:<br/>what its own work needs"]
+  end
+  subgraph first["First step, one per kind of place"]
+    C["Cloud thread:<br/>the environment's setup script"]
+    L["Your computer:<br/>one command, run once"]
+    O["Other agent tools:<br/>a small starter (planned)"]
+  end
+  H["Start hook, at every new session:<br/>read the choices, install, update, remove"]
+  C --> H
+  L --> H
+  O -.-> H
+  P --> H
+  F --> H
+  H --> S["The session starts with<br/>current skills and rules"]
+```
+
+### Why it works this way
+
+- **An environment's setup is not portable.** Each agent tool prepares its machines in its own way, and your own computer
+  has no environment setup script at all. A list kept in one tool's setup is lost in the next tool.
+- **A change should not need a visit to every place.** Change the project's list once, and each place picks it up at its
+  next session.
+- **One path can be tested once.** Cloud threads and computers run the same script, `bin/skf-cloud.mjs`, from Skill
+  Forge's `main`, so a fix reaches both.
+
+So only the first step belongs to a tool or a place, and its one job is to put the start hook there. In a cloud
+environment it also saves a first copy of the skills and rules, so a thread can still start with them when Skill Forge
+can't be reached.
+
+### What works today, and what is planned
+
+| Part | Today | Planned |
+|---|---|---|
+| Choosing a project's skills | In SKF Cloud: the project's list, and skills removed for the project. A repository's own skills are listed in its `skill-forge.json`. The setup script can still carry extras (`SKF_SKILLS`) | The setup script carries no lists |
+| Choosing a project's instructions | Skill Forge's public rules, on or off per project in SKF Cloud. A repository can set them in its `skill-forge.json` too; the project's setting wins ([RULES.md](RULES.md)) | Rules an organization writes for itself, picked per project or given to every project ([#259](https://github.com/more-than-code/skill-forge/issues/259)) |
+| Private skills of an organization | In SKF Cloud, for each environment or computer an owner or admin allows ([PROJECT-SKILLS.md](PROJECT-SKILLS.md#organization-skills)) | |
+| Claude Project threads | The setup script installs the hook; the hook updates every new thread ([CLOUD-SKILLS.md](CLOUD-SKILLS.md)) | One short script, the same for every project |
+| Claude Code on your own computer | One command installs the hook, for repositories that have a `skill-forge.json`. Tested on a real Mac, not yet on a real Windows computer ([LOCAL-SETUP.md](LOCAL-SETUP.md)) | |
+| Codex, Copilot CLI, Grok Build | No start hook. `skf sync`, run by a person or CI, copies the skills in `skill-forge.json` into the repository. It reads neither the project's list nor private skills ([CLI.md](CLI.md)) | A small starter for each. What each tool can run at a session's start is not checked yet |
+| Antigravity and other tools | Nothing is installed or tested | The same check first |
+| Any agent connected to the Skill Forge connector (MCP) | It can read a skill's text when it asks, without installing it. It can't read the text of a rule | |
+
+A cloud thread and a computer still differ in a few parts, such as subagents and the work gate:
+[Compared with a cloud thread](LOCAL-SETUP.md#compared-with-a-cloud-thread).
+
+SKF Cloud is what makes the choice shared. Without it, `skill-forge.json` and `skf sync` still work, one repository at a time.
+
+### Each line in one place
+
+The texts have one source each as well, never a copy pasted somewhere else (Joe, 2026-12-07). Shared rules and subagents
+come from this registry's `main`. Skill Forge's own skills and an organization's private ones come from SKF Cloud, and a
+third-party skill from its author's repository at the commit SKF Cloud approved. Every file is checked against its hash
+before it is installed. So:
 
 - **Workflow rules** live only in `inventory/agents/` and reach threads as
   `~/.claude/rules/skill-forge.md`, with only the rules that are on for the Project

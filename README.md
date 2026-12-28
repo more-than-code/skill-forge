@@ -99,7 +99,7 @@ are deployment targets, not the source of truth: change the registry, then sync 
 | Set up or fix Claude Project threads: every variable, `install`, `--top-up`, `ensure`, `doctor` | [docs/CLOUD-THREADS.md](docs/CLOUD-THREADS.md) |
 | See how a skill reaches a cloud thread, when it goes away and how the Console counts it | [docs/CLOUD-SKILLS.md](docs/CLOUD-SKILLS.md) |
 | Tell an SKF Cloud environment from a Claude cloud environment, and see its parts | [docs/CLOUD-USAGE.md](docs/CLOUD-USAGE.md#what-an-environment-is) |
-| Understand the harness by the job each part does, and its limits | [docs/HARNESS.md](docs/HARNESS.md) |
+| Understand the approach (one source, one path for every session), what works today, and each part of the harness | [docs/HARNESS.md](docs/HARNESS.md) |
 | See the architecture, roadmap and design decisions | [docs/DESIGN.md](docs/DESIGN.md) |
 | Write a skill's page on the Site | [docs/SHOWCASE.md](docs/SHOWCASE.md) |
 
@@ -141,7 +141,7 @@ docs/
   CLOUD-SKILLS.md          # how skills reach a cloud thread, and how they are counted
   LOCAL-SETUP.md           # skf-cloud setup: a person's own computer
   DESIGN.md                # architecture, roadmap, design decisions
-  HARNESS.md               # how the harness works: each part by job (remediate, detect, recommend, enforce, record)
+  HARNESS.md               # the approach (one source, one path), then each part by job (remediate, detect, recommend, enforce, record)
   MCP.md                   # first design of the MCP server (the live one is in SKF Cloud)
   mcp-architecture.svg     # its architecture diagram
   PLATFORM.md              # first design of the multi-tenant platform (now SKF Cloud)

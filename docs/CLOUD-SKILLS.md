@@ -4,7 +4,8 @@ A skill can reach a Claude Project thread in a few ways. They differ in when the
 thread has the skill too, and how the Console counts it. This page explains each one, how to take a skill away again,
 and where to look when one is missing.
 
-It is about cloud threads. For Claude Code on your own computer, read [LOCAL-SETUP.md](LOCAL-SETUP.md).
+It is about cloud threads. For Claude Code on your own computer, read [LOCAL-SETUP.md](LOCAL-SETUP.md). For why both work
+the same way, read [One source, one path](HARNESS.md#the-approach-one-source-one-path).
 
 "Environment" on this page is the Claude cloud environment your threads run in. The Console's environments are entries that
 stand for such a place: see [What an environment is](CLOUD-USAGE.md#what-an-environment-is).

@@ -6546,7 +6546,6 @@ const ownPack = (token) => keptPack(packPath(), token).pack ?? null;
 // mount that may be slow, hang or be read-only, so it is only touched in a process of its own: one that writes and is
 // never waited for, and one that reads, waited for 2 s.
 const SHARED_TIMEOUT_MS = 2000;
-const SHARED_WORK_MS = 30000;
 const SHARED_LEFTOVER_MS = 60 * 60 * 1000;
 const sharedRoot = () => process.env.SKF_SHARED_DIR || '/mnt/project-files';
 const sharedPacks = () => path.join(sharedRoot(), '.skill-forge');
@@ -6565,12 +6564,11 @@ function sharedPackFiles() {
 }
 
 /**
- * `install --keep-pack`, the process that writes: puts this container's own copy, which is this environment's newest, in
- * the shared folder. A file with the same content that is still young is left alone, so an ordinary start only lists
- * the folder. With --drop (the age setting is 0, or the token was refused) this environment's files go instead.
+ * `install --keep-pack`, the process that writes: puts this container's own copy in the shared folder. A file with the
+ * same content that is still young is left alone, so an ordinary start only lists the folder, and so is a copy SKF Cloud
+ * made later, which another thread's start wrote meanwhile. With --drop (the age setting is 0, or the token was refused) this environment's files go instead.
  */
 function runKeepPack(drop) {
-  setTimeout(() => process.exit(0), SHARED_WORK_MS).unref();
   const lines = [];
   try {
     const { token } = cloudConfig();
@@ -6589,6 +6587,7 @@ function runKeepPack(drop) {
     const name = `pack-${owner}-${content}.json`;
     const there = files.find((entry) => entry.name === name);
     if (there && Date.now() - there.mtimeMs < packRenewMs(pack)) return;
+    if (files.filter(mine).some((entry) => (keptPack(entry.file, token).pack?.issuedAt ?? 0) > pack.issuedAt)) return;
     if (lstatOf(sharedPacks()) && !lstatOf(sharedPacks()).isDirectory()) throw new Error(`${sharedPacks()} is not a folder`);
     writeAtomic(path.join(sharedPacks(), name), JSON.stringify(pack.signed), 0o600);
     remove(files.filter((entry) => mine(entry) && entry.name !== name));

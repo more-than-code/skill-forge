@@ -99,7 +99,8 @@ another thread's start can use it. `<owner>` is the first 16 hex digits of the p
 its `ETag`.
 
 - **Written only when needed:** no file with that name, or one older than a quarter of the pack's life or a day. The
-  name carries the content, so an ordinary start only lists the folder. After a write this environment's older files
+  name carries the content, so an ordinary start only lists the folder. A valid copy that SKF Cloud made later, from
+  another thread's start, is never replaced by an older one. After a write this environment's older files
   go, and any pack file there that has expired. Nothing else in the folder is touched.
 - **The mount can be slow or hang**, so a process of its own does the writing and no start waits for it; the read in an
   outage has 2 s. A failure is logged in `~/skf-setup.log` and never fails a start. With no shared folder there is only
@@ -117,6 +118,7 @@ its `ETag`.
 - **With a copy in use** nothing else is asked of SKF Cloud in that start, and the install report is sent in the
   background. If the public catalog list could not be read either, the copy has the rows of the project's skills, each
   checked against its own signature; a skill that is not among them counts as unread, never as unknown or retired.
+  A public skill of which only the version changed is then not updated in that start: finding that needs the whole list.
 - **The agent is told** in the thread-start context (`Project choices from a saved copy: …`, with the reason and the copy's
   age), and doctor reports `D-project-saved-copy`. Without a valid copy it is `Project choices missing`, as before.
 - **How long** a copy lasts is the project's setting `saved_copy_days` in SKF Cloud: Thread settings on its page, or

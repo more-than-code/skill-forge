@@ -402,6 +402,24 @@ test('two threads that start together leave one valid file', async () => {
   assert.equal(JSON.parse(await fs.readFile(path.join(w.folder, names[0]), 'utf8')).key_id, KEY_ID);
 });
 
+test('a slower thread does not put its older pack in place of a newer one', async () => {
+  const w = await kept();
+  await w.packs();
+  const other = await w.another();
+  other.cloud.fill();
+  other.cloud.cv = SKILL('cv', ' newer');
+  other.cloud.issuedAt = Date.now() + 60000;
+  await other.start();
+  const newer = (await w.packs((names) => names.length === 1 && names[0].includes(other.cloud.etag().slice(1, 17))))[0];
+  // The first thread's writer comes only now, with what it read before the project changed.
+  await w.skf(['install', '--keep-pack']);
+  assert.deepEqual(await w.packs(), [newer]);
+  // One that is not valid stops nobody.
+  await fs.writeFile(path.join(w.folder, newer), 'cut');
+  await w.skf(['install', '--keep-pack']);
+  assert.deepEqual(await w.packs(), [`pack-${newer.slice(5, 21)}-${w.cloud.etag().slice(1, 17)}.json`]);
+});
+
 for (const down of ['refuse', 'hang']) {
   test(`SKF Cloud down (${down}): a new thread has the same skills, rules and settings from the shared copy, and says so`, async () => {
     const w = await kept();

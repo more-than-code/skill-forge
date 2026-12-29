@@ -58,8 +58,8 @@ can't be reached.
 
 | Part | Today | Planned |
 |---|---|---|
-| Choosing a project's skills | In SKF Cloud: the project's list, and skills removed for the project. A repository's own skills are listed in its `skill-forge.json`. The setup script can still carry extras (`SKF_SKILLS`) | The setup script carries no lists |
-| Choosing a project's instructions | Skill Forge's public rules, on or off per project in SKF Cloud, and rules an organization writes for itself, picked per project ([RULES.md](RULES.md#organization-rules)). A repository can set the public ones in its `skill-forge.json` too; the project's setting wins | An organization's rule given to every project ([#259](https://github.com/more-than-code/skill-forge/issues/259)) |
+| Choosing a project's skills | In SKF Cloud: the project's list, and skills removed for the project. An organization can give one of its own skills to every project. A repository's own skills are listed in its `skill-forge.json`. The setup script can still carry extras (`SKF_SKILLS`) | The setup script carries no lists |
+| Choosing a project's instructions | Skill Forge's public rules, on or off per project in SKF Cloud, and rules an organization writes for itself, picked per project or given to every project ([RULES.md](RULES.md#organization-rules)). A repository can set the public ones in its `skill-forge.json` too; the project's setting wins | |
 | Private skills of an organization | In SKF Cloud, for each environment or computer an owner or admin allows ([PROJECT-SKILLS.md](PROJECT-SKILLS.md#organization-skills)) | |
 | Claude Project threads | The setup script installs the hook; the hook updates every new thread ([CLOUD-SKILLS.md](CLOUD-SKILLS.md)) | One short script, the same for every project |
 | Claude Code on your own computer | One command installs the hook, for repositories that have a `skill-forge.json`. Tested on a real Mac, not yet on a real Windows computer ([LOCAL-SETUP.md](LOCAL-SETUP.md)) | |

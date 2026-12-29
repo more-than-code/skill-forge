@@ -265,7 +265,8 @@ skill-forge-cloud issue #244, approved by Joe on 2026-12-28.
 An organization writes its own rules in SKF Cloud, where only its members see them, and each version goes
 live once an owner or admin approves it. A project turns one on by its full name, `<organization>/<rule>`,
 beside the public rules or in place of one (`replaces`). They are never in this repository, a
-`skill-forge.json` or a lock.
+`skill-forge.json` or a lock. An owner or admin can also give one to every project, also those made later; a
+project that turns it off keeps it off.
 
 - **In threads.** At every thread start the Project read names the ones that are on; a new or changed text is
   fetched with the environment's token, checked against its hash and written to

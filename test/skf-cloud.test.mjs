@@ -183,16 +183,27 @@ test('a total failure over an earlier install, or one failed part, still exits 0
   assert.equal(await read(path.join(homeDir, '.claude/skills/alpha/SKILL.md')), SKILL_A);
 });
 
-test('the README and steward setup blocks run under bash: exit 1 only on a total failure, after the owner\'s lines (#81)', async () => {
-  const blocks = [];
-  for (const file of ['README.md', 'inventory/skills/claude-project-steward/SKILL.md']) {
-    const text = await read(path.join(REPO, file));
-    const block = /```bash\n(# >>> skill-forge >>>[\s\S]*?exit \$\{SKF_FAILED:-0\}[^\n]*)\n```/.exec(text);
-    assert.ok(block, `${file} has the block with the exit line last`);
-    blocks.push(block[1]);
-  }
-  assert.equal(blocks[0].slice(blocks[0].indexOf('curl')), blocks[1].slice(blocks[1].indexOf('curl')), 'same ending in both');
-  const ending = blocks[0].slice(blocks[0].indexOf('# <<< skill-forge <<<'));
+test('the README and steward setup block is one text, and its exit code is the script\'s (#264)', async () => {
+  const [readme, steward] = await Promise.all(['README.md', 'inventory/skills/claude-project-steward/SKILL.md'].map(async (file) => (
+    /```bash\n(# >>> skill-forge >>>[\s\S]*?# <<< skill-forge <<<)\n```/.exec(await read(path.join(REPO, file)))?.[1])));
+  assert.ok(readme);
+  assert.equal(steward, readme);
+  const bin = await tempDir('skf-cloud-bin-');
+  // Stand-ins: curl leaves no file behind, node says what it was asked to run.
+  const code = async (curl, node) => {
+    await fs.writeFile(path.join(bin, 'curl'), `#!/bin/sh\nexit ${curl}\n`, { mode: 0o755 });
+    await fs.writeFile(path.join(bin, 'node'), `#!/bin/sh\necho "$@"\nexit ${node}\n`, { mode: 0o755 });
+    return run('bash', ['-c', readme], { env: { PATH: `${bin}:${process.env.PATH}` } }).then(({ stdout }) => [0, stdout], (error) => [error.code, error.stdout]);
+  };
+  const ran = '/tmp/skf-cloud.mjs bootstrap\n';
+  assert.deepEqual([await code(0, 0), await code(0, 1), await code(22, 0)], [[0, ran], [1, ran], [22, '']]);
+});
+
+test('the longer setup block runs under bash: exit 1 only on a total failure, after the owner\'s lines (#81)', async () => {
+  const text = await read(path.join(REPO, 'docs/CLOUD-THREADS.md'));
+  const block = /```bash\n(# >>> skill-forge >>>[\s\S]*?exit \$\{SKF_FAILED:-0\}[^\n]*)\n```/.exec(text)?.[1];
+  assert.ok(block, 'the block has the exit line last');
+  const ending = block.slice(block.indexOf('# <<< skill-forge <<<'));
   const script = (installCode) => `node -e 'process.exit(${installCode})' || SKF_FAILED=1\n${ending.replace('# (the owner\'s own setup lines, if any)', 'echo owner-line-ran')}\n`;
   const runBash = async (code) => {
     try {

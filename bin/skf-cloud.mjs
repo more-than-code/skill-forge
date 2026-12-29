@@ -4215,7 +4215,7 @@ async function checkSetupScript(findings, file, state, offline, base) {
   if (swallowed || unreported) {
     findings.push(finding('D-setup-script-exit', 'note', 'owner-paste', swallowed ? 'the setup script ends the install line in "|| true", so a run that installs nothing still looks like a success'
       : 'the setup script sets SKF_FAILED but has no "exit ${SKF_FAILED:-0}" line, so a run that installs nothing still looks like a success',
-      'Use the current block: "... install || SKF_FAILED=1" and, as the script\'s last line, "exit ${SKF_FAILED:-0}". A failed setup still lets sessions start; the owner and the agent see it, and the next session retries. The steward proposes the change as an update_environment card.'));
+      'Use the short block, which ends with "bootstrap", or in the longer one "... install || SKF_FAILED=1" and, as the script\'s last line, "exit ${SKF_FAILED:-0}". A failed setup still lets sessions start; the owner and the agent see it, and the next session retries. The steward proposes the change as an update_environment card.'));
   }
   if (!lookup) return;
   const fallback = lines.map((line) => /\|\|\s*SKF_REF=(["']?)([^\s;#|&"']*)\1/.exec(line)?.[2]).find((value) => value !== undefined);

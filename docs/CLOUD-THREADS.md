@@ -1,7 +1,7 @@
 # Skill Forge in Claude Project threads (`bin/skf-cloud.mjs`)
 
 The reference for `bin/skf-cloud.mjs`: the setup-script block, every declaration variable, and the
-`install`, `--top-up`, `ensure` and `doctor` commands. The [README](../README.md#use-it-in-claude-project-threads)
+`bootstrap`, `install`, `--top-up`, `ensure` and `doctor` commands. The [README](../README.md#use-it-in-claude-project-threads)
 has the short version.
 
 For what each part of this harness does, by job, and its limits, read [HARNESS.md](HARNESS.md) first. For how a skill
@@ -18,7 +18,69 @@ claude.ai needs nothing else.
 
 The setup-script block is in the [README](../README.md#use-it-in-claude-project-threads), kept in one
 place so it cannot drift (a test runs it). A thread drafts it; the owner pastes it, since claude.ai has
-no API for Project settings. What each line does:
+no API for Project settings.
+
+## The setup script
+
+The block is the same in every Project ([issue #264](https://github.com/more-than-code/skill-forge/issues/264)). It
+fetches this one file from `main` and runs `bootstrap`, which is `install` with these defaults:
+
+| Setting | Default |
+|---|---|
+| `SKF_REF` | `main`'s commit, read with `git ls-remote`, up to 3 tries inside the 90-second budget |
+| `SKF_RULES` | `cloud` |
+| `SKF_AGENTS` | `claude-code` |
+
+- A variable exported above the block still wins, and every other variable below works too.
+- When `main` can't be read, or nothing could be installed, `bootstrap` exits 1 with one line naming the cause. The
+  block is the script's last, so the setup shows as failed, and the next session runs it again.
+- The Project's own lines (databases, toolchains) stay above the block.
+
+What a project chooses has a home outside the script, read at every thread start:
+
+| Variable | Home |
+|---|---|
+| `SKF_SKILLS` | The project's skills list in SKF Cloud. A skill for one repository's own work goes in that repository's `skill-forge.json` |
+| `SKF_PROJECT_RULES_FILE` | An organization rule switched on for the project ([RULES.md](RULES.md#organization-rules)) |
+| `SKF_WORK_GATE` | **Work item reminder**, under Thread settings on the project's page in SKF Cloud |
+| `SKF_DD_PROJECT` | The Defect Drainer project id on the same page |
+| `SKF_MCP_HIDE` | **Hidden connectors**, under Thread settings |
+
+- **Which value counts:** the project's setting when it is set, else the variable, else what the last setup recorded,
+  each on its own. "Off" and an empty list are settings. So nothing changes until someone sets a value.
+- **When SKF Cloud can't be reached,** a thread uses what it last read there. A new thread starts from the setup's saved
+  copy, which never had the project's choices, so its first reply says what is missing. A skill that a thread must never
+  start without belongs in a repository's `skill-forge.json`.
+- **Without SKF Cloud** the block is the same. Skills and public rules come from the repositories' `skill-forge.json`,
+  and anything else is an exported variable above the block.
+- **To move an older script:** set each value in its new home, check in SKF Cloud that they are all there, then replace
+  the block and compare a new thread with the one before. `doctor --setup-script <file>` names each setting still in the
+  script (`D-setup-script-settings`). To go back, save the older script again. There is no end date for it.
+- **To pin a Project to one version:** export `SKF_REF=<40-char commit sha>` and `SKF_REFRESH=0` above the block. The
+  script itself still comes from `main`; the rules and subagents come from that commit. Pin a skill by its version range.
+
+### The longer block
+
+What setup scripts used before `bootstrap`. It keeps working:
+
+```bash
+# >>> skill-forge >>>
+cat > /tmp/skf-project-rules.md <<'SKF_EOF'
+<Project rules threads need; optional, drop these lines and SKF_PROJECT_RULES_FILE if empty>
+SKF_EOF
+# Follow Skill Forge's main: resolved to a commit each time the environment is built.
+SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | awk '$2=="refs/heads/main"{print $1}')
+[ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha, 658baf1 or newer>   # fallback if GitHub is unreachable
+export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
+export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
+curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
+  && node /tmp/skf-cloud.mjs install || SKF_FAILED=1
+# <<< skill-forge <<<
+# (the owner's own setup lines, if any)
+exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
+```
+
+What each line does:
 
 - The block reports a total failure: `install` exits 1 only when nothing could be installed
   and no earlier install is recorded, and its last line says whether the cause is the network

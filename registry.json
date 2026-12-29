@@ -587,7 +587,7 @@
     {
       "type": "skill",
       "name": "claude-project-steward",
-      "version": "0.32.0",
+      "version": "0.33.0",
       "scope": "custom",
       "path": "inventory/skills/claude-project-steward",
       "installable": true,

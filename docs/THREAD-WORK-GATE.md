@@ -4,7 +4,7 @@ Spec: [issue #109](https://github.com/more-than-code/skill-forge/issues/109), ap
 recommended answer to all six decisions. Tracked as Skill Forge DD `e6wm`. The Defect Drainer side (stage-level claims,
 usage on every work call, the task total) is DD requirement `ftfc`, built by the Defect Drainer Project.
 
-Status: Phase 3 built, **off by default**. A Project turns it on with its environment; `warn` comes first, then `block`
+Status: Phase 3 built, **off by default**. A Project turns it on in SKF Cloud or with its environment; `warn` comes first, then `block`
 after a week of `warn` with no false warning left unexplained (Phase 4). Until DD ships stage claims (`ftfc`), today's
 item claim counts as an active item with no stage.
 
@@ -37,7 +37,7 @@ The gate guards against forgetting; it is not a security boundary.
 ## Where it runs: cloud threads only
 
 `skf-cloud install` writes the hooks into the cloud environment's `~/.claude/settings.json`, so the gate runs only in
-Claude Project threads and cloud sessions built from an environment with `SKF_WORK_GATE` set. A Remote Control
+Claude Project threads and cloud sessions whose project or environment sets it. A Remote Control
 session or a local Claude Code session runs on the owner's machine, where nothing installs the gate: work there is
 checked only by the rule text ("work items first", core §13), which local sessions load from `~/.claude/CLAUDE.md` or
 the repo's `AGENTS.md`. A coordinator that sends fix or feature work into such a session finds or files the item first
@@ -45,7 +45,7 @@ and names it in the message (steward coordinator block, work-items line). A loca
 
 ## Modes
 
-| `SKF_WORK_GATE` | Unclaimed change |
+| Mode | Unclaimed change |
 |---|---|
 | `off` (release default) | nothing; the hooks are removed |
 | `warn` | goes through; the agent gets added context telling it to claim now and tell the owner; `work.log` gains a line |
@@ -64,12 +64,13 @@ A lapsed claim gets "call get_claim_status, and claim it again if it lapsed" ins
 
 | Where | Setting | Effect |
 |---|---|---|
+| SKF Cloud Project page, Thread settings | Work item reminder, and the Defect Drainer project id (`update_project` `work_gate`, `dd_project_id`) | each wins over the rows below when it is set, from the next thread start (issue #264); "off" is a setting |
 | Setup script | `export SKF_WORK_GATE=warn` (or `block`, `off`) | the mode, recorded in `state.json` `work.gate` |
 | Setup script | `export SKF_DD_PROJECT=prj_...` | the Project's DD project, recorded in `state.json` `work.ddProject`; without it the gate is off |
 | Thread environment | `SKF_WORK_GATE`, `SKF_DD_PROJECT` | override the recorded values; `SKF_WORK_GATE=off` turns it off there |
 | SKF Cloud Project or a repo's `skill-forge.json` | rule `work-items-first` off ([RULES.md](RULES.md)) | the gate is quiet: the rule it enforces does not apply, so the hooks are removed and `work --status` says `quiet (rule work-items-first is off)` (JSON `ruleOff`) |
 
-Rollback: `SKF_WORK_GATE=off` in the environment, or the release default. The thread-start refresh removes the hooks.
+Rollback: the reminder set to Off in SKF Cloud, `SKF_WORK_GATE=off` in the environment where the project sets nothing, or the release default. The thread-start refresh removes the hooks.
 
 ## How
 

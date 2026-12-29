@@ -45,24 +45,16 @@ Run `skf project add` with no names to search the registry, or browse it on
 ## Use it in Claude Project threads
 
 Project threads and cloud sessions have no `skf` and none of your own `~/.claude`. Paste this
-block into the Project environment's setup script instead, and every new thread starts with the
-Skill Forge rules, subagents and the skills your repositories declare:
+block at the end of the Project environment's setup script instead. It is the same in every Project. Every new
+thread then starts with the Skill Forge rules, subagents and the skills your repositories declare, and, with SKF Cloud,
+the skills, rules and thread settings you choose for the project there:
 
 ```bash
 # >>> skill-forge >>>
-cat > /tmp/skf-project-rules.md <<'SKF_EOF'
-<Project rules threads need; optional, drop these lines and SKF_PROJECT_RULES_FILE if empty>
-SKF_EOF
-# Follow Skill Forge's main: resolved to a commit each time the environment is built.
-SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | awk '$2=="refs/heads/main"{print $1}')
-[ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha, 658baf1 or newer>   # fallback if GitHub is unreachable
-export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
-export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
-curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
-  && node /tmp/skf-cloud.mjs install || SKF_FAILED=1
+# The same in every project. Choose the project's skills and rules in SKF Cloud, not here. Keep this block last.
+curl -fsSL --retry 3 https://raw.githubusercontent.com/more-than-code/skill-forge/main/bin/skf-cloud.mjs -o /tmp/skf-cloud.mjs \
+  && node /tmp/skf-cloud.mjs bootstrap
 # <<< skill-forge <<<
-# (the owner's own setup lines, if any)
-exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
 ```
 
 - Every file is checked against the registry's lock before it is written, and a failure never
@@ -72,7 +64,7 @@ exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
 - `node ~/.claude/skill-forge/skf-cloud.mjs doctor` inside a thread checks the install and the
   repositories, and says who fixes each finding.
 
-Easier still: the `claude-project-steward` skill drafts this block, runs `doctor` and opens the
+An older, longer block with settings in it keeps working. Easier still: the `claude-project-steward` skill drafts this block, runs `doctor` and opens the
 fixes for you. Every variable and command is in [docs/CLOUD-THREADS.md](docs/CLOUD-THREADS.md),
 and what each part of the harness does is in [docs/HARNESS.md](docs/HARNESS.md).
 

@@ -11,11 +11,11 @@ A Claude Project thread loads, at start and only at start:
 |---|---|---|
 | Topic line (Project settings > General) | What the Project is, 1–2 sentences | Owner pastes |
 | Project instructions (Project settings > Memory, ≤16,000 chars) | How this Project works across repos: repo ownership, one item per thread, PR base branch, contract numbering, who approves and merges | Owner pastes |
-| `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), this steward (installed by default) and any `SKF_SKILLS` extras | Steward proposes it with `update_environment` (owner approves the card); repos declare skills by PR |
+| `~/.claude` from the environment's setup script | Workflow rules (`rules/skill-forge.md`), Project rules (`rules/project.md`), subagents, every registry skill the repos' `skill-forge.json` declare (once each), and this steward (installed by default). One short script, the same in every Project (§2) | Steward proposes it with `update_environment` (owner approves the card); repos declare skills by PR |
 | Rule switches: the SKF Cloud project's Project rules, else each repo's `skill-forge.json` `instructions.rules` | Which rules are on: every core rule is a section of `rules/skill-forge.md` that can be switched off; an opt-in rule such as `mcp-first` is off until switched on and goes to `~/.claude/rules/skill-forge-<name>.md`; either applies to the whole thread (§9) | Owner in the Console, the steward on the owner's ask or confirm (§9), or repos by PR |
 | Project skills: the SKF Cloud project's list (Console Project page), read at every thread start; without SKF Cloud, `SKF_SKILLS` | Skills about the Project or its owner, whatever repo the task is in (§8) | Owner in the Console, or the steward on the owner's ask (§8) |
 | Each repo's `CLAUDE.md` (= `@AGENTS.md`) on its **default branch** | That repo's facts and its own gates | Threads, by PR |
-| Account connectors, plugins, claude.ai skills | Tools; a connector one Project never uses is hidden there with `SKF_MCP_HIDE` | Owner, in claude.ai; `SKF_MCP_HIDE` by the steward's `update_environment` card |
+| Account connectors, plugins, claude.ai skills | Tools; a connector one Project never uses is hidden there: Hidden connectors on its SKF Cloud project (§2) | Owner, in claude.ai; hidden ones in the Console, or the steward on the owner's word |
 | Project memory (memory tools; the index loads at start, about 16 KB sure to load) | The owner's preferences, facts found by test, terms, pointers; an index of pointers only ([memory.md](memory.md)) | Sessions write; the steward trims on the owner's yes |
 
 Every line belongs in exactly one layer. Facts behind this table (tested 2026-11-24/25):
@@ -100,15 +100,15 @@ Three layers are not on disk. Write what you received at start into a file and c
    temporary file: `umask 077; f=$(mktemp); trap 'rm -f "$f"' EXIT`, then
    `node "$DOCTOR" doctor --setup-script "$f"`, in one command. Never put the script's other
    lines (they can hold the owner's own setup) in a report or a tool call; without the tools, ask the owner to paste just the Skill Forge block. It
-   checks the Skill Forge block, the exact `awk` match for main, that the install line reports
-   a failure (`|| SKF_FAILED=1`, not `|| true`) and that the fallback `SKF_REF`
-   is 658baf1 or newer (`D-setup-script-*`). Name the environment id in the report: other environments of the same Project are not checked.
+   checks the Skill Forge block: that a failure shows, which settings it still carries that SKF Cloud
+   holds now (`D-setup-script-settings`: offer the move in section 2, "Moving an older script"), and, in an
+   older script, the match for main and the fallback commit (`D-setup-script-*`). Name the environment id in the report: other environments of the same Project are not checked.
 3. Your own tool and skill lists: count tools per connector, and list connectors and account
    or plugin skills this Project's work never uses, each with a rough per-session cost in tokens
    (doctor's `D-connectors-unchecked` note). Report them to the owner as account choices
    (switching one off affects all their chats), as skills to declare per project in
-   `skill-forge.json` instead, or, for a connector other Projects use, as a name to add to
-   this Project's `SKF_MCP_HIDE`.
+   `skill-forge.json` instead, or, for a connector other Projects use, as a name to hide in
+   this Project (section 2, Thread settings).
 
 Then read [diagnose.md](diagnose.md) in this skill and work its checklist on doctor's report
 (`doctor --context <file> --json`, with `$DOCTOR` from above). It judges what doctor cannot:
@@ -171,7 +171,7 @@ then, per declaring repo, open one PR into that repo's PR base that swaps the na
 `skill-forge.json` (the replacement at its current `^` range; drop the name alone when the stub
 names no replacement, or the repo already declares it) and re-locks with `skf sync` as in
 section 3, then run `install --top-up` so the replacement is usable in this thread. A name in
-`SKF_SKILLS` is the owner's: draft the changed setup-script line. A declared name the registry
+the project's list changes with section 8, on the owner's yes; one in an older script's `SKF_SKILLS` needs a card. A declared name the registry
 no longer has (`D-skill-range`, not in the registry) may be a retired skill whose stub is gone:
 find its replacement in the registry's `DESIGN.md` decision log or by name before proposing one.
 A repo in another Project is that Project's to change: tell the owner.
@@ -179,8 +179,8 @@ A repo in another Project is that Project's to change: tell the owner.
 ## 2. Draft what the owner pastes
 
 **Setup-script declaration** (the environment's setup script). Keep any lines the
-owner already has (databases, toolchains); add or replace only the marked block, and keep its
-`exit ${SKF_FAILED:-0}` line last. Never ask the owner to paste it in Settings: read the current
+owner already has (databases, toolchains) above the marked block; add or replace only that block, and keep it
+last, with nothing after it, so a failed install shows. Never ask the owner to paste it in Settings: read the current
 script with `get_environment`, then propose the whole new script with `update_environment`, which
 shows the owner an approval card (Joe, 2026-11-30). A thread can edit only the environment it
 runs in, so each Project's change comes from one of that Project's own threads; for another
@@ -189,67 +189,43 @@ give the text to paste. The block:
 
 ```bash
 # >>> skill-forge >>>
-cat > /tmp/skf-project-rules.md <<'SKF_EOF'
-<Project rules that threads need but the coordinator does not; often empty>
-SKF_EOF
-# Follow Skill Forge's main: resolved to a commit each time the environment is built.
-SKF_REF=$(git ls-remote https://github.com/more-than-code/skill-forge refs/heads/main 2>/dev/null | awk '$2=="refs/heads/main"{print $1}')
-[ ${#SKF_REF} -eq 40 ] || SKF_REF=<40-char known-good commit sha, 658baf1 or newer>   # fallback if GitHub is unreachable
-export SKF_REF SKF_RULES=cloud SKF_AGENTS=claude-code
-export SKF_SKILLS="<process skills not every repo declares>"   # drop this line when empty
-export SKF_PROJECT_RULES_FILE=/tmp/skf-project-rules.md
-export SKF_WORK_GATE=warn SKF_DD_PROJECT=<prj_... id>   # drop when the Project does not use Defect Drainer
-export SKF_MCP_HIDE=<Name,...>   # account connectors this Project never uses; drop when empty
-curl -fsSL "https://raw.githubusercontent.com/more-than-code/skill-forge/$SKF_REF/bin/skf-cloud.mjs" -o /tmp/skf-cloud.mjs \
-  && node /tmp/skf-cloud.mjs install || SKF_FAILED=1
+# The same in every project. Choose the project's skills and rules in SKF Cloud, not here. Keep this block last.
+curl -fsSL --retry 3 https://raw.githubusercontent.com/more-than-code/skill-forge/main/bin/skf-cloud.mjs -o /tmp/skf-cloud.mjs \
+  && node /tmp/skf-cloud.mjs bootstrap
 # <<< skill-forge <<<
-# (the owner's own setup lines, if any)
-exit ${SKF_FAILED:-0}   # skill-forge: keep this the script's last line
 ```
 
-- `SKF_REF`: by default the block follows `main`. The `ls-remote` line resolves it to a full
-  commit sha each time the environment is built, and `skf-cloud.mjs` still receives and records
-  a sha (in `~/.claude/skill-forge/state.json`). So a change merged to `main` reaches every
-  Project at its next environment rebuild (a setup-script save, or about every 7 days), and
-  once the snapshot has the refresh hook, every new thread at its start. The `awk` keeps only
-  the exact `refs/heads/main` line (`ls-remote` also matches `<x>/refs/heads/main` branches). For the fallback sha, use the
-  commit `state.json` records or the current `main`; ask the owner if neither is available.
-  It must be 658baf1 or newer, the first commit with the thread-start refresh: an older
-  fallback (such as 29f16ea) means a rebuild where `ls-remote` fails ships no refresh hook.
-  `doctor --setup-script` checks it.
-- Rollback, per Project: replace the `ls-remote` and fallback lines with a fixed known-good
-  `SKF_REF=<40-char commit sha>`, add `export SKF_REFRESH=0` (without it the refresh hook
-  moves every thread back to `main`; the rebuild removes the hook), then save the script
-  (which rebuilds the environment). Never
-  set `SKF_REF` to a branch name. Installing repo-declared skills needs a `skf-cloud.mjs` that
-  knows `install --top-up` (check the file at that sha with `grep -c -- --top-up`); an older
-  pin installs only `SKF_SKILLS`, so with an older pin keep listing every skill in `SKF_SKILLS`.
-- `SKF_SKILLS`: environment extras only, plus the Project skills of a Project without SKF Cloud
-  (§8; with SKF Cloud they live in its project record, not here). Every registry skill a repo's `skill-forge.json`
-  declares is installed from it automatically, once, at the version `SKF_REF` pins (it must
-  satisfy every declaring repo's range). This skill installs by default and needs no entry
-  (`SKF_DEFAULT_SKILLS=0` turns that off, for example when the owner has it as a claude.ai
-  account skill and wants one copy; only the literal `0` does). An older script ignores the
-  default silently: `doctor --setup-script` checks the fallback sha (658baf1 or newer), and for
-  a fixed `SKF_REF`,
-  `curl -fsSL https://raw.githubusercontent.com/more-than-code/skill-forge/<sha>/bin/skf-cloud.mjs | grep -c SKF_DEFAULT_SKILLS` must print 1 or more. Pick a fallback sha that passes; where a pinned sha fails,
-  keep `claude-project-steward` in `SKF_SKILLS`. Add any of the four process skills
-  (`coding-discipline security-baseline code-quality testing-strategy`) that not every repo
-  declares. `SKF_FROM_REPOS=0` turns the repo reading off (the old explicit-list behaviour).
-  On a fixed pin, shrink `SKF_SKILLS` in the same paste that moves `SKF_REF`, never before it.
-- `SKF_WORK_GATE` and `SKF_DD_PROJECT`: the work gate (`docs/THREAD-WORK-GATE.md` in Skill
-  Forge), for a Project that tracks work in Defect Drainer. With both set, a thread that edits,
-  commits, pushes or opens a PR with no claimed item is reminded (`warn`). `SKF_DD_PROJECT` is
-  the `prj_...` id of the DD project the Project instructions and `AGENTS.md` name. Start at
-  `warn`; move to `block` only on the owner's word, after a week of `warn` with every warning
-  explained. Without `SKF_DD_PROJECT` the gate stays off.
-- `SKF_MCP_HIDE`: account connectors (MCP servers, named as in their `mcp__<Name>__` tools)
-  this Project's threads never use but other Projects do, such as `Vercel,Gmail`. Install writes
-  a `mcp__<Name>` deny entry for each into `~/.claude/settings.json` and removes it when the name
-  is dropped (`docs/CONNECTORS.md` in Skill Forge). Add a name only on the owner's word, after
-  the check in diagnose step 3 found it unused. It trims the tool list; it is not a security
-  boundary. A connector no Project uses is better switched off in claude.ai.
-- Drop the project-rules lines when there is nothing to put there.
+- The text is the same in every Project: never add a list or a setting to it. `bootstrap` follows Skill Forge's
+  `main` and installs the cloud rules, the subagents, this skill and what the repos' `skill-forge.json` declare. The hook
+  it writes brings the project's own choices at each thread start.
+- Pinning (the rollback), per Project: `export SKF_REF=<40-char commit sha> SKF_REFRESH=0` above the block (without the
+  second, the hook moves every thread back to `main`). Never set `SKF_REF` to a branch name.
+- A Project without SKF Cloud uses the same block. What its repos' `skill-forge.json` cannot say goes above it as an
+  `export` line: `SKF_SKILLS` (Project skills, §8), `SKF_WORK_GATE` with `SKF_DD_PROJECT`, `SKF_MCP_HIDE`,
+  `SKF_PROJECT_RULES_FILE`. Every variable: `docs/CLOUD-THREADS.md` in Skill Forge.
+
+**Thread settings** live on the SKF Cloud project: `update_project` (it needs write access), or Thread settings on the
+Console's Project page. They reach every new thread at its start and win over the variable of the same meaning.
+- `dd_project_id` and `work_gate`: the work gate (`docs/THREAD-WORK-GATE.md`), for a Project that tracks work in Defect
+  Drainer. `dd_project_id` is the `prj_...` id the Project instructions and `AGENTS.md` name. With `warn`, a thread that
+  edits, commits, pushes or opens a PR with no claimed item is reminded. Move to `block` only on the owner's word, after
+  a week of `warn` with every warning explained.
+- `hidden_connectors`: account connectors (named as in their `mcp__<Name>__` tools, such as `Google_Calendar`) this
+  Project never uses but others do. Add a name only on the owner's word, after the check in diagnose step 3 found it
+  unused. Send the whole list: it replaces the one there. It trims the tool list; it is not a security boundary. A
+  connector no Project uses is better switched off in claude.ai.
+
+**Moving an older script.** The older block (with `SKF_REF=$(git ls-remote ...)` and `SKF_FAILED`) keeps working and has
+no end date. When doctor reports `D-setup-script-settings`, offer the move once. On the owner's yes, in this order:
+1. Give each setting its new home. `SKF_SKILLS`: the project's list, or a repo's `skill-forge.json` when the skill is that
+   repo's own work (§8; this skill needs no entry). `SKF_DD_PROJECT`, `SKF_WORK_GATE`, `SKF_MCP_HIDE`: the thread
+   settings above. The rules in `SKF_PROJECT_RULES_FILE`: an organization rule the owner approves and switches on (§9),
+   or the Project instructions when only the coordinator needs them.
+2. Read them back (`get_project`) and compare with the script, name by name. Stop if one is missing.
+3. Propose the short script on the `update_environment` card, with the owner's own lines unchanged. Say what it costs: a
+   thread that cannot reach SKF Cloud starts without the project's choices, and says so.
+4. In the first thread after it, compare the skills, rules, gate (`work --status`) and hidden connectors with the thread
+   before. If something is missing, propose the older script again, then find out why.
 
 **Topic line:** one or two sentences: what the Project is and which repo owns what.
 
@@ -523,8 +499,8 @@ in Skill Forge.
    now (a removed one stays until the thread ends). A name a repo also declares is installed once,
    from the repo; say so.
 4. **Without SKF Cloud (fallback).** The home is the harness's own Project-level setting. For a
-   Claude Project that is `SKF_SKILLS` in the setup script: propose the whole script with the name
-   added or removed as an `update_environment` card (§2). It applies at the environment rebuild the
+   Claude Project that is an `export SKF_SKILLS="..."` line above the block in the setup script: propose the whole script
+   with the name added or removed as an `update_environment` card (§2). It applies at the environment rebuild the
    save starts, so new threads after it get it, this one does not. For another agent harness,
    name its equivalent (its project settings or environment variables) and say plainly that only
    Claude Projects is built.

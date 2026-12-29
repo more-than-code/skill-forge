@@ -29,7 +29,8 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   `HTTPS_PROXY` / `NO_PROXY` like the usage push, with `If-None-Match` from the cached list, and a
   3 s limit. In a refresh it shares the refresh's 10 s deadline.
   Answer: `{ "v": 1, "project": { "id", "name" } | null, "skills": [{ "name" }], "rules": [{ "name" }],
-  "rule_states": [{ "name", "state" }], "rules_chosen": false, "excluded": [{ "name" }] }`.
+  "rule_states": [{ "name", "state" }], "rules_chosen": false, "excluded": [{ "name" }],
+  "settings": { "work_gate", "dd_project_id", "hidden_connectors" } | null }`.
   Each name must be a safe skill name, short or full ("Full names" below); at most 50 are read; anything else in the body is ignored.
   `rules` (platform issue #50) are the Project rules, opt-in rules the Project's list switches on:
   at most 20, written as rule files ([RULES.md](RULES.md), "Project rules"); an
@@ -38,7 +39,10 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   owner chose its rules; the Project's setting wins over the cloned repos'. An answer without
   `rule_states` reads `rules` as on. The cache in `state.json` `project` keeps both, and an older
   cache without them never sends its ETag. `excluded` (issue #178) is optional too: absent means
-  none, and a cache without it never sends its ETag either.
+  none, and a cache without it never sends its ETag either. `settings` (issue #264) is optional in the same way:
+  the project's thread settings, each `null` when not set. The installer checks each one again (`work_gate` is off, warn
+  or block; at most 50 connector names of letters, digits, `-` and `_`) and ignores one it can't use. Which value counts:
+  [CLOUD-THREADS.md](CLOUD-THREADS.md#the-setup-script).
 - **Install:** each name joins the plan as source `project` and is installed from the registry at
   the script's ref. A name `SKF_SKILLS` (or a default) gives stays the environment's; a name a
   cloned repository declares is installed as that repository's, with its range. A name the registry

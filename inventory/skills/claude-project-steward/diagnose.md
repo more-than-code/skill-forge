@@ -490,9 +490,10 @@ a: the owner says which one counts.
 - **c. Work gate not set** (`SD-dd-gate`, owner `owner-paste`): from `work --status --json`,
   `note` when `gate` is `off` or `ddProject` is empty, `issue` when `ddProject` differs from the
   project named in a or b. If `work --status` fails (a copy of the script from before the gate),
-  say "work gate: not checked (script too old)" instead. Fix: section 2's
-  `export SKF_WORK_GATE=warn SKF_DD_PROJECT=<id>` line in the Skill Forge block, proposed with
-  `update_environment` for this Project's own environment (another Project's: tell the owner).
+  say "work gate: not checked (script too old)" instead. Fix: section 2's thread
+  settings (`update_project` with `dd_project_id` and `work_gate`) on the owner's word; without SKF Cloud, the `export`
+  line above the Skill Forge block, proposed with `update_environment` for this Project's own environment (another
+  Project's: tell the owner).
   Recommend `warn`; `block` is the owner's later call (docs/THREAD-WORK-GATE.md).
 
 Example evidence: `app/AGENTS.md names no DD project; Project instructions say Defects live in the

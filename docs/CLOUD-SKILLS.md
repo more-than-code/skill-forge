@@ -36,8 +36,9 @@ someone changes the script or the allowed hosts, and when the platform's saved c
 ([Claude's documentation](https://code.claude.com/docs/en/cloud-environments)). The result is saved, and new threads start
 from that copy without running the script again.
 
-- **Reads:** the `skill-forge.json` of every repository in the Project, and the list of extras in the script
-  (`SKF_SKILLS`), if there is one.
+- **Reads:** the `skill-forge.json` of every repository in the Project, and the list of extras in an older
+  script (`SKF_SKILLS`), if there is one. The current script has no lists
+  ([the setup script](CLOUD-THREADS.md#the-setup-script)).
 - **Installs:** those skills and `claude-project-steward`, which looks after the setup. Each is the newest version that
   every repository's range accepts.
 - **Does not read the project's list or your organization's private skills.** Both need the environment's SKF Cloud

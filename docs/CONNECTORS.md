@@ -36,6 +36,12 @@ because the setup script cannot see the account's connector list.
 
 ### `SKF_MCP_HIDE` (new, optional declaration variable)
 
+**Since issue #264** the list lives in SKF Cloud: **Hidden connectors**, under Thread settings on the project's page, or
+`update_project` with `hidden_connectors`. It wins over the variable, an empty list hides nothing, and a project that has
+not set it keeps what the variable or the last setup said (`state.json` `mcpHideSetup`). Each thread start applies it to
+that same thread, with the ownership rules below. SKF Cloud can only add `mcp__<Name>` deny entries, never an allow
+entry or any other setting. The variable stays for a Project without SKF Cloud.
+
 A comma- or space-separated list of MCP server names as they appear in tool names
 (`mcp__<Name>__…`), for example `SKF_MCP_HIDE=Vercel,Gmail,Google_Calendar`. Each name must match
 `^[A-Za-z0-9_-]{1,64}$`; a bad name is logged and skipped, the rest still apply (install never
@@ -51,7 +57,8 @@ fails over it).
   owner had already written by hand is not recorded, so dropping it never removes the owner's
   entry. A `state.json` without the field reads as an empty list.
 
-`install --refresh` does not touch the deny entries and keeps `mcpHide` in the state it writes.
+`install --refresh` and `install --top-up` apply the project's list the same way (since issue #264; before it they left
+the entries alone).
 
 ### Steward
 
@@ -86,8 +93,8 @@ All additions are optional: a setup script without `SKF_MCP_HIDE` behaves as tod
 
 ## Rollback
 
-Remove `SKF_MCP_HIDE` (or a name from it) from the setup script and rebuild the environment;
-the next install removes the entries it wrote. Reverting the code leaves the entries in
+Clear the list in SKF Cloud; the next thread start removes the entries it wrote. Without SKF Cloud, remove
+`SKF_MCP_HIDE` (or a name from it) from the setup script and rebuild the environment; the next install does the same. Reverting the code leaves the entries in
 existing snapshots until they are rebuilt; they are harmless deny rules.
 
 ## Acceptance criteria

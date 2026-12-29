@@ -65,16 +65,16 @@ Set up this Project for <goal, one clause>. Please do all of this:
 4. Start a thread to set up this Project's environment. It reads the claude-project-steward
    skill from Skill Forge at main
    (https://raw.githubusercontent.com/more-than-code/skill-forge/main/inventory/skills/claude-project-steward/SKILL.md),
-   follows its section 2 to propose the setup script (the Skill Forge block that follows main<,
-   with SKF_WORK_GATE=warn and SKF_DD_PROJECT=<prj_... id>>) to me as an environment approval
-   card<, and opens a PR into <base> in <main-repo> adding a line in AGENTS.md naming the
+   follows its section 2 to propose the setup script (the short Skill Forge
+   block) to me as an environment approval card<, and opens a PR into <base> in <main-repo> adding a line in AGENTS.md naming the
    Defect Drainer project, as section 3 shows>. Once I approve the card, it runs the steward's
    gap report as onboarding (diagnose.md item 4, "Choosing rules and skills with the owner"):
    it reads the repos, asks me at most five questions, suggests the rules and skills with a
    reason each, and saves only what I confirm: repo skills by a skill-forge.json PR into
    <base><; with SKF Cloud, it finds or creates the SKF Cloud project "<name>" with the Skill
    Forge connector and saves the rules with update_project_rules and the Project skills with
-   update_project_skills (sections 8 and 9), and without write access it names the Console page
+   update_project_skills (sections 8 and 9)<, and sets work_gate warn and dd_project_id
+   <prj_... id> with update_project (section 2)>, and without write access it names the Console page
    for me><; without SKF Cloud, the rules go in the same skill-forge.json PR (section 9)>. The
    environment may not be applied yet in that thread, so the report works from the registry and
    the repos. Then it drafts the coordinator block to match the rules, for me to paste.

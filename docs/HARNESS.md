@@ -58,10 +58,11 @@ can't be reached.
 
 | Part | Today | Planned |
 |---|---|---|
-| Choosing a project's skills | In SKF Cloud: the project's list, and skills removed for the project. An organization can give one of its own skills to every project. A repository's own skills are listed in its `skill-forge.json`. The setup script can still carry extras (`SKF_SKILLS`) | The setup script carries no lists |
+| Choosing a project's skills | In SKF Cloud: the project's list, and skills removed for the project. An organization can give one of its own skills to every project. A repository's own skills are listed in its `skill-forge.json` | |
+| Choosing a project's thread settings | In SKF Cloud, on the project's page: the work item reminder and hidden connectors. They apply in cloud threads | |
 | Choosing a project's instructions | Skill Forge's public rules, on or off per project in SKF Cloud, and rules an organization writes for itself, picked per project or given to every project ([RULES.md](RULES.md#organization-rules)). A repository can set the public ones in its `skill-forge.json` too; the project's setting wins | |
 | Private skills of an organization | In SKF Cloud, for each environment or computer an owner or admin allows ([PROJECT-SKILLS.md](PROJECT-SKILLS.md#organization-skills)) | |
-| Claude Project threads | The setup script installs the hook; the hook updates every new thread ([CLOUD-SKILLS.md](CLOUD-SKILLS.md)) | One short script, the same for every project |
+| Claude Project threads | One short setup script, the same for every project, installs the hook; the hook updates every new thread ([CLOUD-THREADS.md](CLOUD-THREADS.md#the-setup-script)). Older, longer scripts keep working | |
 | Claude Code on your own computer | One command installs the hook, for repositories that have a `skill-forge.json`. Tested on a real Mac, not yet on a real Windows computer ([LOCAL-SETUP.md](LOCAL-SETUP.md)) | |
 | Codex, Copilot CLI, Grok Build | No start hook. `skf sync`, run by a person or CI, copies the skills in `skill-forge.json` into the repository. It reads neither the project's list nor private skills ([CLI.md](CLI.md)) | A small starter for each. What each tool can run at a session's start is not checked yet |
 | Antigravity and other tools | Nothing is installed or tested | The same check first |
@@ -131,7 +132,7 @@ flowchart LR
 
 ## Remediate
 
-### Setup installer (`skf-cloud.mjs install`)
+### Setup installer (`skf-cloud.mjs bootstrap`, `install`)
 
 - **Problem:** a fresh cloud environment has no rules, subagents or skills, and copying them by
   hand drifts.
@@ -281,13 +282,13 @@ flowchart LR
   can tell an old copy from an edited one.
 - **Changes:** only through the steward's draft, pasted by the owner.
 
-### Work gate (`SKF_WORK_GATE`)
+### Work gate
 
 - **Problem:** "every fix or feature starts from a work item" was an instruction agents forgot
   ([THREAD-WORK-GATE.md](THREAD-WORK-GATE.md)).
 - **When:** `PreToolUse` on edits inside a git checkout, commits, pushes, merges, tags and PR
   create or merge; `PostToolUse` on Defect Drainer calls to track the active item. Interactive
-  sessions only; off by default, then `warn`, then `block`, set in the environment.
+  sessions only; off by default, then `warn`, then `block`, set on the project's page in SKF Cloud or in the environment.
 - **On its own:** in `warn`, lets the change through and tells the agent to claim an item and tell
   the owner; in `block`, denies it with the reason. Reads and research are never gated. Any hook
   error lets the call through.

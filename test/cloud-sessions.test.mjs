@@ -227,6 +227,16 @@ test('the coordinator line, the cloud rule and the full core give one test for u
   }
 });
 
+test('the cloud reporting rule and the full core share design previews as HTML and leave proof screenshots alone (DD bsmt)', async () => {
+  const read = (file) => fs.readFile(path.join(REPO, 'inventory/agents', file), 'utf8');
+  const rule = /<!-- rule reporting -->\n([\s\S]*?)<!-- \/rule -->/.exec(await read('variants/cloud/core.md'))[1];
+  const line = (text) => text.split('\n').find((entry) => entry.startsWith('Design previews: '));
+  const cloud = line(rule);
+  assert.match(cloud, /share the HTML page it was drawn in, as it is\. Add a picture only when it helps the owner decide quickly/);
+  assert.match(cloud, /screenshots that prove a finished change works stay as the gates and skills ask\.$/);
+  assert.equal(line(await read('core.md')), cloud.replace('the owner', 'the user'));
+});
+
 test('claude-project-steward chooses rules and skills with the owner without switching every rule off by mistake (DD ri9g)', async () => {
   const flat = async (file) => (await fs.readFile(path.join(REPO, 'inventory/skills/claude-project-steward', file), 'utf8')).replace(/\s+/g, ' ');
   const skill = await flat('SKILL.md');

@@ -609,6 +609,8 @@ Every response:
 
 Concise, factual. No filler.
 
+Design previews: when you show a mock-up for a decision, share the HTML page it was drawn in, as it is. Add a picture only when it helps the user decide quickly, and make clickable only what the decision depends on. This covers proposals only: screenshots that prove a finished change works stay as the gates and skills ask.
+
 Tier 2/3 completion responses **must** include a `## Quality Gates` section in the §5.2 format.
 If gates are waived, explicitly state waiver text + timestamp + risk.
 

@@ -27,7 +27,7 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   `skf sync` do not read the list (decision 4: no workstation support).
 - **The read:** `GET <SKF_CLOUD_URL>/ingest/v1/project-skills` with the ingest token, through
   `HTTPS_PROXY` / `NO_PROXY` like the usage push, with `If-None-Match` from the cached list, and a
-  3 s limit. In a refresh it shares the refresh's 10 s deadline.
+  3 s limit. In a refresh it shares the refresh's 10 s deadline, and the pack answers it ([below](#the-pack-one-request-at-a-thread-start)).
   Answer: `{ "v": 1, "project": { "id", "name" } | null, "skills": [{ "name" }], "rules": [{ "name" }],
   "rule_states": [{ "name", "state" }], "rules_chosen": false, "excluded": [{ "name" }],
   "settings": { "work_gate", "dd_project_id", "hidden_connectors" } | null }`.
@@ -68,6 +68,27 @@ URL or ref. Without SKF Cloud the steward falls back to the harness's own Projec
   because of this read.
 - **A refresh at the same ref** still applies a changed list: when main has not moved but the
   names differ from the cached ones, the refresh runs (reusing files already on disk).
+
+## The pack: one request at a thread start
+
+`install --refresh` asks SKF Cloud once for everything only it holds for the project (issue #271; the service half
+is skill-forge-cloud issue #268): `GET <SKF_CLOUD_URL>/ingest/v1/pack`, at the same moment as the public catalog
+list, 3 s each.
+
+- **What it holds:** the answers of the project's list, the organization's skills and rules, and the texts of the
+  skills the project lists, each under the path of the route that gives it. They stand in for those routes, so
+  every check in this document stays the same. A path that is not in the pack is asked for by its own route.
+- **Without a pack** (`404` from an SKF Cloud before it, another refusal, or an answer that is not a pack), the routes
+  are asked one by one, as before. When nothing answers at all, the token's other routes are not asked again in that
+  start, so a server that hangs costs 3 s, not 3 s for each route.
+- **The copy:** after the install the pack is kept in `~/.claude/skill-forge/pack.json`, for its `ETag`: a start with
+  nothing changed gets `304` and works from the copy. It is kept only when its Ed25519 signature is by one of SKF
+  Cloud's keys (the same as official skills'), it names this environment's token and it has a life. It is asked for
+  whole again after a quarter of that life, a day at most. `401`, or the project's age setting at 0, removes it.
+- **Trust:** a live pack is trusted over TLS, as the routes are. The signature matters for the copy.
+- **Not used by** setup, `install --top-up`, `session-install` or a person's own computer (`setup`), which keep the routes.
+- **Records:** `state.json` gains an optional `pack`: `{ "source": "cloud", "issuedAt", "expiresAt", "etag" }`, absent
+  when the start read no pack. An older script ignores it.
 
 ## Full names
 

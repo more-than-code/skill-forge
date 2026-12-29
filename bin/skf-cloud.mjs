@@ -392,6 +392,8 @@ function checkedState(raw, root) {
     officialSkills: Object.fromEntries(Object.entries(object(raw.officialSkills)).filter(([name, entry]) => isSafeName(name) && typeof entry?.version === 'string')),
     // officialListHash at the last install or refresh that had every official skill it asked SKF Cloud for.
     officialSeen: typeof raw.officialSeen === 'string' ? raw.officialSeen : null,
+    // Where the last start's project choices came from (issue #271; null when no pack was read).
+    pack: raw.pack && typeof raw.pack === 'object' ? raw.pack : null,
     // Why the last install or refresh could not read the SKF Cloud catalog (spec #190; absent when it could, or did not
     // need to). Doctor: D-catalog-unreachable.
     catalogError: typeof raw.catalogError === 'string' ? raw.catalogError.slice(0, 300) : null,
@@ -1031,8 +1033,10 @@ function officialKeysProblem(env = process.env) {
 }
 
 /** The keys official skills must be signed with, as { id, key }. Empty: read them from the registry repository. */
-function officialKeys(env = process.env) {
-  if (env.SKF_OFFICIAL_SKILLS === 'repo' || env.SKF_CATALOG === '0') return [];
+const officialKeys = (env = process.env) => (env.SKF_OFFICIAL_SKILLS === 'repo' || env.SKF_CATALOG === '0' ? [] : cloudKeys(env));
+
+/** SKF Cloud's public keys, as { id, key }: they sign official skills and packs. */
+function cloudKeys(env = process.env) {
   return [...OFFICIAL_KEYS, ...givenKeys(env)].map(rawKey).filter(Boolean).map((raw) => {
     // The fixed DER header of an Ed25519 public key, then the key.
     const der = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]);
@@ -2923,6 +2927,8 @@ async function runRefresh(args) {
   let projectRecord;
   // Why SKF Cloud's list could not be read this run (null: it was read; undefined: not asked), recorded the same way.
   let catalogError;
+  // What readPack found (undefined: not asked).
+  let packRead;
   const bootstrapFailed = String(process.env.SKF_REFRESH_FAILED ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const release = previous?.ref ? takeRefreshLock() : null;
   if (!previous?.ref) {
@@ -2936,6 +2942,11 @@ async function runRefresh(args) {
       const ref = resolveMain();
       // One deadline for the Project-skills read and every fetch of the refresh (REFRESH_DEADLINE_MS).
       const deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS);
+      // The two big reads at once: the pack holds what the reads below would ask SKF Cloud for one by one.
+      const officialOn = officialKeys().length > 0;
+      const [read, catalogRead] = await Promise.all([readPack(log, deadline),
+        officialOn ? readCatalog(process.env.SKF_BASE || DEFAULT_BASE, log, deadline) : undefined]);
+      packRead = read;
       const project = await readProjectSkills(previous.project, log, deadline);
       projectRecord = project;
       const names = (record) => (record ? `${[...record.skills].sort().join(',')}|${[...(record.rules ?? [])].sort().join(',')}|${[...(record.excluded ?? [])].sort().join(',')}` : null);
@@ -2943,8 +2954,6 @@ async function runRefresh(args) {
       const catalogInstalled = Object.keys(previous.catalog ?? {}).length > 0;
       // Official skills change in SKF Cloud without a commit on main, so its list is read at every start too. One that
       // cannot be read changes nothing here; with the setting back on the registry, one more refresh moves them there.
-      const officialOn = officialKeys().length > 0;
-      const catalogRead = officialOn ? await readCatalog(process.env.SKF_BASE || DEFAULT_BASE, log, deadline) : undefined;
       const officialMoved = officialOn ? Array.isArray(catalogRead) && officialListHash(catalogRead, previous) !== previous.officialSeen : officialToRepo(previous);
       if (ref === previous.ref && !catalogInstalled && !officialMoved && !needsOrgRead(previous, project) && names(project) === names(previous.project) && sameRulesOn(previous) && !orgRulesMoved(previous, project) && sameRuleStates(previous, project)) {
         // The kept list stays, so doctor's D-ref-behind still has its evidence.
@@ -2974,12 +2983,23 @@ async function runRefresh(args) {
       log(`FAILED refresh: ${why}`);
       notice = `skill-forge: could not refresh, so this thread runs on the setup snapshot (${why.slice(0, 200)})`;
     }
-    if (refresh.result !== 'updated') {
+    packInUse = null;
+    try {
+      if (packRead?.fresh) keepPack(packRead.pack, log);
+    } catch (error) {
+      log(`FAILED keeping the pack: ${error.code || error.message}`);
+    }
+    if (refresh.result !== 'updated' || packRead?.pack || previous.pack) {
       try {
-        const current = { ...readJsonFile(statePath()), refresh };
-        if (projectRecord) current.project = projectRecord;
-        else if (projectRecord === null) delete current.project;
-        if (catalogError !== undefined) current.catalogError = catalogError ?? undefined;
+        const current = { ...readJsonFile(statePath()) };
+        if (refresh.result !== 'updated') {
+          current.refresh = refresh;
+          if (projectRecord) current.project = projectRecord;
+          else if (projectRecord === null) delete current.project;
+          if (catalogError !== undefined) current.catalogError = catalogError ?? undefined;
+        }
+        if (packRead?.pack) current.pack = packField(packRead.pack);
+        else if (packRead !== undefined) delete current.pack;
         writeAtomic(statePath(), `${JSON.stringify(current, null, 2)}\n`);
       } catch (error) {
         log(`FAILED recording the refresh: ${error.code || error.message}`);
@@ -3000,7 +3020,7 @@ async function runRefresh(args) {
     // slow refresh is never pushed past the hook's budget. Failures go to usage.log either way.
     const config = cloudConfig();
     if (config.off) cloud = { ok: false, kind: 'off', reason: config.off };
-    else if (config.url && awaitInstallReport(Date.now() - started)) {
+    else if (config.url && packRead?.down?.name !== 'TimeoutError' && awaitInstallReport(Date.now() - started)) {
       try {
         cloud = await reportInstalls('refresh', log);
       } catch (error) {
@@ -6386,11 +6406,140 @@ function tunnelRequest(proxy, url, { method = 'GET', headers = {}, body = null, 
 
 /** One request to SKF Cloud: through the environment's proxy when it has one for the host, else fetch. */
 async function cloudRequest(url, { method = 'GET', headers, body = null, timeoutMs, maxBytes, deadline = null }) {
+  const held = method === 'GET' ? fromPack(url) : null;
+  if (held) return held;
   const signal = deadline && AbortSignal.any ? AbortSignal.any([AbortSignal.timeout(timeoutMs), deadline]) : AbortSignal.timeout(timeoutMs);
   const proxy = proxyFor(url);
   if (proxy) return tunnelRequest(proxy, url, { method, headers, body, signal, maxBytes });
   const response = await fetch(url, { method, headers, ...(body === null ? {} : { body }), redirect: 'error', signal });
   return { status: response.status, etag: response.headers.get('etag'), text: (await response.text()).slice(0, maxBytes) };
+}
+
+// --- the pack (issue #271, docs/PROJECT-SKILLS.md) ---
+//
+// Everything only SKF Cloud holds for this environment's project, in one signed answer (skill-forge-cloud issue #268).
+// A thread start asks once; the answers in it then stand in for the routes they are named after, so every check on
+// what those routes give stays where it is. A live pack is trusted over TLS, as the routes are; its signature
+// matters only for the copy kept here.
+
+const PACK_TIMEOUT_MS = 3000;
+const PACK_MAX_BYTES = 16 * 1024 * 1024;
+const PACK_CLOCK_MS = 5 * 60 * 1000; // how far ahead another machine's clock may be
+const PACK_RENEW_MS = 24 * 60 * 60 * 1000;
+
+/** What GETs of SKF Cloud are answered from in this run: { answers: Map URL -> { status, etag, text }, down: error or null }. */
+let packInUse = null;
+
+function fromPack(url) {
+  const answer = packInUse?.answers.get(url);
+  if (answer) return answer;
+  // SKF Cloud did not answer a moment ago: asking its other token routes would only add their time limits.
+  if (packInUse?.down && ['/ingest/', '/skills/'].some((route) => url.startsWith(`${cloudConfig().url}${route}`))) throw packInUse.down;
+  return null;
+}
+
+/** Makes a pack's answers, or the error of the request for it, stand in for the routes. */
+function usePack(pack, down = null) {
+  const answers = new Map();
+  const catalog = catalogSource(process.env.SKF_BASE || DEFAULT_BASE);
+  for (const [route, { status, etag, body }] of Object.entries(pack?.answers ?? {})) {
+    const answer = { status, etag: typeof etag === 'string' ? etag : null, text: JSON.stringify(body) };
+    answers.set(`${cloudConfig().url}${route}`, answer);
+    if (route.startsWith('/catalog/') && catalog && !catalog.startsWith('/')) answers.set(`${catalog}${route}`, answer);
+  }
+  packInUse = { answers, down };
+}
+
+const packPath = () => path.join(claudeDir(), 'skill-forge', 'pack.json');
+
+/** A pack answer's text, parsed: { signed, issuedAt, expiresAt, for, answers }, or null when it is not a pack. */
+function parsePack(text) {
+  try {
+    const signed = JSON.parse(text);
+    const pack = JSON.parse(signed.pack);
+    const issuedAt = Date.parse(pack.issued_at);
+    const expiresAt = Date.parse(pack.expires_at);
+    const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (signed.v !== 1 || pack.v !== 1 || Number.isNaN(issuedAt) || Number.isNaN(expiresAt) || !isObject(pack.for) || !isObject(pack.answers)
+      || !Object.entries(pack.answers).every(([route, answer]) => route.startsWith('/') && Number.isInteger(answer?.status) && answer.body !== undefined)) return null;
+    return { signed, issuedAt, expiresAt, for: pack.for, answers: pack.answers };
+  } catch {
+    return null;
+  }
+}
+
+/** The name SKF Cloud gives a pack's token: never the token, nor the hash SKF Cloud keeps of it. */
+const packOwner = (token) => crypto.createHash('sha256').update(`skf-pack-v1\0${token}`).digest('hex');
+
+/** Why a pack is not one this environment may keep or read back, or null. */
+function packProblem(pack, token, now = Date.now()) {
+  if (!pack) return 'not a pack';
+  const signer = cloudKeys().find((entry) => entry.id === pack.signed.key_id);
+  if (!signer || typeof pack.signed.signature !== 'string') return 'not signed with a key this installer knows';
+  if (!crypto.verify(null, Buffer.from(`skf-pack-v1\n${pack.signed.pack}`), signer.key, Buffer.from(pack.signed.signature, 'base64'))) return 'wrong signature';
+  if (pack.for.token !== packOwner(token) || pack.for.repository !== null) return 'it is another environment\'s';
+  if (pack.issuedAt > now + PACK_CLOCK_MS) return 'it is from the future';
+  if (pack.expiresAt <= now) return 'expired';
+  return null;
+}
+
+/** Whether a kept pack is young enough not to be written again: a quarter of its life, a day at most. */
+const packIsYoung = (pack, now = Date.now()) => now - pack.issuedAt < Math.min((pack.expiresAt - pack.issuedAt) / 4, PACK_RENEW_MS);
+
+/** This container's own copy, when this environment may read it back; else null. */
+function ownPack(token) {
+  const info = lstatOf(packPath());
+  const pack = info?.isFile() && info.size <= PACK_MAX_BYTES ? parsePack(readText(packPath(), PACK_MAX_BYTES)) : null;
+  return packProblem(pack, token) === null ? pack : null;
+}
+
+/**
+ * Asks SKF Cloud for the pack and puts it in use. Returns { pack, fresh } (`fresh`: just received, so to be kept), or
+ * { down } when nothing answered, or null: no SKF Cloud here, one without the route (404), or an answer that is no
+ * pack. With null the routes are asked one by one, as before packs. Never throws.
+ */
+async function readPack(log, deadline) {
+  packInUse = null;
+  if (!projectSkillsOn()) return null;
+  const config = cloudConfig();
+  const own = ownPack(config.token);
+  const etag = own && packIsYoung(own) && typeof own.signed.etag === 'string' ? own.signed.etag : null;
+  let response;
+  try {
+    response = await cloudRequest(`${config.url}/ingest/v1/pack`, { headers: { ...cloudHeaders(config), ...(etag ? { 'if-none-match': etag } : {}) }, timeoutMs: PACK_TIMEOUT_MS, maxBytes: PACK_MAX_BYTES, deadline });
+  } catch (error) {
+    log(`FAILED reading the pack from SKF Cloud: ${classifyCloud(error, null, null).reason}`);
+    usePack(null, error);
+    return { down: error };
+  }
+  if (response.status === 304 && etag) {
+    log('pack unchanged');
+    usePack(own);
+    return { pack: own, fresh: false };
+  }
+  if (response.status === 401) fs.rmSync(packPath(), { force: true });
+  const pack = response.status === 200 ? parsePack(response.text) : null;
+  if (!pack) {
+    if (response.status !== 404) log(`the pack was not read from SKF Cloud (${response.status === 200 ? 'the answer is not a pack' : `HTTP ${response.status}`}): asking route by route`);
+    return null;
+  }
+  pack.signed.etag = response.etag ?? undefined;
+  usePack(pack);
+  return { pack, fresh: true };
+}
+
+/** state.json `pack`: where this start's project choices came from. */
+const packField = (pack) => ({ source: 'cloud', issuedAt: new Date(pack.issuedAt).toISOString(), expiresAt: new Date(pack.expiresAt).toISOString(), etag: pack.signed.etag ?? null });
+
+/** Keeps a pack just received, once it is installed; a project whose age setting is 0 keeps none. */
+function keepPack(pack, log) {
+  if (pack.expiresAt <= pack.issuedAt) {
+    fs.rmSync(packPath(), { force: true });
+    return;
+  }
+  const problem = packProblem(pack, cloudConfig().token);
+  if (problem) log(`the pack was not kept: ${problem}`);
+  else writeAtomic(packPath(), JSON.stringify(pack.signed), 0o600);
 }
 
 /** Whether SKF Cloud answered that the named repository is in no project this person can open. */

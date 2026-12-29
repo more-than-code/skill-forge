@@ -98,8 +98,9 @@ the log.
   about").
 - **Deadline:** the hook has 30 s: 5 s to read main, 5 s for the script download, 15 s for
   the script, which takes main's commit from the hook (`SKF_MAIN_SHA`) and fetches everything
-  within one 10 s deadline (`SKF_DEADLINE_MS` overrides it; the Project-skills read, at most 3 s,
-  shares it: [PROJECT-SKILLS.md](PROJECT-SKILLS.md)), leaving time to write, and 4 s
+  within one 10 s deadline (`SKF_DEADLINE_MS` overrides it; the pack and the catalog list, asked
+  at the same moment and at most 3 s each, share it:
+  [PROJECT-SKILLS.md](PROJECT-SKILLS.md#the-pack-one-request-at-a-thread-start)), leaving time to write, and 4 s
   for the offline fallback. A refresh that hits its deadline is recorded as `failed` and
   changes nothing; the skills line then asks for a snapshot rebuild.
 - **When install writes the hook:** only after an install recorded a state (a refresh needs

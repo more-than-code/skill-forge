@@ -13,8 +13,7 @@ not on the Site yet ([Tested so far](#tested-so-far)).
 ## Set up
 
 You need [Claude Code](https://code.claude.com/docs/en/setup), Git, and Node.js 18 or newer
-([nodejs.org](https://nodejs.org)). No administrator rights. You also need to be able to sign in to SKF Cloud, which is by
-invitation for now.
+([nodejs.org](https://nodejs.org)). No administrator rights. You also need a GitHub account, to sign in to SKF Cloud.
 
 **Either paste this to Claude Code on your computer:**
 

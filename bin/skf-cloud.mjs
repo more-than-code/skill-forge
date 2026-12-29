@@ -41,7 +41,9 @@
 //            recorded declaration again at main's current commit, replacing only files nobody
 //            edited. One at a time (refresh.lock). With SKF_REFRESH_FAILED=<reason> (the hook's
 //            bootstrap failed) it only records the failure, offline. Always exits 0;
-//            SKF_REFRESH=0 at setup leaves the hook out.
+//            SKF_REFRESH=0 at setup leaves the hook out. When SKF Cloud is down it uses the newest saved copy of
+//            the project's answer (docs/PROJECT-SKILLS.md, "When SKF Cloud is down"); it starts install --keep-pack
+//            and install --shared-pack itself, to write and read that copy. Never run those two by hand.
 //   session-install <skill>
 //            Cloud sessions only: install one skill for this session alone, declared nowhere: a public one from
 //            SKF Cloud's catalog (no token needed), or by its full name one of the organization's own

@@ -1142,8 +1142,13 @@ async function readCatalog(base, log, deadline = null) {
     log('FAILED reading the SKF Cloud catalog: the answer is not a catalog');
     return { error: 'the answer is not a catalog' };
   }
+  return catalogRowsOf(body.skills);
+}
+
+/** The usable rows of a catalog's `skills`, as readCatalog gives them. */
+function catalogRowsOf(skills) {
   const isHash = (value) => typeof value === 'string' && /^sha256-[A-Za-z0-9+/]{43}=$/.test(value);
-  const rows = body.skills.filter((row) => row && !row.official && typeof row.name === 'string' && isDeclaredName(row.name) && SEMVER.test(row.version ?? '')
+  const rows = skills.filter((row) => row && !row.official && typeof row.name === 'string' && isDeclaredName(row.name) && SEMVER.test(row.version ?? '')
     && CATALOG_STATUSES.has(row.status) && GITHUB_SOURCE.test(row.source ?? '') && /^[0-9a-f]{40}$/.test(row.commit ?? '')
     && isSafeRelative(row.path ?? '') && row.files && typeof row.files === 'object' && !Array.isArray(row.files)
     && Object.keys(row.files).length > 0 && Object.entries(row.files).every(([rel, hash]) => isSafeRelative(rel) && isHash(hash))
@@ -1151,7 +1156,7 @@ async function readCatalog(base, log, deadline = null) {
     // `name` is the name the skill is declared by, short or full; `full` is always its full name.
     .map((row) => ({ name: row.name, full: row.name.includes('/') ? row.name : `${catalogNamespace(row)}/${row.name}`, version: row.version, status: row.status, source: row.source, commit: row.commit, path: row.path,
       files: row.files, license: String(row.license ?? '').slice(0, 100), ...(row.replaced_by ? { replaced_by: row.replaced_by } : {}) }));
-  const official = body.skills.filter((row) => row?.official === true && row.namespace === OFFICIAL_NAMESPACE && isSafeName(row.short_name)
+  const official = skills.filter((row) => row?.official === true && row.namespace === OFFICIAL_NAMESPACE && isSafeName(row.short_name)
     && SEMVER.test(row.version ?? '') && CATALOG_STATUSES.has(row.status) && row.files && typeof row.files === 'object' && !Array.isArray(row.files)
     && Object.hasOwn(row.files, 'SKILL.md') && Object.entries(row.files).every(([rel, hash]) => isSafeRelative(rel.replaceAll('%', '_')) && isHash(hash)))
     .map((row) => ({ official: true, name: row.short_name, full: `${OFFICIAL_NAMESPACE}/${row.short_name}`, version: row.version, status: row.status, files: row.files,
@@ -1472,12 +1477,17 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   if (keysProblem) log(`FAILED ${keysProblem}`);
   let officialRows = [];
   let catalogRows;
+  let catalogPartial = false;
   let catalogError = null;
   const readCatalogOnce = async () => {
     if (catalogRows === undefined) {
       const read = decl.catalogRead ?? await readCatalog(decl.base, log, deadline);
-      catalogRows = Array.isArray(read) ? read.filter((row) => !row.official) : read === null ? [] : null;
-      if (Array.isArray(read) && signingKeys.length > 0) officialRows = read.filter((row) => row.official).sort((a, b) => compareSemver(b.version, a.version));
+      // The list could not be read, but a pack has its rows of the project's skills (issue #271): those install, and
+      // any other name counts as unread.
+      const rows = Array.isArray(read) ? read : read?.packRows;
+      catalogPartial = !Array.isArray(read) && rows !== undefined;
+      catalogRows = rows ? rows.filter((row) => !row.official) : read === null ? [] : null;
+      if (rows && signingKeys.length > 0) officialRows = rows.filter((row) => row.official).sort((a, b) => compareSemver(b.version, a.version));
       if (read?.error) catalogError = read.error;
     }
     return catalogRows;
@@ -1502,7 +1512,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
     if (rows === null) return { unreadable: catalogError };
     // A short name never means a skill that has to be declared by its full name.
     const mine = rows.filter((row) => (name.includes('/') ? row.full : row.name) === name);
-    if (mine.length === 0) return null;
+    if (mine.length === 0) return catalogPartial ? { unreadable: catalogError } : null;
     const newest = [...mine].sort((a, b) => compareSemver(b.version, a.version))[0];
     if (newest.status === 'retired') {
       return { retired: newest.replaced_by ?? null, problem: `retired in the SKF Cloud catalog${newest.replaced_by ? `; replaced by ${newest.replaced_by}` : ''}`, available: null };
@@ -1738,7 +1748,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
       return true;
     };
     const rows = officialRows.filter((row) => row.name === short);
-    if (catalogRows === null) return found.skill || name.includes('/') ? instead(catalogError) : false;
+    if (catalogRows === null || (catalogPartial && rows.length === 0)) return found.skill || name.includes('/') ? instead(catalogError) : false;
     if (rows.length === 0 || (found.skill && isNewer(found.skill.version, rows[0].version))) return false;
     const usable = rows.filter((row) => row.status === 'live' || (wants.length > 0 && row.status === 'superseded'));
     const row = rows[0].status === 'retired' ? rows[0] : usable.find((entry) => inRange(entry.version));
@@ -2037,7 +2047,7 @@ async function planInstall(decl, previous, log, repoNeeds = new Map(), higher = 
   // Declared names the registry tags `retired` (a stub pointing at its replacement): recorded for the skills line.
   const retired = [...new Set([...decl.skills, ...(decl.project ?? []), ...repoNeeds.keys(), ...higher])].filter((name) => retiredOfficial.includes(name) || (lookupSkill(name).skill
     && (registry.skills || []).some((entry) => entry.name === shortOf(name) && Array.isArray(entry.tags) && entry.tags.includes('retired')))).sort();
-  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, officialSkills, officialRows: signingKeys.length > 0 && Array.isArray(catalogRows) ? officialRows : null, catalogError, orgSkills, orgNames: orgRead?.names ?? null, orgSkillsError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null, orgRules };
+  return { planned, failed, failedDests, versions, skillSources, skipped, older, catalog, officialSkills, officialRows: signingKeys.length > 0 && Array.isArray(catalogRows) ? officialRows : null, catalogError, catalogPartial, orgSkills, orgNames: orgRead?.names ?? null, orgSkillsError, fullNames, clashes, retired, optIn, ruleStates: resolved?.ruleStates ?? null, rulesChosen: resolved?.rulesChosen ?? null, orgRules };
 }
 
 /**
@@ -2944,10 +2954,12 @@ async function runRefresh(args) {
       const deadline = AbortSignal.timeout(REFRESH_DEADLINE_MS);
       // The two big reads at once: the pack holds what the reads below would ask SKF Cloud for one by one.
       const officialOn = officialKeys().length > 0;
-      const [read, catalogRead] = await Promise.all([readPack(log, deadline),
+      const [read, listed] = await Promise.all([readPack(log, deadline),
         officialOn ? readCatalog(process.env.SKF_BASE || DEFAULT_BASE, log, deadline) : undefined]);
       packRead = read;
+      const catalogRead = listed?.error && read?.pack ? { ...listed, packRows: catalogRowsOf(read.pack.catalog) } : listed;
       const project = await readProjectSkills(previous.project, log, deadline);
+      if (read?.saved && project) project.fetchedAt = new Date(read.pack.issuedAt).toISOString();
       projectRecord = project;
       const names = (record) => (record ? `${[...record.skills].sort().join(',')}|${[...(record.rules ?? [])].sort().join(',')}|${[...(record.excluded ?? [])].sort().join(',')}` : null);
       // Installed catalog skills are checked at every start, main moved or not, so a retired one goes (DD wf28).
@@ -2985,10 +2997,12 @@ async function runRefresh(args) {
     }
     packInUse = null;
     try {
-      if (packRead?.fresh) keepPack(packRead.pack, log);
+      if (packRead?.fresh) keepPack(packRead, log);
     } catch (error) {
       log(`FAILED keeping the pack: ${error.code || error.message}`);
     }
+    if (packRead?.drop) await inBackground(['install', '--keep-pack', '--drop'], log);
+    else if (packRead?.pack && !packRead.saved) await inBackground(['install', '--keep-pack'], log);
     if (refresh.result !== 'updated' || packRead?.pack || previous.pack) {
       try {
         const current = { ...readJsonFile(statePath()) };
@@ -2998,7 +3012,7 @@ async function runRefresh(args) {
           else if (projectRecord === null) delete current.project;
           if (catalogError !== undefined) current.catalogError = catalogError ?? undefined;
         }
-        if (packRead?.pack) current.pack = packField(packRead.pack);
+        if (packRead?.pack) current.pack = packField(packRead);
         else if (packRead !== undefined) delete current.pack;
         writeAtomic(statePath(), `${JSON.stringify(current, null, 2)}\n`);
       } catch (error) {
@@ -3020,7 +3034,7 @@ async function runRefresh(args) {
     // slow refresh is never pushed past the hook's budget. Failures go to usage.log either way.
     const config = cloudConfig();
     if (config.off) cloud = { ok: false, kind: 'off', reason: config.off };
-    else if (config.url && packRead?.down?.name !== 'TimeoutError' && awaitInstallReport(Date.now() - started)) {
+    else if (config.url && !packRead?.saved && packRead?.down?.name !== 'TimeoutError' && awaitInstallReport(Date.now() - started)) {
       try {
         cloud = await reportInstalls('refresh', log);
       } catch (error) {
@@ -3029,12 +3043,7 @@ async function runRefresh(args) {
         cloud = { ok: false, kind: 'failed', reason: String(error.message || error).slice(0, 120) };
       }
     } else if (config.url) {
-      try {
-        const { spawn } = await import('node:child_process');
-        spawn(process.execPath, [process.argv[1], 'usage', '--report-installs', 'refresh'], { detached: true, stdio: 'ignore' }).unref();
-      } catch (error) {
-        log(`FAILED starting the install report: ${error.message}`);
-      }
+      await inBackground(['usage', '--report-installs', 'refresh'], log);
     }
   }
   try {
@@ -3047,13 +3056,23 @@ async function runRefresh(args) {
     // A systemMessage never reaches a Project thread's user or agent; additionalContext reaches the agent.
     let context = null;
     try {
-      context = skillsContext(undefined, claudeDir(), cloud);
+      context = skillsContext(undefined, claudeDir(), cloud, packRead?.saved ? packRead.reason : null);
     } catch {
       // Best effort: the hook output stays as it was without it.
     }
     const specific = { ...(reload ? { reloadSkills: true } : {}), ...(context ? { additionalContext: context } : {}) };
     const out = { ...(notice ? { systemMessage: notice } : {}), ...(Object.keys(specific).length > 0 ? { hookSpecificOutput: { hookEventName: 'SessionStart', ...specific } } : {}) };
     if (Object.keys(out).length > 0) process.stdout.write(`${JSON.stringify(out)}\n`);
+  }
+}
+
+/** Runs this script with `args` on its own, so the thread start does not wait for it. */
+async function inBackground(args, log) {
+  try {
+    const { spawn } = await import('node:child_process');
+    spawn(process.execPath, [process.argv[1], ...args], { detached: true, stdio: 'ignore' }).unref();
+  } catch (error) {
+    log(`FAILED starting ${args.join(' ')}: ${error.message}`);
   }
 }
 
@@ -3177,7 +3196,7 @@ function snapshotAgeDays(now = Date.now()) {
  * the declared skills that are missing or could not be updated. Names only what repos or the environment declare,
  * never a suggestion. Null without a recorded install.
  */
-function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = null) {
+function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = null, savedCopy = null) {
   const state = readState(root);
   if (!state?.ref) return null;
   const reposDir = reposDirOf(state, reposDirFlag);
@@ -3309,6 +3328,11 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   if (noProject) {
     lines.push(`Project choices missing: SKF Cloud could not be read (${clip(state.project.error)}). Not in this thread: skills from the project's list, `
       + 'the organization\'s own skills and rules, rules switched on or off there, the work item reminder and hidden connectors.');
+  }
+  if (savedCopy && state.pack) {
+    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(state.pack.issuedAt)) / 60000));
+    const [count, unit] = minutes < 90 ? [minutes, 'minute'] : minutes < 48 * 60 ? [Math.round(minutes / 60), 'hour'] : [Math.round(minutes / 1440), 'day'];
+    lines.push(`Project choices from a saved copy: SKF Cloud could not be read (${clip(savedCopy)}). The copy is from ${state.pack.issuedAt}, ${count} ${unit}${count === 1 ? '' : 's'} old; a change made since is not in this thread.`);
   }
   const usage = cloud && cloud.ok === false ? usageLine(cloud) : null;
   if (usage) lines.push(usage);
@@ -3498,7 +3522,9 @@ async function refreshTo(ref, previous, log, at, project = null, deadline = Abor
     ...olderFields(plan.versions, previous.older, plan.older),
     ...catalogFields(plan.versions, recordedSkills('catalog')),
     ...officialFields(plan.versions, recordedSkills('officialSkills')),
-    ...officialSeenField(plan, failed, officialFields(plan.versions, recordedSkills('officialSkills')).officialSkills),
+    // A pack's few rows are not the list: what the last whole list was stays.
+    ...(plan.catalogPartial ? (previous.officialSeen ? { officialSeen: previous.officialSeen } : {})
+      : officialSeenField(plan, failed, officialFields(plan.versions, recordedSkills('officialSkills')).officialSkills)),
     ...orgFields(plan.versions, recordedSkills('orgSkills'), plan.orgNames ?? previous.orgNames, [...decl.skills, ...decl.project, ...needs.keys()], plan.orgSkillsError),
     ...nameFields(fullNames, clashes),
     catalogError: plan.catalogError ?? undefined,
@@ -6433,8 +6459,11 @@ let packInUse = null;
 function fromPack(url) {
   const answer = packInUse?.answers.get(url);
   if (answer) return answer;
-  // SKF Cloud did not answer a moment ago: asking its other token routes would only add their time limits.
-  if (packInUse?.down && ['/ingest/', '/skills/'].some((route) => url.startsWith(`${cloudConfig().url}${route}`))) throw packInUse.down;
+  // SKF Cloud did not answer a moment ago: asking its other routes would only add their time limits. With a kept
+  // copy in use that goes for the catalog's texts too.
+  const catalog = catalogSource(process.env.SKF_BASE || DEFAULT_BASE);
+  if (packInUse?.down && (['/ingest/', '/skills/'].some((route) => url.startsWith(`${cloudConfig().url}${route}`))
+    || (packInUse.answers.size > 0 && url.startsWith(`${catalog}/catalog/v1/skills/`)))) throw packInUse.down;
   return null;
 }
 
@@ -6452,7 +6481,7 @@ function usePack(pack, down = null) {
 
 const packPath = () => path.join(claudeDir(), 'skill-forge', 'pack.json');
 
-/** A pack answer's text, parsed: { signed, issuedAt, expiresAt, for, answers }, or null when it is not a pack. */
+/** A pack answer's text, parsed: { signed, issuedAt, expiresAt, for, answers, catalog }, or null when it is not a pack. */
 function parsePack(text) {
   try {
     const signed = JSON.parse(text);
@@ -6462,7 +6491,7 @@ function parsePack(text) {
     const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
     if (signed.v !== 1 || pack.v !== 1 || Number.isNaN(issuedAt) || Number.isNaN(expiresAt) || !isObject(pack.for) || !isObject(pack.answers)
       || !Object.entries(pack.answers).every(([route, answer]) => route.startsWith('/') && Number.isInteger(answer?.status) && answer.body !== undefined)) return null;
-    return { signed, issuedAt, expiresAt, for: pack.for, answers: pack.answers };
+    return { signed, issuedAt, expiresAt, for: pack.for, answers: pack.answers, catalog: Array.isArray(pack.catalog) ? pack.catalog : [] };
   } catch {
     return null;
   }
@@ -6484,19 +6513,162 @@ function packProblem(pack, token, now = Date.now()) {
 }
 
 /** Whether a kept pack is young enough not to be written again: a quarter of its life, a day at most. */
-const packIsYoung = (pack, now = Date.now()) => now - pack.issuedAt < Math.min((pack.expiresAt - pack.issuedAt) / 4, PACK_RENEW_MS);
+const packIsYoung = (pack) => Date.now() - pack.issuedAt < packRenewMs(pack);
+const packRenewMs = (pack) => Math.min((pack.expiresAt - pack.issuedAt) / 4, PACK_RENEW_MS);
+
+/** One kept pack: { pack } when this environment may read it back, else { problem }. A regular file only, never a link. */
+function keptPack(file, token) {
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    return { problem: error.code === 'ELOOP' ? 'it is a link' : error.code || error.message };
+  }
+  try {
+    const info = fs.fstatSync(fd);
+    if (!info.isFile() || info.size > PACK_MAX_BYTES) return { problem: info.isFile() ? 'too large' : 'not a regular file' };
+    const pack = parsePack(fs.readFileSync(fd, 'utf8'));
+    const problem = packProblem(pack, token);
+    return problem ? { problem } : { pack };
+  } catch (error) {
+    return { problem: error.code || error.message };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 
 /** This container's own copy, when this environment may read it back; else null. */
-function ownPack(token) {
-  const info = lstatOf(packPath());
-  const pack = info?.isFile() && info.size <= PACK_MAX_BYTES ? parsePack(readText(packPath(), PACK_MAX_BYTES)) : null;
-  return packProblem(pack, token) === null ? pack : null;
+const ownPack = (token) => keptPack(packPath(), token).pack ?? null;
+
+// The project's shared folder: another thread's start finds the copy there when SKF Cloud is down. It is a network
+// mount that may be slow, hang or be read-only, so it is only touched in a process of its own: one that writes and is
+// never waited for, and one that reads, waited for 2 s.
+const SHARED_TIMEOUT_MS = 2000;
+const SHARED_WORK_MS = 30000;
+const SHARED_LEFTOVER_MS = 60 * 60 * 1000;
+const sharedRoot = () => process.env.SKF_SHARED_DIR || '/mnt/project-files';
+const sharedPacks = () => path.join(sharedRoot(), '.skill-forge');
+/** pack-<owner>-<content>.json, or the temporary file of one (writeAtomic). */
+const PACK_FILE = /^pack-([0-9a-f]{16})-[0-9a-f]{16}\.json(\.skf-tmp-[0-9a-f]{12})?$/;
+
+/** The pack files in the shared folder: [{ name, owner, leftover, file, mtimeMs }]; [] when there is none. */
+function sharedPackFiles() {
+  const dir = sharedPacks();
+  if (!lstatOf(dir)?.isDirectory()) return [];
+  return fs.readdirSync(dir).map((name) => ({ name, match: PACK_FILE.exec(name), file: path.join(dir, name) }))
+    .filter(({ match }) => match)
+    .map(({ name, match, file }) => ({ name, owner: match[1], leftover: Boolean(match[2]), file, info: lstatOf(file) }))
+    .filter(({ info }) => info && !info.isDirectory())
+    .map(({ info, ...entry }) => ({ ...entry, mtimeMs: info.mtimeMs }));
 }
 
 /**
- * Asks SKF Cloud for the pack and puts it in use. Returns { pack, fresh } (`fresh`: just received, so to be kept), or
- * { down } when nothing answered, or null: no SKF Cloud here, one without the route (404), or an answer that is no
- * pack. With null the routes are asked one by one, as before packs. Never throws.
+ * `install --keep-pack`, the process that writes: puts this container's own copy, which is this environment's newest, in
+ * the shared folder. A file with the same content that is still young is left alone, so an ordinary start only lists
+ * the folder. With --drop (the age setting is 0, or the token was refused) this environment's files go instead.
+ */
+function runKeepPack(drop) {
+  setTimeout(() => process.exit(0), SHARED_WORK_MS).unref();
+  const lines = [];
+  try {
+    const { token } = cloudConfig();
+    if (!token || !lstatOf(`${sharedRoot()}/`)?.isDirectory()) return;
+    const owner = packOwner(token).slice(0, 16);
+    const mine = (entry) => entry.owner === owner && !entry.leftover;
+    const remove = (entries) => { for (const { file } of entries) fs.rmSync(file, { force: true }); };
+    const files = sharedPackFiles();
+    if (drop) {
+      remove(files.filter(mine));
+      return;
+    }
+    const pack = ownPack(token);
+    if (!pack) return;
+    const content = /[0-9a-f]{16}/.exec(pack.signed.etag ?? '')?.[0] ?? crypto.createHash('sha256').update(pack.signed.pack).digest('hex').slice(0, 16);
+    const name = `pack-${owner}-${content}.json`;
+    const there = files.find((entry) => entry.name === name);
+    if (there && Date.now() - there.mtimeMs < packRenewMs(pack)) return;
+    if (lstatOf(sharedPacks()) && !lstatOf(sharedPacks()).isDirectory()) throw new Error(`${sharedPacks()} is not a folder`);
+    writeAtomic(path.join(sharedPacks(), name), JSON.stringify(pack.signed), 0o600);
+    remove(files.filter((entry) => mine(entry) && entry.name !== name));
+    remove(files.filter((entry) => entry.leftover && Date.now() - entry.mtimeMs > SHARED_LEFTOVER_MS));
+    // Another environment's pack goes only when it says itself that it has expired.
+    for (const entry of files.filter(({ owner: other, leftover }) => other !== owner && !leftover)) {
+      const text = lstatOf(entry.file)?.isFile() ? readText(entry.file, PACK_MAX_BYTES) : null;
+      if ((parsePack(text)?.expiresAt ?? Infinity) <= Date.now()) remove([entry]);
+    }
+  } catch (error) {
+    lines.push(`the pack was not kept in the shared folder: ${error.code || error.message}`);
+  }
+  try {
+    if (lines.length > 0) fs.appendFileSync(logPath(), `${lines.join('\n')}\n`);
+  } catch {
+    // Nothing else can report it.
+  }
+}
+
+/** `install --shared-pack`, the process that reads: { text (this environment's newest valid pack), ignored: [why] } on stdout. */
+function runSharedPack() {
+  const { token } = cloudConfig();
+  const owner = packOwner(token).slice(0, 16);
+  const ignored = [];
+  let newest = null;
+  for (const entry of sharedPackFiles().filter((file) => file.owner === owner && !file.leftover)) {
+    const { pack, problem } = keptPack(entry.file, token);
+    if (problem) ignored.push(`${entry.name}: ${problem}`);
+    else if (!newest || pack.issuedAt > newest.issuedAt) newest = pack;
+  }
+  process.stdout.write(JSON.stringify({ text: newest ? JSON.stringify(newest.signed) : null, ignored }));
+}
+
+/** This environment's newest valid pack in the shared folder, or null; never throws and never takes longer than its limit. */
+async function sharedPack(token, log) {
+  const { spawn } = await import('node:child_process');
+  const text = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [process.argv[1], 'install', '--shared-pack'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const chunks = [];
+    const done = (value) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      // A read that hangs in the mount cannot be killed: nothing here waits for it.
+      child.stdout.destroy();
+      child.unref();
+      log('the shared folder did not answer in time');
+      done(null);
+    }, SHARED_TIMEOUT_MS);
+    child.stdout.on('data', (chunk) => chunks.push(chunk));
+    child.on('error', () => done(null));
+    child.on('close', () => done(Buffer.concat(chunks).toString('utf8')));
+  });
+  try {
+    const answer = JSON.parse(text);
+    for (const why of answer.ignored) log(`kept pack ignored: ${why}`);
+    const pack = parsePack(answer.text);
+    return packProblem(pack, token) === null ? pack : null;
+  } catch {
+    return null;
+  }
+}
+
+/** SKF Cloud could not be read: the newest valid copy takes its place. Null when there is none. */
+async function savedPack(token, error, log) {
+  const own = keptPack(packPath(), token);
+  if (own.problem && own.problem !== 'ENOENT') log(`kept pack ignored: this container's own: ${own.problem}`);
+  const pack = [own.pack, await sharedPack(token, log)].filter(Boolean).sort((a, b) => b.issuedAt - a.issuedAt)[0];
+  if (!pack) return null;
+  const reason = classifyCloud(error, null, null).reason;
+  log(`using the saved copy of ${new Date(pack.issuedAt).toISOString()}: SKF Cloud could not be read (${reason})`);
+  usePack(pack, error);
+  return { pack, saved: true, reason };
+}
+
+/**
+ * Asks SKF Cloud for the pack and puts it in use. Returns { pack, fresh } (`fresh`: just received, so to be kept),
+ * { pack, saved, reason } when a kept copy takes its place, { down } when nothing answered and there is no copy, or
+ * null: no SKF Cloud here, one without the route (404), or a refusal. `drop`: no copy may stay (401, or an age setting
+ * of 0). With no pack the routes are asked one by one, as before packs. Never throws.
  */
 async function readPack(log, deadline) {
   packInUse = null;
@@ -6509,6 +6681,8 @@ async function readPack(log, deadline) {
     response = await cloudRequest(`${config.url}/ingest/v1/pack`, { headers: { ...cloudHeaders(config), ...(etag ? { 'if-none-match': etag } : {}) }, timeoutMs: PACK_TIMEOUT_MS, maxBytes: PACK_MAX_BYTES, deadline });
   } catch (error) {
     log(`FAILED reading the pack from SKF Cloud: ${classifyCloud(error, null, null).reason}`);
+    const saved = await savedPack(config.token, error, log);
+    if (saved) return saved;
     usePack(null, error);
     return { down: error };
   }
@@ -6517,23 +6691,39 @@ async function readPack(log, deadline) {
     usePack(own);
     return { pack: own, fresh: false };
   }
-  if (response.status === 401) fs.rmSync(packPath(), { force: true });
+  if (response.status === 401) {
+    log('the pack was refused (401): no saved copy is used, and this environment\'s are removed');
+    fs.rmSync(packPath(), { force: true });
+    return { drop: true };
+  }
   const pack = response.status === 200 ? parsePack(response.text) : null;
   if (!pack) {
-    if (response.status !== 404) log(`the pack was not read from SKF Cloud (${response.status === 200 ? 'the answer is not a pack' : `HTTP ${response.status}`}): asking route by route`);
-    return null;
+    if (response.status === 404) return null;
+    let body = null;
+    try {
+      body = JSON.parse(response.text);
+    } catch {
+      // Not JSON: a proxy page.
+    }
+    const refused = classifyCloud(null, response.status, body);
+    const reason = response.status === 200 ? 'the answer is not a pack' : refused.reason;
+    // SKF Cloud's own refusal is an answer; a proxy's, 429 and 5xx are not.
+    const unread = response.status === 200 || response.status === 429 || response.status >= 500 || refused.kind === 'blocked';
+    const saved = unread ? await savedPack(config.token, new Error(reason), log) : null;
+    if (!saved) log(`the pack was not read from SKF Cloud (${reason}): asking route by route`);
+    return saved;
   }
   pack.signed.etag = response.etag ?? undefined;
   usePack(pack);
-  return { pack, fresh: true };
+  return { pack, fresh: true, drop: pack.expiresAt <= pack.issuedAt };
 }
 
 /** state.json `pack`: where this start's project choices came from. */
-const packField = (pack) => ({ source: 'cloud', issuedAt: new Date(pack.issuedAt).toISOString(), expiresAt: new Date(pack.expiresAt).toISOString(), etag: pack.signed.etag ?? null });
+const packField = ({ pack, saved }) => ({ source: saved ? 'saved' : 'cloud', issuedAt: new Date(pack.issuedAt).toISOString(), expiresAt: new Date(pack.expiresAt).toISOString(), etag: pack.signed.etag ?? null });
 
-/** Keeps a pack just received, once it is installed; a project whose age setting is 0 keeps none. */
-function keepPack(pack, log) {
-  if (pack.expiresAt <= pack.issuedAt) {
+/** Keeps a pack just received, once it is installed; a project whose age setting is 0 (`drop`) keeps none. */
+function keepPack({ pack, drop }, log) {
+  if (drop) {
     fs.rmSync(packPath(), { force: true });
     return;
   }
@@ -7133,6 +7323,11 @@ async function sendInstalls(trigger, ref, { skills, rules, clashes, orgRules }, 
 function checkProjectSkills(findings, state) {
   const project = state?.project;
   if (!project || !projectSkillsOn()) return;
+  if (state.pack?.source === 'saved') {
+    findings.push(finding('D-project-saved-copy', 'note', 'thread',
+      `SKF Cloud could not be read at this thread's start, so the project's skills, rules and settings are from a saved copy of ${quote(state.pack.issuedAt)}`,
+      'A change made since is not in this thread. The next thread start asks SKF Cloud again; read ~/skf-setup.log for why it could not be read.'));
+  }
   if (project.error) {
     findings.push(finding('D-project-skills-stale', 'note', 'thread',
       `the last read of the Project skills from SKF Cloud failed (${quote(project.error)}), so this thread uses the list from ${project.fetchedAt ? quote(project.fetchedAt) : 'no earlier read (none)'}`,
@@ -8652,6 +8847,10 @@ const [command, ...rest] = process.env.SKF_CLOUD_NO_MAIN === '1' ? ['--imported'
 try {
   if (command === '--imported') {
     // Imported by a test: run nothing.
+  } else if (command === 'install' && rest.includes('--keep-pack')) {
+    runKeepPack(rest.includes('--drop'));
+  } else if (command === 'install' && rest.includes('--shared-pack')) {
+    runSharedPack();
   } else if (command === 'install' && rest.includes('--refresh')) {
     await runRefresh(rest);
   } else if (command === 'install' && rest.includes('--top-up')) {

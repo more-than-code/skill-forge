@@ -84,6 +84,7 @@ async function world() {
   const homeDir = await tempDir('skf-pack-home-');
   const reposDir = await tempDir('skf-pack-repos-');
   const git = await tempDir('skf-pack-git-');
+  const shared = await tempDir('skf-pack-shared-');
   const cloud = {
     asked: [], pack: 'on', down: null, days: 7, issuedAt: null, omit: [], wrap: (pack) => pack,
     settings: { work_gate: 'warn', dd_project_id: 'prj_1', hidden_connectors: ['Vercel'] },
@@ -105,12 +106,12 @@ async function world() {
         '/skills/v1/org': { status: 200, body: { v: 1, names: ['tiny'], skills: [{ name: 'tiny/cv', short_name: 'cv', version: '0.1.0', status: 'live', files: hashesOf(cv) }] } },
         '/skills/v1/org-rules': { status: 200, body: { v: 1, rules: cloud.rules.map((rule) => ({ ...rule, sha256: hex(rule.text), fits: '', skip: '' })) } },
         ...(cloud.list.includes('tiny/cv') ? { '/skills/v1/org/cv/0.1.0': { status: 200, body: { v: 1, name: 'tiny/cv', version: '0.1.0', files: filesOf(cv) } } } : {}),
-        ...(cloud.list.includes('demo') ? { '/catalog/v1/skills/skill-forge/demo/1.0.0': { status: 200, body: { v: 1, name: 'skill-forge/demo', version: '1.0.0', files: filesOf({ 'SKILL.md': cloud.demo }) } } } : {})
+        '/catalog/v1/skills/skill-forge/demo/1.0.0': { status: 200, body: { v: 1, name: 'skill-forge/demo', version: '1.0.0', files: filesOf({ 'SKILL.md': cloud.demo }) } }
       };
     },
     signed(token = TOKEN) {
       const issued = cloud.issuedAt ?? Date.now();
-      const answers = Object.fromEntries(Object.entries(cloud.routes()).filter(([route]) => !cloud.omit.includes(route)));
+      const answers = Object.fromEntries(Object.entries(cloud.routes()).filter(([route]) => !cloud.omit.includes(route) && (cloud.list.includes('demo') || !route.startsWith('/catalog/'))));
       const pack = JSON.stringify(cloud.wrap({ v: 1, issued_at: new Date(issued).toISOString(), expires_at: new Date(issued + cloud.days * DAY).toISOString(),
         for: { token: hex(`skf-pack-v1\0${token}`), repository: null }, answers, catalog: cloud.list.includes('demo') ? cloud.catalog() : [], omitted: cloud.omit }));
       return { v: 1, pack, signature: sign(`skf-pack-v1\n${pack}`), key_id: KEY_ID };
@@ -141,11 +142,12 @@ async function world() {
   const url = `http://127.0.0.1:${server.address().port}`;
   const own = path.join(homeDir, '.claude/skill-forge/pack.json');
   const w = {
-    homeDir, cloud, own,
+    homeDir, cloud, own, shared,
+    folder: path.join(shared, '.skill-forge'),
     async skf(args, extra = {}, script = CLOUD) {
       const env = { ...process.env, HOME: homeDir, SKF_BASE: base, SKF_REF: REF, SKF_SKILLS: '', SKF_DEFAULT_SKILLS: '0', SKF_REPOS_DIR: reposDir, SKF_REGISTRY_GIT: git, SKF_MAIN_SHA: REF,
         SKF_CLOUD_URL: url, SKF_CLOUD_TOKEN: TOKEN, SKF_CATALOG_URL: url, SKF_OFFICIAL_KEYS: KEY, SKF_CATALOG: undefined, SKF_CATALOG_RAW: undefined, SKF_OFFICIAL_SKILLS: undefined,
-        SKF_PROJECT_SKILLS: undefined, SKF_DEADLINE_MS: undefined, HTTPS_PROXY: undefined, https_proxy: undefined, ...extra };
+        SKF_SHARED_DIR: shared, SKF_PROJECT_SKILLS: undefined, SKF_DEADLINE_MS: undefined, HTTPS_PROXY: undefined, https_proxy: undefined, ...w.env, ...extra };
       for (const [key, value] of Object.entries(env)) if (value === undefined) delete env[key];
       cloud.asked = [];
       return (await run('node', [script, ...args], { env })).stdout;
@@ -153,6 +155,27 @@ async function world() {
     install: (extra) => w.skf(['install'], extra),
     /** A thread start; the context the agent gets. */
     start: async (extra, script) => JSON.parse((await w.skf(['install', '--refresh', '--hook'], extra, script)) || '{}').hookSpecificOutput?.additionalContext ?? '',
+    /** The names in the shared folder once `ready` holds; a start does not wait for what it writes there. */
+    async packs(ready = (names) => names.length > 0) {
+      let names;
+      for (let i = 0; i < 100; i++) {
+        names = (await fs.readdir(w.folder).catch(() => [])).sort();
+        if (ready(names)) return names;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return assert.fail(`the shared folder has ${names}`);
+    },
+    /** Another thread of the same project: a new home, set up while SKF Cloud was up, and the same shared folder. */
+    async another() {
+      const next = await world();
+      next.cloud.fill();
+      next.env = { SKF_SHARED_DIR: shared };
+      next.shared = shared;
+      next.folder = w.folder;
+      next.cloud.list = [];
+      await next.install({ SKF_CLOUD_URL: undefined, SKF_CLOUD_TOKEN: undefined });
+      return next;
+    },
     reads: () => cloud.asked.filter((entry) => entry.startsWith('GET ')).sort(),
     state: async () => JSON.parse(await fs.readFile(path.join(homeDir, '.claude/skill-forge/state.json'), 'utf8')),
     log: () => fs.readFile(path.join(homeDir, 'skf-setup.log'), 'utf8'),
@@ -281,7 +304,6 @@ for (const [what, pack] of [['no such route', 404], ['a server error', 503], ['t
     const w = await world();
     await w.install();
     w.cloud.fill();
-    await w.start();
     w.cloud.pack = pack;
     w.cloud.demo = SKILL('demo', ' changed');
     await w.start();
@@ -307,6 +329,9 @@ test('SKF Cloud that never answers costs one time limit, not one for each route'
   await w.install();
   w.cloud.fill();
   await w.start();
+  await w.packs();
+  await fs.rm(w.own);
+  await fs.rm(w.folder, { recursive: true });
   w.cloud.down = 'hang';
   const started = Date.now();
   await w.start();
@@ -321,4 +346,223 @@ test('SKF_PROJECT_SKILLS=0 asks for no pack', async () => {
   await w.install();
   await w.start({ SKF_PROJECT_SKILLS: '0' });
   assert.ok(!w.reads().includes('GET /ingest/v1/pack'));
+});
+
+// --- the shared folder and an outage ---
+
+const CV = '.claude/skills/cv/SKILL.md';
+const has = (w, rel = CV) => exists(path.join(w.homeDir, rel));
+
+/** A world whose project has its skills and whose shared folder has its pack. */
+async function kept() {
+  const w = await world();
+  await w.install();
+  w.cloud.fill();
+  await w.start();
+  await w.packs();
+  return w;
+}
+
+test('a start keeps one file in the shared folder; one with nothing changed writes nothing, a change replaces it', async () => {
+  const w = await kept();
+  const [name] = await w.packs();
+  assert.equal(name, `pack-${hex(`skf-pack-v1\0${TOKEN}`).slice(0, 16)}-${w.cloud.etag().slice(1, 17)}.json`);
+  const file = path.join(w.folder, name);
+  const before = await fs.stat(file);
+  await w.skf(['install', '--keep-pack']);
+  const same = await fs.stat(file);
+  assert.deepEqual([same.mtimeMs, same.ino], [before.mtimeMs, before.ino]);
+
+  const expired = path.join(w.folder, `pack-${'1'.repeat(16)}-${'2'.repeat(16)}.json`);
+  const others = { [`pack-${'1'.repeat(16)}-${'3'.repeat(16)}.json`]: 'not a pack', [`pack-${'4'.repeat(16)}-${'5'.repeat(16)}.json`]: JSON.stringify(w.cloud.signed(`skfi_${'x'.repeat(43)}`)), 'notes.md': 'mine' };
+  w.cloud.issuedAt = Date.now() - 8 * DAY;
+  await fs.writeFile(expired, JSON.stringify(w.cloud.signed(`skfi_${'y'.repeat(43)}`)));
+  w.cloud.issuedAt = null;
+  await writeFiles(w.folder, others);
+  w.cloud.cv = SKILL('cv', ' changed');
+  await w.start();
+  const next = name.replace(/-[0-9a-f]{16}\.json$/, `-${w.cloud.etag().slice(1, 17)}.json`);
+  await w.packs((names) => names.includes(next) && !names.includes(name) && !names.includes(path.basename(expired)));
+  assert.deepEqual(await w.packs(), [next, ...Object.keys(others)].sort(), 'only its own older file and the expired one go');
+
+  // Older than a day: written again, so that it does not run out.
+  const old = new Date(Date.now() - DAY - 60000);
+  await fs.utimes(path.join(w.folder, next), old, old);
+  await w.skf(['install', '--keep-pack']);
+  assert.ok((await fs.stat(path.join(w.folder, next))).mtimeMs > old.getTime());
+});
+
+test('two threads that start together leave one valid file', async () => {
+  const w = await kept();
+  const other = await w.another();
+  other.cloud.fill();
+  w.cloud.cv = other.cloud.cv = SKILL('cv', ' both');
+  await Promise.all([w.start(), other.start()]);
+  const names = await w.packs((found) => found.length === 1 && found[0].includes(w.cloud.etag().slice(1, 17)));
+  assert.equal(JSON.parse(await fs.readFile(path.join(w.folder, names[0]), 'utf8')).key_id, KEY_ID);
+});
+
+for (const down of ['refuse', 'hang']) {
+  test(`SKF Cloud down (${down}): a new thread has the same skills, rules and settings from the shared copy, and says so`, async () => {
+    const w = await kept();
+    const [up, out] = [await w.another(), await w.another()];
+    up.cloud.fill();
+    await up.start();
+    out.cloud.down = down;
+    const started = Date.now();
+    const context = await out.start();
+    assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+    const [normal, saved] = [await up.tree(), await out.tree()];
+    const names = (tree) => Object.keys(tree).sort();
+    assert.deepEqual(names(saved), names(normal));
+    for (const rel of names(normal).filter((file) => file !== 'skill-forge/state.json')) assert.equal(saved[rel], normal[rel], rel);
+    assert.match(context, /Project choices from a saved copy: SKF Cloud could not be read \((timed out|[^)]+)\)\. The copy is from \d{4}-[^,]+, \d+ minutes? old; a change made since is not in this thread\./);
+    assert.doesNotMatch(context, /Project choices missing|not installed/i);
+    assert.deepEqual(out.reads(), ONE_REQUEST, 'nothing else is asked');
+
+    const state = await out.state();
+    assert.equal(state.pack.source, 'saved');
+    assert.equal(state.project.error, null);
+    assert.equal(state.project.fetchedAt, state.pack.issuedAt);
+    const findings = JSON.parse(await out.skf(['doctor', '--json', '--offline'])).findings.map(({ id }) => id);
+    assert.ok(findings.includes('D-project-saved-copy'));
+
+    // Up again: the next start is an ordinary one.
+    out.cloud.down = null;
+    out.cloud.fill();
+    assert.doesNotMatch(await out.start(), /saved copy/);
+    assert.equal((await out.state()).pack.source, 'cloud');
+  });
+}
+
+for (const [what, pack] of [['503', 503], ['429', 429], ['a proxy page', '<html>']]) {
+  test(`${what} for the pack uses the copy`, async () => {
+    const out = await (await kept()).another();
+    out.cloud.pack = pack;
+    assert.match(await out.start(), /Project choices from a saved copy/);
+    assert.equal(await has(out), true);
+    assert.deepEqual(out.reads(), ONE_REQUEST);
+  });
+}
+
+test('403 and 404 use no copy and leave it; 401 uses none and removes this environment\'s', async () => {
+  const w = await kept();
+  for (const pack of [403, 404, 401]) {
+    const out = await w.another();
+    out.cloud.pack = pack;
+    assert.doesNotMatch(await out.start(), /saved copy/, String(pack));
+    assert.equal(await has(out), false, String(pack));
+    if (pack === 401) await w.packs((names) => names.length === 0);
+    else assert.equal((await w.packs()).length, 1);
+  }
+});
+
+test('the age setting at 0 removes this environment\'s copies everywhere', async () => {
+  const w = await kept();
+  w.cloud.days = 0;
+  await w.start();
+  await w.packs((names) => names.length === 0);
+  assert.equal(await exists(w.own), false);
+});
+
+test('a copy that was changed, cut, linked, another\'s, expired or from the future is refused, and the log says why', async () => {
+  const w = await kept();
+  const [name] = await w.packs();
+  const file = path.join(w.folder, name);
+  const good = await fs.readFile(file, 'utf8');
+  const at = async (ms) => {
+    w.cloud.issuedAt = Date.now() + ms;
+    await fs.writeFile(file, JSON.stringify(w.cloud.signed()));
+    w.cloud.issuedAt = null;
+  };
+  const cases = {
+    'wrong signature': () => fs.writeFile(file, good.replace('tiny/tone', 'tiny/tune')),
+    'not a pack': () => fs.writeFile(file, good.slice(0, good.length / 2)),
+    'it is a link': async () => {
+      await fs.writeFile(path.join(w.shared, 'elsewhere.json'), good);
+      await fs.rm(file);
+      await fs.symlink(path.join(w.shared, 'elsewhere.json'), file);
+    },
+    'it is another environment\'s': async () => {
+      await fs.rm(file);
+      await fs.writeFile(file, JSON.stringify(w.cloud.signed(`skfi_${'x'.repeat(43)}`)));
+    },
+    expired: () => at(-8 * DAY),
+    'it is from the future': () => at(10 * 60 * 1000)
+  };
+  for (const [why, spoil] of Object.entries(cases)) {
+    await spoil();
+    const out = await w.another();
+    out.cloud.down = 'refuse';
+    assert.match(await out.start(), /Project choices missing/, why);
+    assert.equal(await has(out), false, why);
+    assert.ok((await out.log()).includes(`kept pack ignored: ${name}: ${why}`), `${why}: ${await out.log()}`);
+  }
+  await fs.writeFile(file, good);
+});
+
+test('of this container\'s copy and the shared one, the newest is used', async () => {
+  const w = await kept();
+  const other = await w.another();
+  other.cloud.fill();
+  other.cloud.cv = SKILL('cv', ' newer');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await other.start();
+  await w.packs((names) => names.length === 1 && names[0].includes(other.cloud.etag().slice(1, 17)));
+  w.cloud.down = 'refuse';
+  await w.start();
+  assert.equal(await fs.readFile(path.join(w.homeDir, CV), 'utf8'), SKILL('cv', ' newer'));
+});
+
+test('a skill the copy\'s catalog lacks keeps its files and is never taken for retired or unknown', async () => {
+  const w = await world();
+  const env = { SKF_SKILLS: 'skill-forge/demo' };
+  await w.install(env);
+  w.cloud.list = ['alpha'];
+  await w.start(env);
+  await w.packs();
+  const before = await w.state();
+  assert.equal(before.versions['skill:demo'], '1.0.0');
+  w.cloud.down = 'refuse';
+  await fs.rm(path.join(w.homeDir, '.claude/skills/alpha'), { recursive: true });
+  await w.start(env);
+  const state = await w.state();
+  assert.equal(await has(w, '.claude/skills/demo/SKILL.md'), true);
+  assert.deepEqual(state.skipped, {});
+  assert.equal(state.officialSeen, before.officialSeen);
+});
+
+test('a missing, read-only or unusable shared folder changes nothing but the log', async () => {
+  const w = await world();
+  await w.install();
+  w.cloud.fill();
+  const plain = path.join(w.shared, 'file');
+  await fs.writeFile(plain, '');
+  for (const dir of [path.join(w.shared, 'none'), plain]) {
+    await fs.rm(path.join(w.homeDir, CV), { force: true });
+    await w.start({ SKF_SHARED_DIR: dir });
+    await w.skf(['install', '--keep-pack'], { SKF_SHARED_DIR: dir });
+    assert.equal(await has(w), true);
+  }
+  assert.equal(await exists(path.join(w.shared, 'none')), false, 'the project folder is never made');
+  await fs.writeFile(w.folder, 'in the way');
+  await w.skf(['install', '--keep-pack']);
+  assert.match(await w.log(), /not kept in the shared folder: .*is not a folder/);
+});
+
+test('a shared folder that hangs is given up on', async () => {
+  const w = await kept();
+  const out = await w.another();
+  const name = (await w.packs())[0];
+  // Reading a script that never ends stands in for a mount that never answers.
+  const bin = await tempDir('skf-pack-bin-');
+  const slow = path.join(bin, 'skf-cloud.mjs');
+  const source = await fs.readFile(CLOUD, 'utf8');
+  await fs.writeFile(slow, source.replace('function runSharedPack() {', 'function runSharedPack() {\n  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);'), { mode: 0o755 });
+  out.cloud.down = 'refuse';
+  const started = Date.now();
+  assert.match(await out.start({}, slow), /Project choices missing/);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+  assert.match(await out.log(), /the shared folder did not answer in time/);
+  assert.ok(name);
 });

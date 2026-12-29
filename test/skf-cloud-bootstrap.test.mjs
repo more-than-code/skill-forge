@@ -172,6 +172,19 @@ test('thread settings also apply where SKF Cloud is there at setup, and win over
   assert.deepEqual(await w.deny(), ['mcp__Slack'], 'a top-up applies a change to the running thread');
 });
 
+test('a list cleared after a setup that read it goes back to what setup itself asked for', async () => {
+  for (const [variables, left] of [[{}, []], [{ SKF_MCP_HIDE: 'Gmail' }, ['mcp__Gmail']]]) {
+    const cloud = await fakeCloud();
+    cloud.settings = { work_gate: null, dd_project_id: null, hidden_connectors: ['Vercel'] };
+    const w = await world(cloud.env);
+    await w.skf(['bootstrap'], variables);
+    assert.deepEqual(await w.deny(), ['mcp__Vercel']);
+    cloud.settings = { ...cloud.settings, hidden_connectors: null };
+    await w.skf(['install', '--refresh']);
+    assert.deepEqual(await w.deny(), left);
+  }
+});
+
 test('a bad thread setting writes nothing, and the good ones beside it still apply', async () => {
   const cloud = await fakeCloud();
   const w = await world();

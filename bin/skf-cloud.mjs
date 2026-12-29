@@ -2298,7 +2298,8 @@ async function runInstall(deadline = undefined) {
       ...(workDeclaration() ? { work: workDeclaration() } : {}),
       projectRules: Boolean(decl.projectRulesFile),
       ...(mcpHide.length > 0 ? { mcpHide } : {}),
-      ...(hideSetup.length > 0 ? { mcpHideSetup: hideSetup } : {}),
+      // Also when setup asked for none: mcpHide may hold the project's names.
+      ...(mcpHide.length + hideSetup.length > 0 ? { mcpHideSetup: hideSetup } : {}),
       versions: plan.versions,
       failed,
       files: applied.files

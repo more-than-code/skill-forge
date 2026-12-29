@@ -62,6 +62,9 @@ when you return to a thread that is already open.
   ([below](#what-is-taken-away)).
 - **Keeps** a skill whose files someone edited, and everything it has when SKF Cloud can't be reached. A thread always
   starts.
+- **When SKF Cloud is down**, takes the project's list, private skills, rules and settings from the last signed copy that
+  a thread of the project kept in the project's shared folder, and tells the agent how old it is
+  ([PROJECT-SKILLS.md](PROJECT-SKILLS.md#when-skf-cloud-is-down)).
 
 ### The check for missing skills
 

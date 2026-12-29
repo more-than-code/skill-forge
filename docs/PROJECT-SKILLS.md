@@ -80,15 +80,52 @@ list, 3 s each.
   every check in this document stays the same. A path that is not in the pack is asked for by its own route.
 - **Without a pack** (`404` from an SKF Cloud before it, another refusal, or an answer that is not a pack), the routes
   are asked one by one, as before. When nothing answers at all, the token's other routes are not asked again in that
-  start, so a server that hangs costs 3 s, not 3 s for each route.
+  start, so a server that hangs costs 3 s, not 3 s for each route. A saved copy, when there is one, takes the pack's
+  place ([below](#when-skf-cloud-is-down)).
 - **The copy:** after the install the pack is kept in `~/.claude/skill-forge/pack.json`, for its `ETag`: a start with
   nothing changed gets `304` and works from the copy. It is kept only when its Ed25519 signature is by one of SKF
   Cloud's keys (the same as official skills'), it names this environment's token and it has a life. It is asked for
   whole again after a quarter of that life, a day at most. `401`, or the project's age setting at 0, removes it.
 - **Trust:** a live pack is trusted over TLS, as the routes are. The signature matters for the copy.
 - **Not used by** setup, `install --top-up`, `session-install` or a person's own computer (`setup`), which keep the routes.
-- **Records:** `state.json` gains an optional `pack`: `{ "source": "cloud", "issuedAt", "expiresAt", "etag" }`, absent
+- **Records:** `state.json` gains an optional `pack`: `{ "source": "cloud" or "saved", "issuedAt", "expiresAt", "etag" }`, absent
   when the start read no pack. An older script ignores it.
+
+### When SKF Cloud is down
+
+After the install a start also puts the pack in the project's shared folder, as
+`/mnt/project-files/.skill-forge/pack-<owner>-<content>.json` (`SKF_SHARED_DIR` names another folder, for tests), so
+another thread's start can use it. `<owner>` is the first 16 hex digits of the pack's `for.token`, `<content>` those of
+its `ETag`.
+
+- **Written only when needed:** no file with that name, or one older than a quarter of the pack's life or a day. The
+  name carries the content, so an ordinary start only lists the folder. A valid copy that SKF Cloud made later, from
+  another thread's start, is never replaced by an older one. After a write this environment's older files
+  go, and any pack file there that has expired. Nothing else in the folder is touched.
+- **The mount can be slow or hang**, so a process of its own does the writing and no start waits for it; the read in an
+  outage has 2 s. A failure is logged in `~/skf-setup.log` and never fails a start. With no shared folder there is only
+  the container's own copy.
+
+| SKF Cloud | The thread |
+|---|---|
+| No answer in 3 s, no connection, a proxy's refusal, `429`, `5xx`, or an answer that is not a pack | Uses the newest valid copy, its own or the shared one |
+| `401` | Uses no copy, and removes this environment's |
+| `403` from SKF Cloud, or another `4xx` | Uses no copy |
+
+- **A copy is valid** when it is a regular file (never a link) of at most 16 MB, one of SKF Cloud's keys signed it, it names
+  this environment's token and no repository, it has not expired and it is not from the future (5 minutes of clock
+  difference are fine). The log says why another one was ignored.
+- **With a copy in use** nothing else is asked of SKF Cloud in that start, and the install report is sent in the
+  background. If the public catalog list could not be read either, the copy has the rows of the project's skills, each
+  checked against its own signature; a skill that is not among them counts as unread, never as unknown or retired.
+  A public skill of which only the version changed is then not updated in that start: finding that needs the whole list.
+- **The agent is told** in the thread-start context (`Project choices from a saved copy: …`, with the reason and the copy's
+  age), and doctor reports `D-project-saved-copy`. Without a valid copy it is `Project choices missing`, as before.
+- **How long** a copy lasts is the project's setting `saved_copy_days` in SKF Cloud: Thread settings on its page, or
+  `update_project` (7 days when not set, 0 to 30, 0 keeps none).
+- **Who can read it:** anyone who can open the project's files. They can already start a thread that gets the same
+  skills. A thread that can write there can delete a copy or put back an older one that has not expired; it can't
+  change one, make it last longer, or use another project's.
 
 ## Full names
 
@@ -220,6 +257,7 @@ It runs in `install`, `install --refresh` and a computer's session start, also w
   `state: "excluded"` (origin `repo` with `declared_by`, `home` or `project`), so the Console shows
   which environments applied the removal; an older installer keeps installing it.
 - Doctor: `D-project-skills-stale` (note: the last read failed; the list is from `fetchedAt`),
+  `D-project-saved-copy` (note: SKF Cloud was down at this start and a saved copy was used),
   `D-project-skill-unknown` (issue: a listed name the registry lacks at the recorded ref),
   `D-project-rule-unknown` (issue: a Project rule the registry lacks),
   `D-project-unplaced` (note: the token's environment is in no project),

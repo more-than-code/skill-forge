@@ -2,8 +2,13 @@
 // skf-cloud: Skill Forge for Claude Project threads and cloud sessions. Node 18+, built-ins only.
 //
 // Runs where `skf` is not installed: a cloud environment's setup script fetches this one file
-// at a pinned registry commit and runs `install`; a thread runs `doctor`.
+// and runs `bootstrap` (or, at a pinned registry commit, `install`); a thread runs `doctor`.
 //
+//   bootstrap
+//            The one line of every Project's setup script (docs/CLOUD-THREADS.md): `install` with SKF_REF at main's
+//            current commit, SKF_RULES=cloud and SKF_AGENTS=claude-code. A variable that is set still wins. What a
+//            project chooses comes from SKF Cloud at each thread start. Exits 1 when main cannot be read or nothing
+//            could be installed.
 //   install  Write the declared rules, subagents and skills into ~/.claude. Reads the
 //            declaration from SKF_REF, SKF_RULES, SKF_AGENTS, SKF_SKILLS and
 //            SKF_PROJECT_RULES_FILE, plus the default skills (claude-project-steward; off
@@ -21,7 +26,8 @@
 //            SKF_CATALOG_URL and SKF_CATALOG_RAW move it). A full name under the organization's own name
 //            installs from that organization's skills in SKF Cloud, once an owner or admin allows the environment
 //            to read them (docs/PROJECT-SKILLS.md, "Organization skills"). SKF_MCP_HIDE=<Name>,... hides
-//            those account connectors from the environment's threads (docs/CONNECTORS.md). Logs to ~/skf-setup.log. A name or file that
+//            those account connectors from the environment's threads (docs/CONNECTORS.md). The project's thread settings
+//            in SKF Cloud win over SKF_MCP_HIDE, SKF_WORK_GATE and SKF_DD_PROJECT, each on its own. Logs to ~/skf-setup.log. A name or file that
 //            cannot be installed is recorded as failed; everything else still installs, and it
 //            exits 0. Only when nothing is installed and no earlier install is recorded does it
 //            exit 1, with a last line naming the cause (network or declaration): a failing setup
@@ -61,8 +67,8 @@
 //            the per-skill table, or with --gaps the install gaps the steward's report uses
 //            (docs/CLOUD-USAGE.md). Exit 1 with one line when it cannot read.
 //   work --hook | --status [--json] | --waive <reason>
-//            The work gate (docs/THREAD-WORK-GATE.md, spec issue #109), on when SKF_WORK_GATE is warn or block and
-//            SKF_DD_PROJECT names the Project's DD project: hooks keep the session's active DD item and stage, and
+//            The work gate (docs/THREAD-WORK-GATE.md, spec issue #109), on when the project's setting in SKF Cloud, or
+//            SKF_WORK_GATE, is warn or block and the DD project is known the same way (SKF_DD_PROJECT): hooks keep the session's active DD item and stage, and
 //            warn about (or block) repo edits, commits, pushes, tags and PR create or merge without one. Interactive
 //            sessions only; any hook error lets the call through. --waive lifts it for this session, logged.
 //   study --note | --send [--dry-run] | --send --hook
@@ -109,6 +115,7 @@ const FETCH_TIMEOUT_MS = 20000;
 const FETCH_MAX_BYTES = 16 * 1024 * 1024;
 const GIT_TIMEOUT_MS = 10000;
 const INSTALL_DEADLINE_MS = Number(process.env.SKF_DEADLINE_MS) || 90000;
+const BOOTSTRAP_RETRY_MS = 2000;
 const PROCESS_SKILLS = ['coding-discipline', 'security-baseline', 'code-quality', 'testing-strategy'];
 // Environment-level skills every setup installs after SKF_SKILLS; SKF_DEFAULT_SKILLS=0 turns them off.
 const DEFAULT_SKILLS = ['claude-project-steward'];
@@ -400,6 +407,8 @@ function checkedState(raw, root) {
     orgRulesError: typeof raw.orgRulesError === 'string' ? raw.orgRulesError.slice(0, 300) : null,
     // The SKF_MCP_HIDE names whose deny entries install wrote (empty in a state from before the field).
     mcpHide: strings(raw.mcpHide).filter((name) => MCP_SERVER_NAME.test(name)),
+    // The names SKF_MCP_HIDE asked for, back in force when the project's own list is cleared (null: none, or an older state).
+    mcpHideSetup: Array.isArray(raw.mcpHideSetup) ? strings(raw.mcpHideSetup).filter((name) => MCP_SERVER_NAME.test(name)) : null,
     // The Project skills last read from SKF Cloud (null: never read, or the read is off).
     project: readProjectCache(raw.project),
     // Every opt-in rule the registry had at the install's ref, with the repos that switched it on (null: a state from
@@ -780,11 +789,32 @@ function readProjectCache(raw) {
     excluded: Array.isArray(raw.excluded) ? [...new Set(raw.excluded.filter((name) => typeof name === 'string' && isDeclaredName(name)))].slice(0, PROJECT_SKILLS_MAX) : null,
     // The organization rules on (issue #259); absent: SKF Cloud did not say, or an older cache (its ETag is not reused).
     ...(Array.isArray(raw.orgRules) ? { orgRules: readOrgRuleList(raw.orgRules) } : {}),
+    // The thread settings (issue #264); absent: SKF Cloud did not say, or an older cache (its ETag is not reused).
+    ...(raw.settings && typeof raw.settings === 'object' ? { settings: readThreadSettings(raw.settings) } : {}),
     etag: text(raw.etag, 200),
     fetchedAt: text(raw.fetchedAt, 40),
     id: text(raw.id, 100),
     name: text(raw.name, 100),
     error: text(raw.error, 200)
+  };
+}
+
+/**
+ * The project's thread settings as SKF Cloud sends them and state.json keeps them, each checked on its own; null is not
+ * set, and so is a value this cannot use. `off` and an empty list are choices.
+ */
+function readThreadSettings(raw, log = () => {}) {
+  const use = (name, value, ok) => {
+    if (value === undefined || value === null) return null;
+    if (ok) return value;
+    log(`Thread settings: ${name} ignored, not a value this can use`);
+    return null;
+  };
+  const { work_gate: gate, dd_project_id: ddProject, hidden_connectors: hidden } = raw ?? {};
+  return {
+    work_gate: use('work_gate', gate, WORK_GATES.includes(gate)),
+    dd_project_id: use('dd_project_id', ddProject, typeof ddProject === 'string' && DD_PROJECT.test(ddProject)),
+    hidden_connectors: use('hidden_connectors', hidden, Array.isArray(hidden) && hidden.length <= HIDDEN_CONNECTORS_MAX && hidden.every((name) => typeof name === 'string' && MCP_SERVER_NAME.test(name)))
   };
 }
 
@@ -2166,10 +2196,47 @@ function applyInstall(planned, previous, failedDests, log, root = claudeDir(), o
   return { files, failed, kept };
 }
 
-async function runInstall() {
+/**
+ * `bootstrap`: `install` with the defaults every Project's setup script shares. A separate command, because `install`
+ * without SKF_RULES means "no rules".
+ */
+async function runBootstrap() {
+  const deadline = AbortSignal.timeout(INSTALL_DEADLINE_MS);
+  process.env.SKF_RULES ??= 'cloud';
+  process.env.SKF_AGENTS ??= 'claude-code';
+  for (let tries = 1; !process.env.SKF_REF; tries++) {
+    try {
+      process.env.SKF_REF = resolveMain();
+    } catch (error) {
+      if (tries === 3) {
+        const cause = nothingInstalled(true, error.message);
+        try {
+          fs.writeFileSync(logPath(), `${cause}\n`);
+        } catch {
+          // The output below still carries it.
+        }
+        process.stdout.write(`${cause}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, BOOTSTRAP_RETRY_MS));
+    }
+  }
+  await runInstall(deadline);
+}
+
+/** The one line that says why a setup installed nothing, and what to do. */
+function nothingInstalled(network, reason) {
+  const why = String(reason).replace(/\s+/g, ' ').slice(0, 200);
+  return network
+    ? `skill-forge: nothing installed: network (${why}). The script is fine; save it again or start a new session to retry.`
+    : `skill-forge: nothing installed: declaration (${why}). Fix SKF_REF or the names in the setup script.`;
+}
+
+async function runInstall(deadline = undefined) {
   const lines = [];
   const log = (line) => lines.push(line);
-  const decl = readDeclaration(process.env);
+  const decl = { ...readDeclaration(process.env), ...(deadline ? { deadline } : {}) };
   log(`skf-cloud install ${new Date().toISOString()} ref=${decl.ref} rules=${decl.rules || '-'} agents=${decl.agents || '-'} skills=${decl.skills.join(',') || '-'} defaults=${decl.defaults ? DEFAULT_SKILLS.join(',') : 'off'} from-repos=${decl.fromRepos ? decl.reposDir : 'off'}`);
   if (decl.defaults && process.env.SKF_DEFAULT_SKILLS) {
     log(`SKF_DEFAULT_SKILLS=${JSON.stringify(process.env.SKF_DEFAULT_SKILLS.slice(0, 40))} ignored: only 0 turns the defaults off`);
@@ -2199,7 +2266,8 @@ async function runInstall() {
     decl.orgRules = wantedOrgRules(previous, project);
     const plan = await planInstall(decl, previous, log, needs);
     const applied = applyInstall(plan.planned, previous, plan.failedDests, log, claudeDir(), plan.orgRules.gone);
-    const mcpHide = syncMcpHide(readMcpHide(process.env, log), previous?.mcpHide ?? [], log);
+    const hideSetup = readMcpHide(process.env, log);
+    const mcpHide = syncMcpHide(project?.settings?.hidden_connectors ?? hideSetup, previous?.mcpHide ?? [], log);
     const failed = [...plan.failed, ...applied.failed];
     dropFailedRepoSkills(plan.skillSources, failed);
     const state = {
@@ -2230,6 +2298,7 @@ async function runInstall() {
       ...(workDeclaration() ? { work: workDeclaration() } : {}),
       projectRules: Boolean(decl.projectRulesFile),
       ...(mcpHide.length > 0 ? { mcpHide } : {}),
+      ...(hideSetup.length > 0 ? { mcpHideSetup: hideSetup } : {}),
       versions: plan.versions,
       failed,
       files: applied.files
@@ -2266,10 +2335,7 @@ async function runInstall() {
     // Nothing else can report it; setup must still not fail.
   }
   if (total && !readState()) {
-    const why = String(total.why).replace(/\s+/g, ' ').slice(0, 200);
-    const cause = total.network
-      ? `skill-forge: nothing installed: network (${why}). The script is fine; save it again or start a new session to retry.`
-      : `skill-forge: nothing installed: declaration (${why}). Fix SKF_REF or the names in the setup script.`;
+    const cause = nothingInstalled(total.network, total.why);
     lines.push(cause);
     try {
       fs.appendFileSync(logPath(), `${cause}\n`);
@@ -2438,6 +2504,10 @@ async function runTopUp(args) {
       if (missing.length > 0 || projectMissing.length > 0 || rulesMissing.length > 0 || JSON.stringify(project) !== JSON.stringify(state.project)) {
         writeAtomic(statePath(), `${JSON.stringify(next, null, 2)}\n`);
         skillsAdded = addedSkills.length > 0;
+      }
+      if (project) {
+        syncHiddenConnectors(log);
+        syncWorkHooks(readState() ?? state, log);
       }
       const leftOut = leftOutLines(readState() ?? state, needs);
       if (state.fromRepos && missing.length === 0 && projectMissing.length === 0 && rulesMissing.length === 0) {
@@ -2726,6 +2796,7 @@ function syncHook(event, isOursHook, entry, label, why, log) {
 
 // SKF_MCP_HIDE (docs/CONNECTORS.md): account connectors this Project's threads never load, as deny entries.
 const MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+const HIDDEN_CONNECTORS_MAX = 50;
 
 /** The SKF_MCP_HIDE names, each a plain MCP server name; any other entry is logged and skipped. */
 function readMcpHide(env, log) {
@@ -2774,6 +2845,23 @@ function syncMcpHide(names, owned, log) {
   } catch (error) {
     log(`FAILED hiding MCP servers: ${error.code || error.message}`);
     return owned;
+  }
+}
+
+/**
+ * Applies the connectors to hide in a running thread: the project's list in SKF Cloud, else SKF_MCP_HIDE, else what setup
+ * recorded. A deny entry counts at once, in this thread too. Never throws.
+ */
+function syncHiddenConnectors(log) {
+  try {
+    const state = readState();
+    if (!state) return;
+    const setup = process.env.SKF_MCP_HIDE ? readMcpHide(process.env, log) : state.mcpHideSetup ?? state.mcpHide;
+    const mcpHide = syncMcpHide(state.project?.settings?.hidden_connectors ?? setup, state.mcpHide, log);
+    if (JSON.stringify([mcpHide, setup]) === JSON.stringify([state.mcpHide, state.mcpHideSetup ?? state.mcpHide])) return;
+    writeAtomic(statePath(), `${JSON.stringify({ ...readJsonFile(statePath()), mcpHide, mcpHideSetup: setup }, null, 2)}\n`);
+  } catch (error) {
+    log(`FAILED hiding MCP servers: ${error.code || error.message}`);
   }
 }
 
@@ -2896,6 +2984,7 @@ async function runRefresh(args) {
         log(`FAILED recording the refresh: ${error.code || error.message}`);
       }
     }
+    syncHiddenConnectors(log);
     try {
       release();
     } catch {
@@ -3194,6 +3283,12 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
     lines.push(`Snapshot: ${failedRefresh ? `this thread could not catch up from the setup snapshot${age}` : `the setup snapshot is ${days} days old, so every thread repeats the catch-up to main`}. Ask the user to save the setup script once unchanged (Project settings, Environment), which rebuilds the snapshot.`);
   }
   if (retired.length > 0) lines.push(`Retired: ${retired.join('; ')}`);
+  // SKF Cloud was asked and has never answered here: the thread has the saved copy alone.
+  const noProject = !failedRefresh && Boolean(state.project?.error) && !state.project.fetchedAt;
+  if (noProject) {
+    lines.push(`Project choices missing: SKF Cloud could not be read (${clip(state.project.error)}). Not in this thread: skills from the project's list, `
+      + 'the organization\'s own skills and rules, rules switched on or off there, the work item reminder and hidden connectors.');
+  }
   const usage = cloud && cloud.ok === false ? usageLine(cloud) : null;
   if (usage) lines.push(usage);
   const expiring = cloud?.ok && cloud.expiring ? expiringLine(cloud.expiring) : null;
@@ -3206,6 +3301,7 @@ function skillsContext(reposDirFlag = undefined, root = claudeDir(), cloud = nul
   else if (caughtUp) asks.push('pass on the Snapshot request to the user in one sentence');
   if (clashes.length > 0) asks.push('tell the user which two declared skills share a short name, so only the first is installed, and offer the fix: remove one of them for this project in SKF Cloud (the claude-project-steward skill or the Console\'s Project page), which changes no repository');
   if (retired.length > 0) asks.push('tell the user which declared skills are retired and what replaces them');
+  if (noProject) asks.push('tell the user in one sentence that SKF Cloud could not be read, so this thread runs without the project\'s own choices (name what the Project choices line lists), and that a new thread tries again');
   if (usage) asks.push('tell the user in one sentence that this thread\'s skill usage is not reaching SKF Cloud, and the fix the Usage line names');
   if (expiring) asks.push(`tell the user in one sentence that this environment's SKF Cloud token expires on ${cloud.expiring.on}, and the fix the Usage line names`);
   if (asks.length === 0) {
@@ -4048,7 +4144,7 @@ const CONNECTORS_PROMPT = 'From this session\'s own lists of MCP servers and ski
   + 'stacks and the work the Project\'s threads do. Give each unused server or skill a rough per-session cost: the characters its skill description, tool names '
   + 'and server instructions add to every session, divided by 4, as "about N tokens". For each, recommend removing it from the account or, where some projects '
   + 'need it, declaring it per project in skill-forge.json instead (a skill not yet in the Skill Forge registry would first need importing); for a server other '
-  + 'Projects need, hiding it from this Project only with SKF_MCP_HIDE=<Name> in its setup script (docs/CONNECTORS.md). Name each once. Say these '
+  + 'Projects need, hiding it from this Project only: under Thread settings on the project\'s page in SKF Cloud, or without SKF Cloud with SKF_MCP_HIDE=<Name> in its setup script (docs/CONNECTORS.md). Name each once. Say these '
   + 'are account settings only the owner can change (claude.ai connector, plugin and skill settings) and that switching one off affects all their chats. Do not try to fix them.';
 
 // D-skill-suggest's fix: what the thread's agent does with the listed skills.
@@ -4069,6 +4165,16 @@ const COVERAGE_LINE = 'Covers only this machine and environment. Other machines 
 // The first registry commit whose skf-cloud.mjs has install --refresh: an older fallback SKF_REF ships no refresh hook.
 const REFRESH_FLOOR = '658baf1';
 
+const BOOTSTRAP_LINE = /^(?!\s*#).*skf-cloud\.mjs["']?\s+bootstrap\b/;
+/** Setup variables that have a home in SKF Cloud, and where. */
+const SETTING_HOMES = {
+  SKF_SKILLS: 'the project\'s skills list, or skill-forge.json in the one repository that needs the skill',
+  SKF_PROJECT_RULES_FILE: 'an organization rule switched on for the project',
+  SKF_WORK_GATE: 'Work item reminder under Thread settings on the project\'s page',
+  SKF_DD_PROJECT: 'the Defect Drainer project id on the project\'s page',
+  SKF_MCP_HIDE: 'Hidden connectors under Thread settings on the project\'s page'
+};
+
 /**
  * doctor --setup-script <file>: the environment's setup script, read as data. Reports only the fallback sha and
  * fixed text, never a line of the script (it may hold the owner's own setup).
@@ -4081,10 +4187,23 @@ async function checkSetupScript(findings, file, state, offline, base) {
   }
   // Logical lines: CRLF trimmed, backslash continuations joined.
   const lines = text.replace(/\r\n/g, '\n').replace(/\\\n/g, ' ').split('\n');
-  if (!lines.some((line) => { const at = line.indexOf('skf-cloud.mjs'); return at >= 0 && /\binstall\b/.test(line.slice(at)); })) {
-    findings.push(finding('D-setup-script-no-block', 'note', 'owner-paste', 'the setup script has no skf-cloud.mjs install line, so this environment installs nothing from Skill Forge',
+  if (!lines.some((line) => { const at = line.indexOf('skf-cloud.mjs'); return at >= 0 && /\b(?:install|bootstrap)\b/.test(line.slice(at)); })) {
+    findings.push(finding('D-setup-script-no-block', 'note', 'owner-paste', 'the setup script has no skf-cloud.mjs bootstrap or install line, so this environment installs nothing from Skill Forge',
       'Paste the Skill Forge declaration block (the steward drafts it) into the setup script.'));
     return;
+  }
+  // Settings that have a home in SKF Cloud (issue #264), for an environment that reads it: they still work here.
+  if (projectSkillsOn()) {
+    const left = Object.entries(SETTING_HOMES).filter(([name]) => lines.some((line) => new RegExp(`^(?!\\s*#).*(?:^|[\\s;&])${name}=(?!["']{0,2}(?:[\\s;&]|$))`).test(line)));
+    if (left.length > 0) {
+      findings.push(finding('D-setup-script-settings', 'note', 'owner-paste', `the setup script still carries settings that SKF Cloud holds for the project: ${left.map(([name]) => name).join(', ')}`,
+        `They keep working. To move them, set each in its new home first: ${left.map(([name, home]) => `${name}: ${home}`).join('; ')}. Then the steward proposes the short setup script as an update_environment card.`));
+    }
+  }
+  const last = lines.filter((line) => line.trim() !== '' && !/^\s*#/.test(line)).at(-1);
+  if (lines.some((line) => BOOTSTRAP_LINE.test(line)) && (!BOOTSTRAP_LINE.test(last) || /\|\|/.test(last))) {
+    findings.push(finding('D-setup-script-exit', 'note', 'owner-paste', 'the setup script does not end with the skf-cloud.mjs bootstrap line, so a run that installs nothing can still look like a success',
+      'Keep the Skill Forge block last, with nothing after "bootstrap". The steward proposes the change as an update_environment card.'));
   }
   const lookup = lines.find((line) => /git\s+ls-remote/.test(line) && line.includes('more-than-code/skill-forge'));
   if (lookup && !lookup.includes('$2=="refs/heads/main"')) {
@@ -5744,10 +5863,14 @@ function workDeclaration() {
   return gate || ddProject ? { ...(gate ? { gate } : {}), ...(ddProject ? { ddProject } : {}) } : null;
 }
 
-/** The gate mode and DD project in force: the environment now, else what install recorded, else the default. */
+/**
+ * The gate mode and DD project in force, each on its own: the project's setting in SKF Cloud, else the environment now,
+ * else what install recorded, else the default.
+ */
 function workConfig(state) {
-  const gate = [process.env.SKF_WORK_GATE, state?.work?.gate].find((value) => WORK_GATES.includes(value)) ?? WORK_GATE_DEFAULT;
-  const ddProject = [process.env.SKF_DD_PROJECT, state?.work?.ddProject].find((value) => DD_PROJECT.test(value ?? '')) ?? null;
+  const settings = state?.project?.settings;
+  const gate = [settings?.work_gate, process.env.SKF_WORK_GATE, state?.work?.gate].find((value) => WORK_GATES.includes(value)) ?? WORK_GATE_DEFAULT;
+  const ddProject = [settings?.dd_project_id, process.env.SKF_DD_PROJECT, state?.work?.ddProject].find((value) => DD_PROJECT.test(value ?? '')) ?? null;
   // With work-items-first off (spec #157), the gate is quiet: the rule it enforces does not apply.
   // An organization's rule in its place keeps the gate.
   const itemsFirst = state?.ruleStates?.['work-items-first'];
@@ -5766,7 +5889,7 @@ function syncWorkHooks(state, log) {
   if (on && !ready) log('work hooks not written: ~/.claude/skill-forge/skf-cloud.mjs has no work mode yet');
   const why = !ready ? 'the kept script has no work mode'
     : ruleOff ? `the rule work-items-first is ${state.ruleStates['work-items-first'].state} (${ruleSetBy(state.ruleStates['work-items-first'])})`
-      : 'SKF_WORK_GATE is off or SKF_DD_PROJECT is not set';
+      : 'the work gate is off or no Defect Drainer project is set';
   for (const [event, matcher] of [['PreToolUse', WORK_GATE_MATCHER], ['PostToolUse', WORK_STATE_MATCHER]]) {
     const entry = { matcher, hooks: [{ type: 'command', command: WORK_HOOK_COMMAND, timeout: WORK_HOOK_TIMEOUT_S }] };
     syncHook(event, isWorkHook, on && ready ? entry : null, `work hook (${event})`, why, log);
@@ -6324,13 +6447,13 @@ async function readProjectSkills(cached, log, deadline = null) {
   const at = new Date().toISOString();
   const keep = (why) => {
     log(`FAILED reading Project skills from SKF Cloud (kept ${cached?.skills.length ?? 0} cached): ${why}`);
-    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, excluded: cached?.excluded ?? null, ...(cached?.orgRules ? { orgRules: cached.orgRules } : {}), etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
+    return { skills: cached?.skills ?? [], rules: cached?.rules ?? [], ruleStates: cached?.ruleStates ?? null, rulesChosen: cached?.rulesChosen === true, excluded: cached?.excluded ?? null, ...(cached?.orgRules ? { orgRules: cached.orgRules } : {}), ...(cached?.settings ? { settings: cached.settings } : {}), etag: cached?.etag ?? null, fetchedAt: cached?.fetchedAt ?? null, id: cached?.id ?? null, name: cached?.name ?? null, error: String(why).slice(0, 200) };
   };
   let response;
   try {
     response = await cloudRequest(`${config.url}/ingest/v1/project-skills`, {
-      // A cache without `rules`, `ruleStates`, `excluded` or `orgRules` (an older script's) never sends its ETag: SKF Cloud's ETag covers them too.
-      headers: { ...cloudHeaders(config), ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates && Array.isArray(cached.excluded) && cached.orgRules ? { 'if-none-match': cached.etag } : {}) },
+      // A cache without `rules`, `ruleStates`, `excluded`, `orgRules` or `settings` (an older script's) never sends its ETag: SKF Cloud's ETag covers them too.
+      headers: { ...cloudHeaders(config), ...(cached?.etag && Array.isArray(cached.rules) && cached.ruleStates && Array.isArray(cached.excluded) && cached.orgRules && cached.settings ? { 'if-none-match': cached.etag } : {}) },
       timeoutMs: PROJECT_SKILLS_TIMEOUT_MS, maxBytes: 64 * 1024, deadline
     });
   } catch (error) {
@@ -6382,9 +6505,12 @@ async function readProjectSkills(cached, log, deadline = null) {
   // org_rules (issue #259): the organization's own rules that are on; an SKF Cloud from before them says nothing.
   const orgRules = readOrgRuleList(body.org_rules);
   if (orgRules && orgRules.length < body.org_rules.length) log(`Organization rules: ${body.org_rules.length - orgRules.length} unusable entr(ies) ignored`);
+  // settings (issue #264): null for an environment in no project; an SKF Cloud from before them says nothing.
+  const settings = body.settings === undefined ? null : readThreadSettings(body.settings, log);
+  const set = Object.entries(settings ?? {}).filter(([, value]) => value !== null).map(([name, value]) => `${name}=${Array.isArray(value) ? value.join(',') || 'none' : value}`);
   const off = Object.keys(ruleStates).filter((name) => ruleStates[name] === 'off');
-  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}${rules.length > 0 ? `; Project rules: ${rules.join(', ')}` : ''}${off.length > 0 ? `; rules set off: ${off.join(', ')}` : ''}${orgRules?.length > 0 ? `; organization rules: ${orgRules.map((rule) => `${rule.name} ${rule.version}`).join(', ')}` : ''}${rulesChosen ? '; rules chosen' : ''}${excluded.length > 0 ? `; removed for this project: ${excluded.join(', ')}` : ''}`);
-  return { skills, rules, ruleStates, rulesChosen, excluded, ...(orgRules ? { orgRules } : {}), etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
+  log(`Project skills${project ? ` of ${project.name.slice(0, 100)}` : ' (environment in no project)'}: ${skills.join(', ') || 'none'}${rules.length > 0 ? `; Project rules: ${rules.join(', ')}` : ''}${off.length > 0 ? `; rules set off: ${off.join(', ')}` : ''}${orgRules?.length > 0 ? `; organization rules: ${orgRules.map((rule) => `${rule.name} ${rule.version}`).join(', ')}` : ''}${rulesChosen ? '; rules chosen' : ''}${excluded.length > 0 ? `; removed for this project: ${excluded.join(', ')}` : ''}${set.length > 0 ? `; thread settings: ${set.join(' ')}` : ''}`);
+  return { skills, rules, ruleStates, rulesChosen, excluded, ...(orgRules ? { orgRules } : {}), ...(settings ? { settings } : {}), etag: typeof response.etag === 'string' ? response.etag.slice(0, 200) : null, fetchedAt: at, id: project ? project.id.slice(0, 100) : null, name: project ? project.name.slice(0, 100) : null, error: null };
 }
 
 /** GitHub owner/name of a clone's origin remote, or null. */
@@ -8382,6 +8508,8 @@ try {
     await runTopUp(rest);
   } else if (command === 'install') {
     await runInstall();
+  } else if (command === 'bootstrap') {
+    await runBootstrap();
   } else if (command === 'session-install') {
     await runSessionInstall(rest);
   } else if (command === 'ensure') {
@@ -8399,7 +8527,7 @@ try {
   } else if (command === 'study') {
     await runStudy(rest);
   } else {
-    process.stderr.write('usage: skf-cloud.mjs install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | session-install <skill> | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]] | setup [--status | --remove] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
+    process.stderr.write('usage: skf-cloud.mjs bootstrap | install [--top-up [--repos-dir <dir>] | --refresh [--hook]] | session-install <skill> | installed [--json] | ensure [--repo <dir>] [--ref <sha>] [--check [--json]] [--upgrade <name>] [--hook] [--write-hook [--offer-setup]] | setup [--status | --remove] | doctor [--repos-dir <dir>] [--context <file>] [--setup-script <file>] [--offline] [--json] [--check] | usage --push [--transcript <file>] [--end <at>] [--dry-run] | usage --push --hook | usage --report-installs setup|refresh | usage --cloud [--gaps] [--from <date>] [--to <date>] [--model <m>] [--effort <e>] [--repo <owner/name>] [--agent <name>] [--sort loads|usd|work|context|reach] [--json] | work --hook | work --status [--json] | work --waive <reason> | study --note | study --send [--dry-run] | study --send --hook\n');
     process.exitCode = 2;
   }
 } catch (error) {

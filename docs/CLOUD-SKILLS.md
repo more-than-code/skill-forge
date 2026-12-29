@@ -52,7 +52,8 @@ The setup leaves a hook that runs at the start of every new thread, before the a
 when you return to a thread that is already open.
 
 - **Reads:** Skill Forge's `main`, the published skills in SKF Cloud, the `skill-forge.json` of each repository as it was
-  cloned, and, when the environment has an SKF Cloud token, the project's list.
+  cloned, and, when the environment has an SKF Cloud token, the project's list with its private skills and rules in
+  one request.
 - **Updates** each installed skill to the newest version its ranges accept.
 - **Adds** declared skills that are missing ([below](#the-check-for-missing-skills)).
 - **Adds your organization's own skills** if an owner or admin has pressed **Allow skills** beside the environment's

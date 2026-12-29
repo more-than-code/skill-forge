@@ -151,7 +151,7 @@ test('a setup without full names asks SKF Cloud nothing new and records nothing 
   await w.install();
   assert.deepEqual(w.cloud.all, ['GET /ingest/v1/project-skills', 'POST /ingest/v1/installs']);
   await w.refresh();
-  assert.deepEqual(w.cloud.all, ['GET /ingest/v1/project-skills', 'POST /ingest/v1/installs']);
+  assert.deepEqual(w.cloud.all, ['GET /ingest/v1/pack', 'GET /ingest/v1/project-skills', 'POST /ingest/v1/installs']);
   const state = await w.state();
   assert.deepEqual(['orgSkills', 'orgNames', 'orgSkillsError'].filter((field) => field in state), []);
 });
